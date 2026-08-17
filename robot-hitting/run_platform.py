@@ -9,8 +9,8 @@ from platform.main_window import MainWindow
 if __name__ == '__main__':
     app = QApplication(sys.argv)
     runner = SimRunner(
-        model_path='runs/sac_20260709_212941/final_model.zip',
-        vecnorm_path='runs/sac_20260709_212941/vec_normalize.pkl',
+        model_path='runs/sac_stage2a_wide/final_model.zip',
+        vecnorm_path='runs/sac_stage2a_wide/vec_normalize.pkl',
         render=True,
     )
     recorder = DataRecorder()

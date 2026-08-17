@@ -55,6 +55,7 @@ class ExpertDataset(Dataset):
 
 def main():
     cfg = CONFIG
+    cfg['output_dir'] = _resolve(cfg['output_dir'])   # 锚定到项目根，与 cwd 无关
     os.makedirs(cfg['output_dir'], exist_ok=True)
     device = cfg['device']
 

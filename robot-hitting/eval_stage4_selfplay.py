@@ -1,8 +1,8 @@
-# scripts/eval_stage4_selfplay.py
+# eval_stage4_selfplay.py
 """Stage 4B 评估：可视化对打 + 落点跟踪统计。
 
-注意：顶部的类属性覆盖必须和 train_stage4_selfplay_fixed.py 的 make_env()
-保持一致，否则评估用的是类默认值（固定目标），会看起来像"一直打同一个地方"。
+顶部的类属性覆盖与 train_stage4_selfplay.py 的 make_env() 保持一致，
+使评估所用的奖励参数与回球目标分布和训练时完全相同。
 """
 import os
 import sys
@@ -21,15 +21,15 @@ from src.scene_setup import RandomBallLauncher
 TABLE_W, TABLE_L = 1.525, 2.74
 LAUNCH_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)
 LAUNCH_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
-TARGET_X_RANGE = (-0.40, 0.40)
-TARGET_Y_RANGE = (0.55, 1.25)
+TARGET_X_RANGE = (-0.50, 0.50)
+TARGET_Y_RANGE = (0.45, 1.05)
 
 RandomBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
 RandomBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
 HittingEnvV4SelfPlay.TARGET_X_RANGE = TARGET_X_RANGE
 HittingEnvV4SelfPlay.TARGET_Y_RANGE = TARGET_Y_RANGE
-HittingEnvV4SelfPlay.R_LANDING_PRECISION_DECAY = 5.0
-HittingEnvV4SelfPlay.R_LANDING_PRECISION_SCALE = 16.0
+HittingEnvV4SelfPlay.R_LANDING_PRECISION_DECAY = 3.5
+HittingEnvV4SelfPlay.R_LANDING_PRECISION_SCALE = 35.0
 
 RUN_DIR      = ("runs/sac_stage4b_spread")
 MODEL_PATH   = os.path.join(RUN_DIR, "final_model.zip")

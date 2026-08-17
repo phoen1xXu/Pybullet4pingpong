@@ -31,6 +31,9 @@ SINGLE_PROCESS  = False
 RUN_NAME        = 'sac_stage1_ywide'      # None => 自动用时间戳, 不会覆盖旧 run
 
 # 续训: 从上一次的 final_model 热启动
+# FRESH_START 仅在明确想从零训练时置 True；否则找不到 RESUME 直接报错，
+# 防止路径写错时静默从零训出一条不可比的假 stage。
+FRESH_START    = False
 RESUME_FROM    = 'runs/sac_20260709_212941/final_model.zip'
 RESUME_VECNORM = 'runs/sac_20260709_212941/vec_normalize.pkl'
 
@@ -110,7 +113,8 @@ def main():
         print(f"[train] resuming model from {RESUME_FROM}")
         model = SAC.load(RESUME_FROM, env=vec_env, tensorboard_log=log_dir)
         reset_timesteps = False
-    else:
+    elif FRESH_START:
+        print("[train] FRESH_START=True: 从零初始化新策略")
         model = SAC(
             'MlpPolicy',
             vec_env,
@@ -129,6 +133,12 @@ def main():
             device='auto',
         )
         reset_timesteps = True
+    else:
+        raise FileNotFoundError(
+            f"找不到 RESUME_FROM: {RESUME_FROM}。"
+            f"本脚本按课程式热启动设计，为避免静默从零训练出不可比结果，"
+            f"请确认路径正确，或显式设 FRESH_START=True 表达从零训练的意图。"
+        )
 
     callbacks = [
         CheckpointCallback(

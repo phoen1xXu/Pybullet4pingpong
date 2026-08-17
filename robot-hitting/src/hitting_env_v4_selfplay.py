@@ -75,7 +75,6 @@ class HittingEnvV4SelfPlay(gym.Env):
     APPROACH_MIN_TIME = 0.20
     SIM_TIME_STEP = 1.0 / 240.0
     INITIAL_OBS_STEPS = 8
-    POST_HIT_MAX_STEPS = 360
     POST_EPISODE_DWELL_STEPS = 60
     MISS_DWELL_STEPS = 60
 
@@ -857,50 +856,3 @@ class HittingEnvV4SelfPlay(gym.Env):
 
         info['total_reward'] = float(reward)
         return float(reward), info
-
-
-    # ==================================================================
-    # 调试工具
-    # ==================================================================
-    def check_mirror_symmetry(self, hit_point_local=(0.1, -1.2, 1.0),
-                              normal_local=(0.05, 0.9, 0.3)):
-        """
-        给 A 和 B 喂『镜像等价』的同一个局部动作，对比世界姿态与 IK 解。
-        通过标准：
-          1) q_B_world ≈ Q_Z180 ⊗ q_A_world  （姿态镜像等价）
-          2) max|qA - qB| < 0.05 rad          （关节构型一致）
-        """
-        out = {}
-        for agent in ('A', 'B'):
-            ctrl = self._get_controller(agent)
-            hp = self._local_to_world(agent, np.array(hit_point_local), is_vec=False)
-            nl = np.array(normal_local, dtype=np.float64)
-            nl = nl / np.linalg.norm(nl)
-            orn = self._make_target_orientation(agent, ctrl, nl)
-            q = self._ik_solve(ctrl, hp, orn)
-            out[agent] = {'hit': np.round(hp, 3),
-                          'orn': np.round(np.array(orn), 4),
-                          'q': np.round(np.array(q), 3)}
-
-        _, expected_b = p.multiplyTransforms(
-            [0, 0, 0], list(self.Q_Z180),
-            [0, 0, 0], [float(v) for v in out['A']['orn']])
-        expected_b = np.array(expected_b)
-
-        print("=== Mirror symmetry check ===")
-        for a in ('A', 'B'):
-            print(f"  {a}: hit={out[a]['hit']}  orn={out[a]['orn']}")
-            print(f"      q = {out[a]['q']}")
-        print(f"  期望 q_B_world (= Q_Z180 ⊗ q_A) = {np.round(expected_b, 4)}")
-        d_orn = min(np.linalg.norm(np.array(out['B']['orn']) - expected_b),
-                    np.linalg.norm(np.array(out['B']['orn']) + expected_b))
-        dq = np.abs(np.array(out['A']['q']) - np.array(out['B']['q']))
-        print(f"  姿态误差 |Δorn| = {d_orn:.5f}   （应 < 1e-5）")
-        print(f"  |qA - qB| = {np.round(dq, 4)}   max = {dq.max():.5f}  "
-              f"（应 < 0.05）")
-        print("  → " + ("PASS ✓" if (d_orn < 1e-4 and dq.max() < 0.05)
-                        else "FAIL ✗"))
-        return out
-
-    def close(self):
-        p.disconnect(self.physics_client_id)

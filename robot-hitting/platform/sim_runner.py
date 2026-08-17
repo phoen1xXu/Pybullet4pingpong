@@ -94,13 +94,18 @@ class SimRunner:
 
 
 if __name__ == "__main__":
+    import argparse
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    RUN_DIR = os.path.join(ROOT, "runs", "sac_20260709_212941")
-    MODEL_PATH   = os.path.join(RUN_DIR, "final_model.zip")
-    VECNORM_PATH = os.path.join(RUN_DIR, "vec_normalize.pkl")
+    parser = argparse.ArgumentParser(description="用训练好的 SAC 权重跑 v3 单臂环境评估")
+    parser.add_argument("--model", default=os.path.join(ROOT, "runs", "sac_stage2a_wide", "final_model.zip"),
+                        help="模型 .zip 路径（单臂 v3 权重，默认单臂链最强 sac_stage2a_wide）")
+    parser.add_argument("--vecnorm", default=os.path.join(ROOT, "runs", "sac_stage2a_wide", "vec_normalize.pkl"),
+                        help="VecNormalize 统计量 .pkl 路径")
+    parser.add_argument("--render", action="store_true", help="弹出可视化窗口")
+    args = parser.parse_args()
 
-    # 单次可视化：想看仿真窗口就把 render=True
-    runner = SimRunner(MODEL_PATH, VECNORM_PATH, render=False)
+    # 单次可视化：想看仿真窗口就把 --render
+    runner = SimRunner(args.model, args.vecnorm, render=args.render)
     try:
         # 单集
         runner.run_episode()

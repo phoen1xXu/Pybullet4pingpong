@@ -222,11 +222,6 @@ class HittingEnvV3(gym.Env):
             p.stepSimulation(physicsClientId=self.physics_client_id)
             self.server.update_aerodynamics()
 
-            # ← 只加这一段
-            if getattr(self, '_on_step_cb', None) is not None:
-                self._on_step_cb(self)
-
-
             if watch_collision and not self._hit_happened:
                 event = self.server.check_and_record_collision(self.ball_id, self.scene_object_map)
                 if event and event['collided_with'] == 'robot' and 'rubber_link' in event['link_name']:
@@ -282,67 +277,9 @@ class HittingEnvV3(gym.Env):
         settle_steps = max(20, int(approach_steps * SETTLE_RATIO))  # 至少 20 步 (~83ms)
         ramp_steps = approach_steps - settle_steps
 
-        if self.verbose:
-
-            print(f"[DIAG-fix1] approach_steps={approach_steps} ramp_steps={ramp_steps} settle_steps={settle_steps}")
-
         self._execute_joint_interp(q_current, q_pre, ramp_steps, watch_collision=False)
         self._execute_joint_interp(q_pre, q_pre, settle_steps, watch_collision=False)  # 保持
 
-        # ================= 诊断日志 =================
-        # 检查 phase1 结束时：拍子实际位置 vs 目标位置；球实际位置 vs 预测位置
-
-        # ================= 诊断日志（仅 verbose 模式）=================
-        if self.verbose:
-            paddle_state = p.getLinkState(
-                self.robot_id,
-                self.robot_controller.red_rubber_link_index,
-                physicsClientId=self.physics_client_id
-            )
-            paddle_pos_actual = np.array(paddle_state[0])
-
-            try:
-                ball_pos_actual, _ = p.getBasePositionAndOrientation(self.ball_id, self.physics_client_id)
-                ball_pos_actual = np.array(ball_pos_actual)
-            except p.error:
-                ball_pos_actual = np.array([np.nan, np.nan, np.nan])
-
-            pred_idx = min(approach_steps, len(self.predicted_trajectory) - 1)
-            ball_pos_predicted = np.array(self.predicted_trajectory[pred_idx])
-
-            paddle_err = float(np.linalg.norm(paddle_pos_actual - pre_hit_pos))
-
-            actual_q_full, actual_qdot_full = self.robot_controller.get_joint_states()
-            q_actual = np.array(actual_q_full[:8])
-            q_target = np.array(q_pre[:8])
-            qdot_actual = np.array(actual_qdot_full[:8])
-            ll = np.array(self.robot_controller.ll[:8])
-            ul = np.array(self.robot_controller.ul[:8])
-            joint_err = q_actual - q_target
-
-            print("[DIAG] === after settle ({}steps) ===".format(settle_steps))
-            for i in range(8):
-                at_lim = ""
-                if abs(q_actual[i] - ll[i]) < 0.02:
-                    at_lim = "  *AT_LOWER_LIM*"
-                elif abs(q_actual[i] - ul[i]) < 0.02:
-                    at_lim = "  *AT_UPPER_LIM*"
-                over_lim = ""
-                if q_target[i] < ll[i] - 1e-3 or q_target[i] > ul[i] + 1e-3:
-                    over_lim = "  *TARGET_OUT_OF_RANGE*"
-                print(f"   J{i}: tgt={q_target[i]:+.3f}  act={q_actual[i]:+.3f}  "
-                      f"err={joint_err[i]:+.3f}  qdot={qdot_actual[i]:+7.2f}  "
-                      f"lim=[{ll[i]:+.3f},{ul[i]:+.3f}]{at_lim}{over_lim}")
-            print(f"[DIAG]   max|err|={np.max(np.abs(joint_err)):.4f} rad  "
-                  f"max|qdot|={np.max(np.abs(qdot_actual)):.2f} rad/s")
-
-            ball_err = float(np.linalg.norm(ball_pos_actual - ball_pos_predicted))
-            print(f"[DIAG] phase1 done | contact_step={contact_step} approach_steps={approach_steps}")
-            print(f"[DIAG]   paddle: target(pre_hit)={pre_hit_pos.round(3)}  "
-                  f"actual={paddle_pos_actual.round(3)}  err={paddle_err:.3f}m")
-            print(f"[DIAG]   ball:   predicted={ball_pos_predicted.round(3)}  "
-                  f"actual={ball_pos_actual.round(3)}  err={ball_err:.3f}m")
-        # ================= 诊断结束 =================
 
         # Phase 2: swing (approach → hit)
         self._execute_joint_interp(q_pre, q_hit, half_swing_steps, watch_collision=True)
@@ -364,9 +301,6 @@ class HittingEnvV3(gym.Env):
         for _ in range(self.POST_HIT_MAX_STEPS):
             p.stepSimulation(physicsClientId=self.physics_client_id)
             self.server.update_aerodynamics()
-            # ← 只加这一段
-            if getattr(self, '_on_step_cb', None) is not None:
-                self._on_step_cb(self)
             try:
                 ball_pos, _ = p.getBasePositionAndOrientation(self.ball_id, self.physics_client_id)
             except p.error:

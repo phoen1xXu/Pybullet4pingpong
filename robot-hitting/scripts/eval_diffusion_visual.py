@@ -16,7 +16,7 @@ from src.diffusion.policy import DenoiserMLP, DDPMScheduler, ActionNormalizer, O
 
 
 CONFIG = {
-    'ckpt_path': 'runs/diffusion_v2_relabeled/diffusion_final.pt',
+    'ckpt_path': 'runs/diffusion_v2_relabeled/diffusion_ep300.pt',
     'n_episodes': 200,
     'render': False,
     'device': 'cuda' if torch.cuda.is_available() else 'cpu',
@@ -137,7 +137,7 @@ def plot_results(targets, landings, outcomes, errors, cfg):
 def main():
     cfg = CONFIG
     device = cfg['device']
-    ckpt = torch.load(cfg['ckpt_path'], map_location=device, weights_only=False)
+    ckpt = torch.load(os.path.join(root_dir, cfg['ckpt_path']), map_location=device, weights_only=False)
     tcfg = ckpt['config']
 
     env = HittingEnvV3(render_mode='human' if cfg['render'] else None, verbose=False)

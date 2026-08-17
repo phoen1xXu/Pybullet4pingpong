@@ -1,4 +1,10 @@
-# serving_env.py
+# serving_env.py 【已归档 / ARCHIVED】
+# =====================================================================
+# 废弃原因: ServingEnv 全仓库零引用,是早期"独立发球"环境的残留。
+# 替代者:   击球/对打训练统一使用 src/hitting_env_v3.py / src/hitting_env_v4_selfplay.py,
+#           发球逻辑由 src.scene_setup.RandomBallLauncher 承担。
+# 保留原因: 其中的桌台/发球常量曾在历史 run 中使用,留档备查。
+# =====================================================================
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
