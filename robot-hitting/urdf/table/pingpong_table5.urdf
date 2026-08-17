@@ -1,0 +1,102 @@
+<?xml version="1.0"?>
+<robot name="pingpong_table_scene">
+
+    <link name="world"/>
+
+    <link name="table_link_1">
+        <visual>
+            <geometry>
+                <box size="1.37 1.525 0.76"/>
+            </geometry>
+            <material name="table_blue"/>
+            <origin xyz="0.685 0 0.38"/>
+        </visual>
+        <visual><geometry><box size="1.37 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="0.685 0.7425 0.7605"/></visual>
+        <visual><geometry><box size="1.37 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="0.685 -0.7425 0.7605"/></visual>
+        <visual><geometry><box size="0.04 1.525 0.001"/></geometry><material name="edge_white"/><origin xyz="1.35 0 0.7605"/></visual>
+        <visual><geometry><box size="1.37 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="0.685 0 0.7605"/></visual>
+
+        <collision>
+            <geometry>
+                <box size="1.37 1.525 0.76"/>
+            </geometry>
+            <origin xyz="0.685 0 0.38"/>
+        </collision>
+        
+        <inertial>
+            <mass value="50"/>
+            <inertia ixx="12.095" ixy="0" ixz="0" iyy="16.845" iyz="0" izz="20.485"/>
+            <origin xyz="0.685 0 0.38"/>
+        </inertial>
+    </link>
+
+    <link name="table_link_2">
+        <visual>
+            <geometry>
+                <box size="1.37 1.525 0.76"/>
+            </geometry>
+            <material name="table_blue"/>
+            <origin xyz="-0.685 0 0.38"/>
+        </visual>
+        <visual><geometry><box size="1.37 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="-0.685 0.7425 0.7605"/></visual>
+        <visual><geometry><box size="1.37 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="-0.685 -0.7425 0.7605"/></visual>
+        <visual><geometry><box size="0.04 1.525 0.001"/></geometry><material name="edge_white"/><origin xyz="-1.35 0 0.7605"/></visual>
+        <visual><geometry><box size="1.37 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="-0.685 0 0.7605"/></visual>
+
+        <collision>
+            <geometry>
+                <box size="1.37 1.525 0.76"/>
+            </geometry>
+            <origin xyz="-0.685 0 0.38"/>
+        </collision>
+        
+        <inertial>
+            <mass value="50"/>
+            <inertia ixx="12.095" ixy="0" ixz="0" iyy="16.845" iyz="0" izz="20.485"/>
+            <origin xyz="-0.685 0 0.38"/>
+        </inertial>
+    </link>
+
+    <joint name="world_to_table1_joint" type="fixed">
+        <parent link="world"/>
+        <child link="table_link_1"/>
+        <origin xyz="0 0 0" rpy="0 0 1.5708"/>
+    </joint>
+
+    <joint name="world_to_table2_joint" type="fixed">
+        <parent link="world"/>
+        <child link="table_link_2"/>
+        <origin xyz="0 0 0" rpy="0 0 1.5708"/>
+    </joint>
+
+    <link name="net_link">
+        <visual>
+            <geometry>
+                <box size="0.02 1.525 0.1525"/>
+            </geometry>
+            <material name="net_green"/>
+        </visual>
+        
+        <collision>
+            <geometry>
+                <box size="0.02 1.525 0.1525"/>
+            </geometry>
+        </collision>
+        
+        <inertial>
+            <mass value="10"/>
+            <inertia ixx="1.96" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="1.94"/>
+        </inertial>
+    </link>
+
+    <joint name="world_to_net_joint" type="fixed">
+        <parent link="world"/>
+        <child link="net_link"/>
+        <origin xyz="0 0 0.83625" rpy="0 0 1.5708"/>
+    </joint>
+
+    <material name="table_blue"><color rgba="0.1 0.3 0.6 1"/></material>
+    <material name="edge_white"><color rgba="1 1 1 1"/></material>
+    <material name="net_green"><color rgba="0.0 0.4 0.0 1"/></material>
+
+</robot>

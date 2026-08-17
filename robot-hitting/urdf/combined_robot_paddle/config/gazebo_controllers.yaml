@@ -1,0 +1,22 @@
+# Joint state controller
+joint_state_controller:
+  type: joint_state_controller/JointStateController
+  publish_rate: 50
+
+# Rail position controllers
+rail_position_controller:
+  type: position_controllers/JointGroupPositionController
+  joints:
+    - y_slide_joint
+    - x_slide_joint
+
+# Arm position controllers
+arm_position_controller:
+  type: position_controllers/JointGroupPositionController
+  joints:
+    - joint2
+    - joint3
+    - joint4
+    - joint5
+    - joint6
+    - joint7

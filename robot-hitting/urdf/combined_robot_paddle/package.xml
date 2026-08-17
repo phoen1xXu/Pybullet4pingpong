@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>combined_robot_paddle</name>
+  <version>1.0.0</version>
+  <description>Combined 8-DOF robot with ping pong paddle</description>
+  
+  <maintainer email="your@email.com">Your Name</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+  
+  <build_depend>urdf</build_depend>
+  <build_depend>xacro</build_depend>
+  
+  <exec_depend>urdf</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>joint_state_publisher</exec_depend>
+
+  <export>
+  </export>
+</package>

@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+
+# IDE
+.idea/
+
+# 训练产物（checkpoint、日志、归一化参数）
+runs/
+
+# 示教/演示数据（可从遥操作重新采集）
+data/
+
+# 其他
+*.log
+.DS_Store

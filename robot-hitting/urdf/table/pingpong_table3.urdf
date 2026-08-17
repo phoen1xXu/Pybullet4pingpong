@@ -1,0 +1,89 @@
+<?xml version="1.0"?>
+<robot name="pingpong_table_scene">
+
+    <!-- 
+      设计原理说明:
+      这个URDF文件采用了“解耦”设计模式，以解决桌面和球网碰撞体接触产生的物理问题。
+      我们将桌面(table_link)和球网(net_link)都通过固定的关节独立地连接到一个虚拟的“world”连杆上。
+      这样做的好处是，物理引擎会将它们视为两个独立的刚体，而不是一个复合刚体。
+      这从根本上避免了因碰撞体接触而产生的“内部接缝”，确保了桌面物理行为的平滑和可预测性。
+    -->
+
+    <!-- ========== 1. 虚拟世界连杆 ========== -->
+    <!-- 这是一个固定的参考点，所有其他物体都将相对于它来定位。它本身没有形状或质量。 -->
+    <link name="world"/>
+
+    <!-- ========== 2. 桌面组件 ========== -->
+    <link name="table_link">
+        <!-- 视觉模型：定义了桌子和所有白线的外观 -->
+        <visual>
+            <geometry>
+                <box size="2.74 1.525 0.76"/>
+            </geometry>
+            <material name="table_blue"/>
+            <origin xyz="0 0 0.38"/>
+        </visual>
+        <visual><geometry><box size="2.74 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="0 0.7425 0.7605"/></visual>
+        <visual><geometry><box size="2.74 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="0 -0.7425 0.7605"/></visual>
+        <visual><geometry><box size="0.04 1.525 0.001"/></geometry><material name="edge_white"/><origin xyz="1.35 0 0.7605"/></visual>
+        <visual><geometry><box size="0.04 1.525 0.001"/></geometry><material name="edge_white"/><origin xyz="-1.35 0 0.7605"/></visual>
+        <visual><geometry><box size="2.74 0.04 0.001"/></geometry><material name="edge_white"/><origin xyz="0 0 0.7605"/></visual>
+
+        <!-- 物理碰撞体：一个单一、平滑的方块 -->
+        <collision>
+            <geometry>
+                <box size="2.74 1.525 0.76"/>
+            </geometry>
+            <origin xyz="0 0 0.38"/>
+        </collision>
+        
+        <inertial>
+            <mass value="100"/>
+            <inertia ixx="24.19" ixy="0" ixz="0" iyy="67.38" iyz="0" izz="81.94"/>
+            <origin xyz="0 0 0.38"/>
+        </inertial>
+    </link>
+
+    <!-- 关节：将桌面固定在世界上 -->
+    <joint name="world_to_table_joint" type="fixed">
+        <parent link="world"/>
+        <child link="table_link"/>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+
+    <!-- ========== 3. 球网组件 ========== -->
+    <link name="net_link">
+        <visual>
+            <geometry>
+                <box size="0.02 1.525 0.1525"/>
+            </geometry>
+            <material name="net_green"/>
+        </visual>
+        
+        <!-- 球网拥有自己的、独立的碰撞体 -->
+        <collision>
+            <geometry>
+                <box size="0.02 1.525 0.1525"/>
+            </geometry>
+        </collision>
+        
+        <inertial>
+            <mass value="10"/>
+            <inertia ixx="1.96" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="1.94"/>
+        </inertial>
+    </link>
+
+    <!-- 关节：将球网固定在世界上，并精确定位在桌面之上 -->
+    <joint name="world_to_net_joint" type="fixed">
+        <parent link="world"/>
+        <child link="net_link"/>
+        <!-- 球网的Z坐标 = 桌面高度(0.76) + 球网高度的一半(0.1525/2) = 0.83625 -->
+        <origin xyz="0 0 0.83625" rpy="0 0 0"/>
+    </joint>
+
+    <!-- ========== 全局材质定义 ========== -->
+    <material name="table_blue"><color rgba="0.1 0.3 0.6 1"/></material>
+    <material name="edge_white"><color rgba="1 1 1 1"/></material>
+    <material name="net_green"><color rgba="0.0 0.4 0.0 1"/></material>
+
+</robot>

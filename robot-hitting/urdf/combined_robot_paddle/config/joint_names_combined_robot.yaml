@@ -1,0 +1,107 @@
+# 控制器关节名称配置 - 带乒乓球拍的8自由度机器人
+controller_joint_names: 
+  - y_slide_joint      # 滑轨Y轴
+  - x_slide_joint      # 滑轨X轴
+  - joint2             # 机械臂基座旋转
+  - joint3             # 机械臂肩关节
+  - joint4             # 机械臂肘关节
+  - joint5             # 机械臂腕关节1
+  - joint6             # 机械臂腕关节2
+  - joint7             # 机械臂腕关节3
+
+# 分组配置
+rail_joints: [y_slide_joint, x_slide_joint]
+arm_joints: [joint2, joint3, joint4, joint5, joint6, joint7]
+
+# 乒乓球拍相关关节（固定关节，仅用于运动学计算）
+paddle_joints:
+  fixed_joints: [ee_to_paddle_joint, handle_to_face_joint, face_to_red_rubber_joint, face_to_black_rubber_joint]
+  paddle_links: [handle_link, face_link, red_rubber_link, black_rubber_link]
+
+# 关节限制配置
+joint_limits:
+  y_slide_joint: {min: -1.0, max: 1.0}
+  x_slide_joint: {min: -2.0, max: 2.0}
+  joint2: {min: -12.56, max: 12.56}
+  joint3: {min: -12.56, max: 12.56}
+  joint4: {min: -12.56, max: 12.56}
+  joint5: {min: -12.56, max: 12.56}
+  joint6: {min: -12.56, max: 12.56}
+  joint7: {min: -12.56, max: 12.56}
+
+# 关节速度限制
+joint_velocity_limits:
+  y_slide_joint: {max: 2.0}
+  x_slide_joint: {max: 4.0}
+  joint2: {max: 10000.0}
+  joint3: {max: 10000.0}
+  joint4: {max: 10000.0}
+  joint5: {max: 10000.0}
+  joint6: {max: 10000.0}
+  joint7: {max: 10000.0}
+
+# 关节力矩限制
+joint_effort_limits:
+  y_slide_joint: {max: 3000.0}
+  x_slide_joint: {max: 2500.0}
+  joint2: {max: 10000.0}
+  joint3: {max: 10000.0}
+  joint4: {max: 10000.0}
+  joint5: {max: 10000.0}
+  joint6: {max: 10000.0}
+  joint7: {max: 10000.0}
+
+# 末端执行器配置
+end_effector:
+  paddle_tip_link: "red_rubber_link"  # 乒乓球拍红色胶皮面（正手面）
+  paddle_back_link: "black_rubber_link"  # 乒乓球拍黑色胶皮面（反手面）
+  handle_base_link: "handle_link"     # 拍柄基础连接点
+  
+# 运动学链配置
+kinematics_chain:
+  base_link: "rail_base_left"
+  tip_links: 
+    - "red_rubber_link"    # 主要末端（正手拍面）
+    - "black_rubber_link"  # 次要末端（反手拍面）
+
+# 控制组配置（用于MoveIt!等运动规划）
+planning_groups:
+  whole_robot:
+    joints: [y_slide_joint, x_slide_joint, joint2, joint3, joint4, joint5, joint6, joint7]
+    base_link: rail_base_left
+    tip_link: red_rubber_link
+  
+  rail_only:
+    joints: [y_slide_joint, x_slide_joint]
+    base_link: rail_base_left
+    tip_link: inverted_l_platform
+  
+  arm_only:
+    joints: [joint2, joint3, joint4, joint5, joint6, joint7]
+    base_link: base_link
+    tip_link: ee_link
+
+# 動力学參數配置
+dynamics:
+  rail_damping: {y_slide_joint: 28.0, x_slide_joint: 12.0}
+  rail_friction: {y_slide_joint: 18.0, x_slide_joint: 5.0}
+  
+# 乒乓球拍物理参数
+paddle_properties:
+  total_mass: 0.205  # kg (拍柄0.08 + 拍面0.085 + 红胶0.02 + 黑胶0.02)
+  paddle_radius: 0.078  # m
+  handle_length: 0.10   # m
+  face_thickness: 0.006 # m
+  rubber_thickness: 0.002 # m
+
+# 碰撞检测配置
+collision_checking:
+  self_collision_links:
+    - [rail_base_left, rail_base_right]
+    - [y_slider, x_slider]
+    - [handle_link, face_link, red_rubber_link, black_rubber_link]
+  
+  disabled_collisions:
+    - [ee_link, handle_link]  # 末端执行器与拍柄的连接处不检测碰撞
+    - [face_link, red_rubber_link]  # 拍面与胶皮不检测碰撞
+    - [face_link, black_rubber_link]
