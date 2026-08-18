@@ -7,11 +7,13 @@
 import numpy as np
 
 # --- 球物理常量(Table VIII Tuned 列 + REF §3.5)---
+# ⚠ restitution 1.0 为 pybullet 组合补偿值(2026-08-18 实测: 接触 e=组合, 0.9 台→有效 0.59,
+#   0.55 以下消零; 1.0×1.0→0.842 ≈ 论文 0.9 语义), 见 configs/physics_default.yaml 注。
 G = 9.81
 RHO, CD, RADIUS, MASS = 1.225, 0.47, 0.020, 0.0027
 A_CROSS = np.pi * RADIUS ** 2
 BALL_DYNAMICS = dict(         # Table VIII Tuned: changeDynamics 参数
-    restitution=0.9, lateralFriction=0.1, rollingFriction=0.1,
+    restitution=1.0, lateralFriction=0.1, rollingFriction=0.1,
     spinningFriction=0.1, linearDamping=0.0, angularDamping=0.0,
     mass=MASS)                # 运行时覆盖: 归档 URDF 球质量 3.31g 与论文 2.7g 不符
                               # (V1 遗留), 物理对标测试锁死此覆盖(test_physics_parity)

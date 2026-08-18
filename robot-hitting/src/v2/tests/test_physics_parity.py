@@ -39,7 +39,7 @@ def test_table_viii_constants():
     assert RADIUS == pytest.approx(0.020)
     assert MASS == pytest.approx(0.0027)              # 论文 2.7g
     assert CD == pytest.approx(0.47)
-    assert BALL_DYNAMICS['restitution'] == pytest.approx(0.9)
+    assert BALL_DYNAMICS['restitution'] == pytest.approx(1.0)   # 组合补偿值, 有效 e≈0.84
     assert BALL_DYNAMICS['mass'] == pytest.approx(0.0027)
 
 
@@ -113,6 +113,6 @@ def test_env_spawned_ball_matches_table_dynamics():
         bid = e._spawn_ball(start, vel)
         info = p.getDynamicsInfo(bid, -1, physicsClientId=e.cid)
         assert info[0] == pytest.approx(MASS, abs=1e-5)          # 质量被覆盖
-        assert info[5] == pytest.approx(0.9)                     # restitution(索引 5)
+        assert info[5] == pytest.approx(1.0)                     # restitution(索引 5, 组合补偿)
     finally:
         e.close()

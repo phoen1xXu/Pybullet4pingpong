@@ -104,11 +104,11 @@ def test_latency_and_randomize_can_be_disabled():
         theta = np.zeros(w.net.flat_size)
         w.evaluate(theta, n_episodes=1)
         assert w.env.latency_delay.tau['ball'] == 0.0
-        assert w.env.domain.params['table']['restitution'] >= 0.0
-        # 关随机化: 物理体保持 URDF 原值(rest=0)
+        assert w.env.domain.params['table']['restitution'] == pytest.approx(1.0)
+        # 关随机化: 台面应用均值基线(弹跳物理保留, 组合补偿)
         rest = w.env.pb.getDynamicsInfo(w.env.table_id, w.env.domain._table_links[0],
                                         physicsClientId=w.env.cid)[5]
-        assert rest == pytest.approx(0.0)
+        assert rest == pytest.approx(1.0)
     finally:
         w.close()
 

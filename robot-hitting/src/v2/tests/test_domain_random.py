@@ -11,11 +11,13 @@ from src.v2.env import GoogleV1Env, PHYSICS_CFG
 
 
 def test_config_matches_table_viii_tuned():
+    """数值=Table VIII Tuned + pybullet 组合补偿(2026-08-18 实测: 0.9×0.9→有效 e≈0.59,
+    1.0×1.0→0.842 ≈ 论文 0.9 语义; 见 physics_default.yaml 注)。"""
     cfg = yaml.safe_load(open(PHYSICS_CFG, encoding='utf-8'))
     rand = cfg['randomize']
-    assert rand['table']['restitution']['mean'] == pytest.approx(0.9)
+    assert rand['table']['restitution']['mean'] == pytest.approx(1.0)
     assert rand['table']['restitution']['std'] == pytest.approx(0.15)
-    assert rand['paddle']['restitution']['mean'] == pytest.approx(0.7)
+    assert rand['paddle']['restitution']['mean'] == pytest.approx(1.0)
     assert rand['paddle']['restitution']['std'] == pytest.approx(0.15)
     fixed = cfg['fixed']
     assert fixed['table']['lateralFriction'] == pytest.approx(0.1)
@@ -59,18 +61,21 @@ def test_apply_reaches_table_and_paddle_links():
         e.close()
 
 
-def test_disabled_preserves_urdf_defaults():
+def test_disabled_applies_mean_baseline():
+    """关随机化 = 应用随机项均值(Table VIII 基线物理, 而非 URDF 原值——
+    URDF 台面无 restitution=0 会让接触零反弹, 与论文基线不符)。"""
     e = GoogleV1Env(render=False, with_robot=True, randomize=False)
     try:
         e.reset(seed=7)
+        assert e.domain.params['table']['restitution'] == pytest.approx(1.0)
         for i in e.domain._table_links:
             d = p_dyn(e, e.table_id, i)
-            assert d[5] == pytest.approx(0.0)        # URDF 无 restitution 标签 → 0
-            assert d[1] == pytest.approx(0.5)        # URDF 默认 lateralFriction 0.5
+            assert d[5] == pytest.approx(1.0)        # 有效 e≈0.84(组合补偿, 均值基线)
+            assert d[1] == pytest.approx(0.1)        # fixed 表 friction 照常落地
         for i in e.domain._paddle_links:
             d = p_dyn(e, e.robot_id, i)
-            assert d[5] == pytest.approx(0.0)
-            assert d[0] == pytest.approx(0.02)       # URDF 原始橡胶质量, 未被覆盖
+            assert d[5] == pytest.approx(1.0)
+            assert d[0] == pytest.approx(0.08)       # fixed 拍面 80g 照常落地
     finally:
         e.close()
 

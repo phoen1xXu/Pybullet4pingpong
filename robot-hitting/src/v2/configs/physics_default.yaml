@@ -1,9 +1,12 @@
 # configs/physics_default.yaml — 物体动力学(REF §16.2 Table VIII Tuned 列)
 # randomize: 论文 ± 标注项 → 每 episode 高斯采样(整集固定, 同 seed 可复现);
 # fixed:     无 ± 项 → 固定值(同表, 与球 BALL_DYNAMICS 同源)。
+# ⚠ 2026-08-18 pybullet 组合补偿(实测表): 接触恢复系数=两体组合, 0.9×0.9→有效 e≈0.59,
+#   0.55 及以下→消零, 1.0×1.0→e≈0.842。故台/拍 rest 均 1.0(±0.15 随机, 钳 ≤1.0),
+#   球 1.0(BALL_DYNAMICS), 使弹跳语义≈论文"台 0.9"的物理表现(统一 e≈0.84)。
 randomize:
-  table:     {restitution: {mean: 0.9, std: 0.15}}
-  paddle:    {restitution: {mean: 0.7, std: 0.15}}
+  table:     {restitution: {mean: 1.0, std: 0.15}}
+  paddle:    {restitution: {mean: 1.0, std: 0.15}}
 fixed:
   table:
     lateralFriction: 0.1

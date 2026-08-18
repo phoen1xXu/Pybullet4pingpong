@@ -28,6 +28,8 @@ class DomainRandomizer:
                               if robot_id is not None else [])
         assert not self._paddle_links or len(self._paddle_links) == 2
         self.params = {}
+        self._frozen = {obj: {k: p['mean'] for k, p in params.items()}
+                        for obj, params in self._rand.items()}
 
     def _find_links(self, body_id, pred):
         out = []
@@ -38,19 +40,22 @@ class DomainRandomizer:
         return out
 
     def resample(self):
-        """episode 开始: 随机项高斯重采(clamp ≥0); 固定项原样进 params。"""
+        """episode 开始: 随机项高斯重采(clamp ≥0 且 ≤1: 恢复系数>1 能量增益);
+        固定项原样进 params。关随机化(disabled) = 应用随机项均值(Table VIII 基线),
+        保持"论文默认物理"而非 URDF 原值(URDF 台面无 restitution=0, 会消零反弹)。"""
         self.params = {}
         for obj, params in self._rand.items():
-            self.params[obj] = {k: max(0.0, float(np.random.normal(p['mean'], p['std'])))
-                                for k, p in params.items()}
+            if self.enabled:
+                self.params[obj] = {k: float(np.clip(np.random.normal(p['mean'], p['std']), 0.0, 1.0))
+                                    for k, p in params.items()}
+            else:
+                self.params[obj] = dict(self._frozen[obj])
         for obj, params in self._fixed.items():
             self.params.setdefault(obj, {}).update(params)
         return self.params
 
     def apply(self):
-        """把当前 params 写进物理体(关随机化 = 保持 URDF 原值不触碰)。"""
-        if not self.enabled:
-            return
+        """把当前 params 写进物理体(disabled 时亦应用: params=随机项均值, 保持论文基线物理)。"""
         self._apply_to(self._table_id, self._table_links, 'table')
         if self._robot_id is not None:
             self._apply_to(self._robot_id, self._paddle_links, 'paddle')
