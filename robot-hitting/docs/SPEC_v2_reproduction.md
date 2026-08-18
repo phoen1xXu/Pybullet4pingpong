@@ -143,7 +143,7 @@ robot-hitting/
 - ⚙ 校准工具链(Table VII 数值单一来源 = `tools/viz_ball_distribution.py::DISTRIBUTIONS`):
   - `viz_ball_distribution.py`: 解析估算(风阻积分) + Fig.15 风格图(直方图×3 + 起点/落点散点 + 包络框); `--sigma-div` 覆盖 σ(校准用);
   - `measure_serve_validity.py`: pybullet 实测首触事件分布(坏球率验收口径, `--sigma-div` 校准用, `serve_check=False` 关拒绝采样);
-- ✅ **域随机化已落地(2026-08-18, P2)**: `domain_random.py::DomainRandomizer` + `configs/physics_default.yaml`(REF **§16.2 Table VIII "Tuned" 列**全文入库)——台面/拍面恢复系数 0.9±0.15 / 0.7±0.15 **每 episode 高斯采样、整集固定**(同 seed 可复现, clamp ≥0), 固定项(台面摩擦 0.1/0.1/0.1、拍面 80g 质量+摩擦 0.2/0.2/0.2)一并 changeDynamics 落地; `randomize=False` 保留 URDF 原值。⚠ **连带修复(2026-08-18)**: 台面恢复系数 0.9 使球触台成为锐利冲击(contact lifespan 可短于 10ms), 10ms 聚合的裁判检测漏掉 TABLE_ARM 上升沿 → 接触判定下沉到 **1ms 物理子步**(referee.step 幂等, 上升沿锁存语义不变)。
+- ✅ **域随机化已落地(2026-08-18, P2, rest 组合补偿 P3e)**: `domain_random.py::DomainRandomizer` + `configs/physics_default.yaml`(REF **§16.2 Table VIII "Tuned" 列**入库)——台面/拍面 **rest 1.0±0.15 有效 e≈0.84**(pybullet 组合补偿: 两体 0.9×0.9 实测仅 0.59、≤0.55 消零, 1.0×1.0→0.842≈论文 0.9 语义, 见 `docs/probe_cold_start_report.md` §2)每 episode 高斯采样、整集固定(clamp [0,1], 防能量增益); 固定项(台面摩擦 0.2、拍面 80g)一并 changeDynamics 落地; `randomize=False` = 应用随机项**均值**(保留论文基线物理; 2026-08-18 前为"URDF 原值"=台 rest 0 零反弹, 语义已纠正)。⚠ **连带修复(2026-08-18)**: 恢复系数 0.9 使球触台成为锐利冲击(contact lifespan 可短于 10ms), 10ms 聚合的裁判检测漏掉 TABLE_ARM 上升沿 → 接触判定下沉到 **1ms 物理子步**(referee.step 幂等, 上升沿锁存语义不变)。
 - ✅ 观测噪声: 球位置加零均值高斯(默认 σ 从"±4cm 基线"语义对齐 → 初始 σ=0.02m, 每组件可独立配)。
 - ✅ 球动力学: 风阻 0.47 固定; **Magnus 默认关闭**(REF §3.5); `config.magnus_on: false` 预留附录 I 实验开关。⚠ **2026-08-18 物理对标发现**: 归档 URDF 球质量 3.31g ≠ 论文 2.7g(V1 遗留) → `BALL_DYNAMICS` 含 `mass=0.0027` 于 spawn 时覆盖, 测试锁死。
 - ✅ 机器人初始位姿小扰动(REF 附录 H 提到的"small perturbations to the robot's initial starting position")。
@@ -245,7 +245,7 @@ configs/
 | M0.5 | ✅ 已完成(2026-08-18): `src/v2/` 骨架 + 裁判(接触事件三分类+上升沿锁存)+ 状态机(config 驱动)+ 全套测试 | 29 测试全绿: 2 条胜利序列/11 条失利序列/回退规则/终态保持/config 完整性 + 裁判五类事件物理测试 + env 冒烟(发球→事件→终局闭环) |
 | P1 | ✅ 已完成(2026-08-18): `src/v2/` 骨架——时钟/状态机/裁判/拒绝采样/奖励/观测/球物理, 真值无延迟 | 随机策略冒烟 + **69 测试全绿** = M0 达成(剩 §11 之 P2 期延迟/分布测试) |
 | P2 | ✅ 已完成(2026-08-18): 延迟三组件 + 域随机化(Table VIII Tuned 全文)+ episode 分布档(velocity_offset, 决议含 z 随动) | 延迟/域随机化/分布测试绿, **88 测试全绿** |
-| P3 | ⏳ 进行中(2026-08-18): bgs 核心 + 网络 + rollout + 训练循环/并行已落地(**118 测全绿**); 余回球任务 M1(P3e: 探路跑 → cold-start 对策) | toy 任务收敛; 回球任务 M1; |
+| P3 | ⏳ 进行中(2026-08-18): bgs/网络/rollout/训练循环落地(**118 测全绿**); P3e 探路完成 → **路线决断中**(感知拦截起步/课程发球/随机起步, 见 `docs/probe_cold_start_report.md`) | toy 任务收敛; 回球任务 M1; |
 | P4 | 主训练跑 10 种子 + 检查点/eval 钩子 | M2(≥7/10 达标) |
 | P5 | `eval_v5_studies.py` 四组消融 | M3: 复现论文"延迟最重要/噪声零均值鲁棒"等定性结论 |
 | P6 | (可选)任务空间动作 + targeting + SAC 对照 | M4 |
