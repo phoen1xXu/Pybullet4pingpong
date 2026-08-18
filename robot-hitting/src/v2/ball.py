@@ -12,15 +12,18 @@ RHO, CD, RADIUS, MASS = 1.225, 0.47, 0.020, 0.0027
 A_CROSS = np.pi * RADIUS ** 2
 BALL_DYNAMICS = dict(         # Table VIII Tuned: changeDynamics 参数
     restitution=0.9, lateralFriction=0.1, rollingFriction=0.1,
-    spinningFriction=0.1, linearDamping=0.0, angularDamping=0.0)
+    spinningFriction=0.1, linearDamping=0.0, angularDamping=0.0,
+    mass=MASS)                # 运行时覆盖: 归档 URDF 球质量 3.31g 与论文 2.7g 不符
+                              # (V1 遗留), 物理对标测试锁死此覆盖(test_physics_parity)
 
 # --- 表高 ---
 TABLE_TOP_Z = 0.76
 
 # --- 采样形状 ---
-# gauss: 截断高斯 σ=区间宽/GAUSS_SIGMA_DIV。2026-08-18 实测(基础档, n=600):
-# div=5 → 坏球 3.75%, div=7 → 0.50% ≤1% 校准目标(SPEC §7 准则 2), 取 7。
-GAUSS_SIGMA_DIV = 7.0
+# gauss: 截断高斯 σ=区间宽/GAUSS_SIGMA_DIV。2026-08-18 两次校准(基础档):
+# 3.31g(URDF 遗留质量): div=7 → 0.50%; 2.7g 质量修正后重测: div=8 → 1.00%、
+# div=10 → 0.00%(n=300) ≤1% 校准目标(SPEC §7 准则 2), 取 10 留统计裕度。
+GAUSS_SIGMA_DIV = 10.0
 
 # --- Table VII 球分布(六档全文)---
 # 每档: 初速 xyz / 起点 xyz 的 [min, max]; 落点包络 xy 为校验/可视化用

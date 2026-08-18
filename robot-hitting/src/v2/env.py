@@ -185,7 +185,7 @@ class GoogleV1Env:
                 if self._serve_is_valid(start, vel):
                     break
                 start, vel = sample_serve(self._dist, shape=self._shape)
-            # 循环退出时 start/vel=允许接受的末样本(全坏兜底; σ=箱宽/7 后单次坏率 0.5% → 联合 ~1e-20)
+            # 循环退出时 start/vel=允许接受的末样本(全坏兜底; σ=箱宽/10 后单次坏率 0.0%@n=300 → 联合 ~0)
             self.referee.reset()                    # 清预滚锁存, 坏球事件不得泄漏进真实回合
         else:
             start, vel = sample_serve(self._dist, shape=self._shape)
