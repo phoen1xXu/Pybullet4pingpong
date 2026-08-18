@@ -71,6 +71,38 @@ def test_table_opp_side(env):
     p.removeBody(bid, physicsClientId=cid)
 
 
+def test_table_side_link_mapping(env):
+    """表侧分类按链路名: table_link_1(=+y 半台)→TABLE_OPP, table_link_2(−y)→TABLE_ARM。"""
+    pb, cid, plane, table = env
+    ref = Referee(pb, table, plane, cid=cid)
+    idx = {pb.getJointInfo(table, i, physicsClientId=cid)[12].decode(): i
+           for i in range(pb.getNumJoints(table, physicsClientId=cid))}
+    assert 'table_link_1' in idx and 'table_link_2' in idx
+    assert ref._table_side_kind[idx['table_link_1']] == 'TABLE_OPP'
+    assert ref._table_side_kind[idx['table_link_2']] == 'TABLE_ARM'
+
+
+def test_classify_both_halves_prefers_arm(env):
+    """同一步同时触两半台(压中线, 无网接触——物理上被网遮罩, 故用接触列表直测) →
+    确定性判 TABLE_ARM, 不依赖接触列表顺序。"""
+    pb, cid, plane, table = env
+    ref = Referee(pb, table, plane, cid=cid)
+    idx = {pb.getJointInfo(table, i, physicsClientId=cid)[12].decode(): i
+           for i in range(pb.getNumJoints(table, physicsClientId=cid))}
+    fake = [
+        (1, 999, table, -1, idx['table_link_1'], (0.0, 0.003, 0.78), (0.0, 0.003, 0.78), (0, 0, 1), 0.0, 0.0),
+        (1, 999, table, -1, idx['table_link_2'], (0.0, -0.003, 0.78), (0.0, -0.003, 0.78), (0, 0, 1), 0.0, 0.0),
+    ]
+    bid = place_ball(pb, cid, [0.3, -1.0, TABLE_TOP_Z + 0.04])
+    orig = pb.getContactPoints
+    pb.getContactPoints = lambda *a, **k: fake
+    try:
+        assert ref.step(bid) == ['TABLE_ARM'], '两半台同触应按 TABLE_ARM 确定性判定'
+    finally:
+        pb.getContactPoints = orig
+    p.removeBody(bid, physicsClientId=cid)
+
+
 def test_net_event(env):
     pb, cid, plane, table = env
     ref = Referee(pb, table, plane, cid=cid)
