@@ -59,14 +59,14 @@ robot-hitting/
 - ⚙ 物理子步: pybullet `setTimeStep` 取 **1/1000s**, env.step 内推进 10 个子步; 若接触稳定性不足(拍-球穿透), 降到 1/2000。V1 用 1/240 单步, **不复用**(V1 是 240Hz 结算, V2 需要子步内稳定接触)。
 - ✅ **episode 上限 200 steps**(2.0s, REF Table IV)。
 - ⚙ 每 episode: 采样球初始条件(分布见 §7) → StateMachine 进入 P1_LAUNCH; reset 时机器人回默认位姿。
-- ⚙ 实机"step 节流/多进程"概念(REF §5)纯仿真不需要; 但 **Referee 100Hz 独立判定节奏**保留——每 env.step 内执行一次接触事件检测。
+- ⚙ 实机"step 节流/多进程"概念(REF §5)纯仿真不需要; 但 **Referee 接触事件独立判定节奏**保留——下沉到 1ms 物理子步检测、按 env.step 聚合上报(§7 域随机化修复注)。
 
 ## 4. 状态机(StateMachine)
 
 - ✅ 状态集(REF §3.2): `P1_LAUNCH, P1_TABLE, P1_PADDLE, P1_NET, P2_TABLE, DONE_P1_WINPOINT, DONE_P1_LOSEPOINT`。
 - ⚙ 事件集(REF 附录 F): `TABLE_ARM, TABLE_OPP, PADDLE_ARM, NET, GROUND, TABLE(机器人接触), STAND`。
 - ✅ 迁移表用 **(state, event) → next_state** 三元组 yaml 声明; 换任务=换 config。
-- ⚙ 裁判实现: 每 10ms 用 pybullet `getContactPoints()` 扫描球与 table/robot/net/ground 的接触;
+- ⚙ 裁判实现: 每 **1ms 物理子步**用 pybullet `getContactPoints()` 扫描球与 table/robot/net/ground 的接触(下沉原因见 §7 域随机化修复注);
   - 过滤: 同事件**连续多步被触发才确认**(参照论文"简单启发式+最近点阈值", 防 1000Hz 子步抖动); 阈值参数进 config。
   - `P1_NET`: 球在拍击之后与网接触(先网后台的 WINPOINT 序列靠此事件区分)。
 - ✅ 终点判定: `DONE_P1_*` 后 env 返回 done=True; 所有未达 WINPOINT 的路径 → LOSEPOINT。
@@ -142,7 +142,7 @@ robot-hitting/
 - ⚙ 校准工具链(Table VII 数值单一来源 = `tools/viz_ball_distribution.py::DISTRIBUTIONS`):
   - `viz_ball_distribution.py`: 解析估算(风阻积分) + Fig.15 风格图(直方图×3 + 起点/落点散点 + 包络框); `--sigma-div` 覆盖 σ(校准用);
   - `measure_serve_validity.py`: pybullet 实测首触事件分布(坏球率验收口径, `--sigma-div` 校准用, `serve_check=False` 关拒绝采样);
-- ✅ **域随机化默认**: 台面与拍面恢复系数随机化, 范围与其余参数取 **REF §16.2 Table VIII "Tuned" 列**(台面/拍面 0.9±0.15 与 0.7±0.15, 球 2.7g/0.9 等), 直接进 config。
+- ✅ **域随机化已落地(2026-08-18, P2)**: `domain_random.py::DomainRandomizer` + `configs/physics_default.yaml`(REF **§16.2 Table VIII "Tuned" 列**全文入库)——台面/拍面恢复系数 0.9±0.15 / 0.7±0.15 **每 episode 高斯采样、整集固定**(同 seed 可复现, clamp ≥0), 固定项(台面摩擦 0.1/0.1/0.1、拍面 80g 质量+摩擦 0.2/0.2/0.2)一并 changeDynamics 落地; `randomize=False` 保留 URDF 原值。⚠ **连带修复(2026-08-18)**: 台面恢复系数 0.9 使球触台成为锐利冲击(contact lifespan 可短于 10ms), 10ms 聚合的裁判检测漏掉 TABLE_ARM 上升沿 → 接触判定下沉到 **1ms 物理子步**(referee.step 幂等, 上升沿锁存语义不变)。
 - ✅ 观测噪声: 球位置加零均值高斯(默认 σ 从"±4cm 基线"语义对齐 → 初始 σ=0.02m, 每组件可独立配)。
 - ✅ 球动力学: 风阻 0.47 固定; **Magnus 默认关闭**(REF §3.5); `config.magnus_on: false` 预留附录 I 实验开关。⚠ **2026-08-18 物理对标发现**: 归档 URDF 球质量 3.31g ≠ 论文 2.7g(V1 遗留) → `BALL_DYNAMICS` 含 `mass=0.0027` 于 spawn 时覆盖, 测试锁死。
 - ✅ 机器人初始位姿小扰动(REF 附录 H 提到的"small perturbations to the robot's initial starting position")。
@@ -211,8 +211,9 @@ configs/
 - `test_rewards.py`: 组件上下界、总上限 4.0(完美回合合成用例)、评估口径 2.0、限值数组正确性(acc/jerk 与 vel 单一真相源)、角缓冲、负项累计、坏碰撞单次扣费。
 - `test_observation.py`: 8 帧滚动窗平移/淘汰、warm-up 零填充、帧拼接、无机器人补零、env 级形状与有限性。
 - `test_latency.py`: τ 采样确定性(同 seed 复现/跨 seed 变化)、观测读回=双帧历史插值+边缘 clamp、ball/joint 延迟独立、动作按 τ_action 到期子步下发、关延迟立即生效、开延迟整回合冒烟。
+- `test_domain_random.py`: Table VIII Tuned 数值入库、episode 级采样确定性、应用落到台面/拍面物理体(rest/摩擦/质量)、关随机化保留 URDF 原值、无机器人跳过拍面。
 - `test_bgs.py`: 2D 二次函数 toy 任务收敛 + 正交采样断言。
-- pytest 全绿基线:**78 个测试**(2026-08-18, P2 延迟三组件落地); 新增组件必须带测试(仓库 V1 已有此习惯)。
+- pytest 全绿基线:**83 个测试**(2026-08-18, P2 延迟三组件 + 域随机化落地); 新增组件必须带测试(仓库 V1 已有此习惯)。
 
 ## 12. 消融实验台(§III-A 仿真侧镜像)
 
@@ -229,7 +230,7 @@ configs/
 |---|---|---|
 | M0.5 | ✅ 已完成(2026-08-18): `src/v2/` 骨架 + 裁判(接触事件三分类+上升沿锁存)+ 状态机(config 驱动)+ 全套测试 | 29 测试全绿: 2 条胜利序列/11 条失利序列/回退规则/终态保持/config 完整性 + 裁判五类事件物理测试 + env 冒烟(发球→事件→终局闭环) |
 | P1 | ✅ 已完成(2026-08-18): `src/v2/` 骨架——时钟/状态机/裁判/拒绝采样/奖励/观测/球物理, 真值无延迟 | 随机策略冒烟 + **69 测试全绿** = M0 达成(剩 §11 之 P2 期延迟/分布测试) |
-| P2 | ⏳ 进行中(2026-08-18): 延迟三组件已落地(test_latency.py 9 测试绿); 余域随机化(Table VIII × 台面/拍面)+ episode 分布档 | 延迟测试绿; 分布采样可复现 |
+| P2 | ⏳ 进行中(2026-08-18): 延迟三组件 + 域随机化(Table VIII Tuned 全文)已落地, **83 测试绿**; 余 episode 分布档(velocity_offset) | 延迟/域随机化测试绿; 分布采样可复现 |
 | P3 | `bgs.py` + `train_bgs_v5.py` + 并行 rollout | toy 任务收敛; 回球任务 M1; |
 | P4 | 主训练跑 10 种子 + 检查点/eval 钩子 | M2(≥7/10 达标) |
 | P5 | `eval_v5_studies.py` 四组消融 | M3: 复现论文"延迟最重要/噪声零均值鲁棒"等定性结论 |

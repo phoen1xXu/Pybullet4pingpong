@@ -1,0 +1,16 @@
+# configs/physics_default.yaml — 物体动力学(REF §16.2 Table VIII Tuned 列)
+# randomize: 论文 ± 标注项 → 每 episode 高斯采样(整集固定, 同 seed 可复现);
+# fixed:     无 ± 项 → 固定值(同表, 与球 BALL_DYNAMICS 同源)。
+randomize:
+  table:     {restitution: {mean: 0.9, std: 0.15}}
+  paddle:    {restitution: {mean: 0.7, std: 0.15}}
+fixed:
+  table:
+    lateralFriction: 0.1
+    rollingFriction: 0.1
+    spinningFriction: 0.1
+  paddle:
+    mass: 0.08
+    lateralFriction: 0.2
+    rollingFriction: 0.2
+    spinningFriction: 0.2

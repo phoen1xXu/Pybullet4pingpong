@@ -17,6 +17,7 @@ import pybullet_data
 import yaml
 
 from src.v2.ball import (TABLE_TOP_Z, BALL_DYNAMICS, DISTRIBUTIONS, sample_serve, step_aero)
+from src.v2.domain_random import DomainRandomizer
 from src.v2.latency import DelayService
 from src.v2.observation import ObservationBuilder
 from src.v2.referee import Referee
@@ -34,18 +35,20 @@ ASSET_DIR = os.path.join(_SRC_DIR, 'assets')       # 档案区 URDF 拷贝(规�
 ROBOT_CFG = os.path.join(CONFIG_DIR, 'robot_return.yaml')
 REWARD_CFG = os.path.join(CONFIG_DIR, 'rewards_return.yaml')
 LATENCY_CFG = os.path.join(CONFIG_DIR, 'latency_default.yaml')
+PHYSICS_CFG = os.path.join(CONFIG_DIR, 'physics_default.yaml')
 
 
 class GoogleV1Env:
     def __init__(self, render=False, with_robot=False, dist='baseline', shape='gauss',
                  state_machine_cfg=None, urdf_dir=None, serve_check=True,
-                 serve_max_attempts=10, latency=True):
+                 serve_max_attempts=10, latency=True, randomize=True):
         self._render = render
         self._with_robot = with_robot
         self._dist = DISTRIBUTIONS[dist]
         self._shape = shape
         self._serve_check = serve_check
         self._serve_max_attempts = serve_max_attempts
+        self._randomize = randomize
         self.urdf_dir = urdf_dir or ASSET_DIR
         self.pb = p
         self.cid = p.connect(p.GUI if render else p.DIRECT)
@@ -55,6 +58,8 @@ class GoogleV1Env:
         self.state_machine = StateMachine.from_yaml(
             state_machine_cfg or os.path.join(CONFIG_DIR, 'state_machine_return.yaml'))
         self.latency_delay = DelayService(LATENCY_CFG, enabled=latency)
+        self.domain = DomainRandomizer(PHYSICS_CFG, p, self.table_id, self.robot_id,
+                                       cid=self.cid, enabled=randomize)
         self.referee = Referee(p, self.table_id, self.plane_id, self.robot_id, cid=self.cid)
         self.obs_builder = ObservationBuilder(N_JOINTS)
         self.ball_id = None
@@ -184,6 +189,8 @@ class GoogleV1Env:
         self.state_machine.reset()
         self.referee.reset()
         self.latency_delay.resample()          # 每 episode 重采 τ(整集固定)
+        self.domain.resample()                 # 每 episode 重采台面/拍面恢复系数
+        self.domain.apply()
         if self.robot_id is not None:
             for i in self._joint_idx:               # 回默认位姿(URDF 初始全 0, spec §4)
                 p.resetJointState(self.robot_id, i, 0.0, physicsClientId=self.cid)
@@ -218,13 +225,14 @@ class GoogleV1Env:
         for _ in range(SUBSTEPS):
             if self.ball_id is not None:
                 step_aero(self.pb, [self.ball_id], cid=self.cid)
+                # 接触检测下沉到 1ms 子步: 恢复系数 0.9 的锐利冲击 contact lifespan
+                # 可短于 10ms 采样间隔, 10ms 聚合会漏掉 TABLE_ARM 上升沿(域随机化实测)
+                events += self.referee.step(self.ball_id)
             due = self.latency_delay.due_action(self.sim_t)
             if due is not None:
                 self._send_action_now(due)
             p.stepSimulation(physicsClientId=self.cid)
             self.sim_t += PHYSICS_DT
-        if self.ball_id is not None:
-            events = self.referee.step(self.ball_id)
         info = {'state': self.state_machine.state, 'events': events}
         pre_state = self.state_machine.state
         entered = set()
