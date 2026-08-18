@@ -18,7 +18,8 @@ MODEL   = os.path.join(PROJECT_ROOT, 'runs/sac_stage3_target_random/final_model.
 VECNORM = os.path.join(PROJECT_ROOT, 'runs/sac_stage3_target_random/vec_normalize.pkl')
 N_EPISODES = 60
 
-TABLE_W, TABLE_L = 1.525, 2.74
+from src.config import TABLE_GEOMETRY
+TABLE_W, TABLE_L = TABLE_GEOMETRY.width, TABLE_GEOMETRY.length
 LAUNCH_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)
 LAUNCH_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
 

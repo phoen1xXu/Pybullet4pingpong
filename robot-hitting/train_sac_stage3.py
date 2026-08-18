@@ -30,8 +30,9 @@ from src.scene_setup import BallisticBallLauncher
 
 
 # ==================== CONFIG ====================
-TABLE_W = 1.525
-TABLE_L = 2.74
+from src.config import TABLE_GEOMETRY
+TABLE_W = TABLE_GEOMETRY.width
+TABLE_L = TABLE_GEOMETRY.length
 
 # --- 来球 (launch) 分布: 沿用 Stage 2a 宽范围, 保护接球能力 ---
 LAUNCH_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)

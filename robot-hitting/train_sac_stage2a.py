@@ -23,8 +23,9 @@ from src.scene_setup import BallisticBallLauncher
 # Stage 2a: 一次到位扩到 D+E 评估区间
 #   X: ±0.48 * W = ±0.732m  (Stage 1 是 ±5/12*W ≈ ±0.635m)
 #   Y: -0.45L ~ -0.20L = -1.233 ~ -0.548m  (Stage 1 是 -0.38L ~ -0.28L)
-TABLE_W = 1.525
-TABLE_L = 2.74
+from src.config import TABLE_GEOMETRY
+TABLE_W = TABLE_GEOMETRY.width
+TABLE_L = TABLE_GEOMETRY.length
 BallisticBallLauncher.TARGET_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)
 BallisticBallLauncher.TARGET_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
 print(f"[TRAIN] Stage 2a - X range = {BallisticBallLauncher.TARGET_X_RANGE}")

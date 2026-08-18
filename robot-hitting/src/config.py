@@ -1,4 +1,7 @@
 #src/config.py
+from dataclasses import dataclass
+
+
 class PhysicsConstants:
 
     BALL_MASS = 0.0027  # 2.7g
@@ -31,8 +34,16 @@ class PhysicsConstants:
     # 1.0 = 完全无损失；0.85 = 每次弹跳水平速度损失 15%
     TABLE_TANGENTIAL_RETENTION = 0.76
 
-class TableConstants:
-    TABLE_LENGTH = 2.74  # 沿 Y 轴
-    TABLE_WIDTH = 1.525  # 沿 X 轴
-    TABLE_HEIGHT = 0.76  # 沿 Z 轴
-    NET_HEIGHT = 0.1525
+class TableGeometry:
+    """桌台几何单一真相源(替代散落各处的 1.525/2.74/0.76 字面量)。
+
+    - `height`: 台面高度(世界 z); `net_height`: 网顶相对台面的高度。
+      双人对打环境会用实测 net_link 高度覆写 net 相关量(见 v4 env)。
+    """
+    length = 2.74        # 沿 Y 轴
+    width = 1.525        # 沿 X 轴
+    height = 0.76        # 台面高度
+    net_height = 0.1525  # 网顶相对台面
+
+
+TABLE_GEOMETRY = TableGeometry()

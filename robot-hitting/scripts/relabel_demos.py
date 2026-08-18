@@ -1,8 +1,11 @@
 # scripts/relabel_demos.py
+import sys
 import numpy as np, os
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)                                   # ← 加这一行，跳到项目根
+sys.path.insert(0, root)
+from src.config import TABLE_GEOMETRY
 src = os.path.join(root, 'data', 'expert_demos.npz')           # ← 用 root
 dst = os.path.join(root, 'data', 'expert_demos_relabeled.npz') # ← 用 root
 
@@ -24,7 +27,7 @@ out_v = outcome[valid]
 
 obs_v[:, 7] = lp_v[:, 0]
 obs_v[:, 8] = lp_v[:, 1]
-obs_v[:, 9] = 0.76
+obs_v[:, 9] = TABLE_GEOMETRY.height
 
 print(f"target_x range: [{obs_v[:,7].min():.2f}, {obs_v[:,7].max():.2f}]")
 print(f"target_y range: [{obs_v[:,8].min():.2f}, {obs_v[:,8].max():.2f}]")

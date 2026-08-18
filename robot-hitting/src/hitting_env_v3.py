@@ -9,6 +9,7 @@ import time
 from src.scene_setup import TableLoader, PingPongServer, RobotLoader, BallisticBallLauncher
 from src.trajectory_calculator import TrajectoryCalculator
 from src.robot_controller import RobotController
+from src.config import TABLE_GEOMETRY
 
 
 class HittingEnvV3(gym.Env):
@@ -53,7 +54,7 @@ class HittingEnvV3(gym.Env):
     R_SPEED_BONUS_CAP = 5.0
 
 
-    TABLE_HEIGHT = 0.76
+    TABLE_HEIGHT = TABLE_GEOMETRY.height
 
     def __init__(self, render_mode=None, verbose=False):
         super().__init__()

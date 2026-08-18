@@ -18,7 +18,8 @@ from src.hitting_env_v4_selfplay import HittingEnvV4SelfPlay
 from src.scene_setup import BallisticBallLauncher
 
 # ==================== CONFIG（与训练脚本对齐） ====================
-TABLE_W, TABLE_L = 1.525, 2.74
+from src.config import TABLE_GEOMETRY
+TABLE_W, TABLE_L = TABLE_GEOMETRY.width, TABLE_GEOMETRY.length
 LAUNCH_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)
 LAUNCH_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
 TARGET_X_RANGE = (-0.50, 0.50)

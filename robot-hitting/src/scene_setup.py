@@ -5,7 +5,7 @@ import time
 import pybullet_data
 import math
 import os
-from src.config import PhysicsConstants
+from src.config import PhysicsConstants, TABLE_GEOMETRY
 from collections import deque
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -24,12 +24,6 @@ class PingPongServer:
         self.BALL_COLOR = [1.0, 0.55, 0.0, 1.0]
         self.collision_shape_id = -1
         self.visual_shape_id = -1
-        self.table_bounds = {
-            'x_min': -1.525 / 2, 'x_max': 1.525 / 2,  # 桌面宽度的一半
-            'y_min': -2.74 / 2, 'y_max': 2.74 / 2,  # 桌面长度的一半
-            'z_table': 0.76,  # 桌面高度
-            'z_net': 0.83625  # 球网高度
-        }
 
     def setup_ball_shapes(self):
         """
@@ -422,20 +416,17 @@ class BallisticBallLauncher:
         'z': [0.9, 1.1]
     }
 
-    _TABLE_WIDTH = 1.525
-    _TABLE_LENGTH = 2.74
-
     # 保留：4 个离散训练点（评估 / 回归测试用）
     TARGET_POINTS_2D = [
-        np.array([ 5/12 * _TABLE_WIDTH, -1/3 * _TABLE_LENGTH], dtype=np.float32),
-        np.array([ 2/12 * _TABLE_WIDTH, -1/3 * _TABLE_LENGTH], dtype=np.float32),
-        np.array([-2/12 * _TABLE_WIDTH, -1/3 * _TABLE_LENGTH], dtype=np.float32),
-        np.array([-5/12 * _TABLE_WIDTH, -1/3 * _TABLE_LENGTH], dtype=np.float32),
+        np.array([ 5/12 * TABLE_GEOMETRY.width, -1/3 * TABLE_GEOMETRY.length], dtype=np.float32),
+        np.array([ 2/12 * TABLE_GEOMETRY.width, -1/3 * TABLE_GEOMETRY.length], dtype=np.float32),
+        np.array([-2/12 * TABLE_GEOMETRY.width, -1/3 * TABLE_GEOMETRY.length], dtype=np.float32),
+        np.array([-5/12 * TABLE_GEOMETRY.width, -1/3 * TABLE_GEOMETRY.length], dtype=np.float32),
     ]
 
     # 【新增】连续采样区间（类属性，训练脚本可以直接改）
-    TARGET_X_RANGE = (-5/12 * _TABLE_WIDTH,  5/12 * _TABLE_WIDTH)
-    TARGET_Y_RANGE = (-1/3  * _TABLE_LENGTH, -1/3 * _TABLE_LENGTH)  # 默认锁死在训练值
+    TARGET_X_RANGE = (-5/12 * TABLE_GEOMETRY.width,  5/12 * TABLE_GEOMETRY.width)
+    TARGET_Y_RANGE = (-1/3  * TABLE_GEOMETRY.length, -1/3 * TABLE_GEOMETRY.length)  # 默认锁死在训练值
 
     # 【新增】采样模式：'continuous' 用区间, 'discrete' 用 TARGET_POINTS_2D
     SAMPLING_MODE = 'continuous'

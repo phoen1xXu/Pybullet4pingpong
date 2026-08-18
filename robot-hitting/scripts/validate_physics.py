@@ -6,6 +6,7 @@
 import numpy as np
 import pybullet as p
 import pybullet_data
+from src.config import TABLE_GEOMETRY
 from src.scene_setup import TableLoader, PingPongServer
 from src.trajectory_calculator import TrajectoryCalculator
 
@@ -25,10 +26,10 @@ def validate():
 
     calculator = TrajectoryCalculator()
     ball_radius = server.constants.BALL_RADIUS
-    table_z = 0.76
+    table_z = TABLE_GEOMETRY.height
     # 桌面范围（用来判断落点是否真的在桌子上）
-    x_bounds = (-1.525 / 2, 1.525 / 2)
-    y_bounds = (-2.74 / 2, 2.74 / 2)
+    x_bounds = (-TABLE_GEOMETRY.width / 2, TABLE_GEOMETRY.width / 2)
+    y_bounds = (-TABLE_GEOMETRY.length / 2, TABLE_GEOMETRY.length / 2)
 
     test_cases = [
         ([0.0, 1.2, 1.0], [0.0, -4.0, 2.0]),

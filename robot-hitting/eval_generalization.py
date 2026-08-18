@@ -26,8 +26,9 @@ VECNORM_PATH = 'runs/sac_stage1_ywide/vec_normalize.pkl'"""
 MODEL_PATH   = 'runs/sac_stage2a_wide/final_model.zip'
 VECNORM_PATH = 'runs/sac_stage2a_wide/vec_normalize.pkl'
 
-TABLE_W = 1.525
-TABLE_L = 2.74
+from src.config import TABLE_GEOMETRY
+TABLE_W = TABLE_GEOMETRY.width
+TABLE_L = TABLE_GEOMETRY.length
 
 # 三档评估设置 (与原 eval_generalization.py 完全一致, 保证可对比)
 TIERS = {

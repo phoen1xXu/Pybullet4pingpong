@@ -18,8 +18,9 @@ from src.scene_setup import BallisticBallLauncher
 
 # ==================== CURRICULUM ====================
 # Stage 1: 保持 X 不变, 把 Y 从固定值 -0.913 扩展到 (-1.04, -0.77)
-TABLE_W = 1.525
-TABLE_L = 2.74
+from src.config import TABLE_GEOMETRY
+TABLE_W = TABLE_GEOMETRY.width
+TABLE_L = TABLE_GEOMETRY.length
 BallisticBallLauncher.TARGET_X_RANGE = (-5/12 * TABLE_W,  5/12 * TABLE_W)
 BallisticBallLauncher.TARGET_Y_RANGE = (-0.38 * TABLE_L, -0.28 * TABLE_L)
 print(f"[TRAIN] Stage 1 - Y range = {BallisticBallLauncher.TARGET_Y_RANGE}")

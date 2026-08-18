@@ -46,6 +46,7 @@ import time
 from src.scene_setup import TableLoader, PingPongServer, RobotLoader, BallisticBallLauncher
 from src.trajectory_calculator import TrajectoryCalculator
 from src.robot_controller import RobotController
+from src.config import TABLE_GEOMETRY
 
 
 def mirror_pos(pos):
@@ -95,11 +96,11 @@ class HittingEnvV4SelfPlay(gym.Env):
     R_LANDING_PRECISION_DECAY = 5.0
     R_LANDING_PRECISION_SCALE = 16.0
 
-    # === 球台几何 ===
-    TABLE_HEIGHT = 0.76
-    TABLE_HALF_WIDTH = 0.7625      # 1.525 / 2
-    TABLE_HALF_LENGTH = 1.37       # 2.74 / 2
-    NET_HEIGHT_FALLBACK = 0.1525   # 测不到 net_link 时的兜底值
+    # === 球台几何 (单一真相源 src.config.TABLE_GEOMETRY) ===
+    TABLE_HEIGHT = TABLE_GEOMETRY.height
+    TABLE_HALF_WIDTH = TABLE_GEOMETRY.width / 2
+    TABLE_HALF_LENGTH = TABLE_GEOMETRY.length / 2
+    NET_HEIGHT_FALLBACK = TABLE_GEOMETRY.net_height   # 测不到 net_link 时兜底
 
     # === [PATCH 5] 绕 Z 轴 180° 的四元数（PyBullet xyzw 序）===
     Q_Z180 = (0.0, 0.0, 1.0, 0.0)

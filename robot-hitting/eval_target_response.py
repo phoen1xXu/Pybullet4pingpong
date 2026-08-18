@@ -32,8 +32,9 @@ from src.scene_setup import BallisticBallLauncher
 DEFAULT_MODEL_PATH   = 'runs/sac_stage3_target_random/final_model.zip'
 DEFAULT_VECNORM_PATH = 'runs/sac_stage3_target_random/vec_normalize.pkl'
 
-TABLE_W = 1.525
-TABLE_L = 2.74
+from src.config import TABLE_GEOMETRY
+TABLE_W = TABLE_GEOMETRY.width
+TABLE_L = TABLE_GEOMETRY.length
 
 N_PER_TARGET = 30  # 每个 target 打多少球
 
