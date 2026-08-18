@@ -243,3 +243,21 @@ v3→v4 复制出第二份环境、`PingPongServer`→`_urdf` 复制出第二份
 - `scripts/eval_diffusion.py` 的「Miss 分区」统计块因缩进位于每次挥拍循环内,每次 miss 都重复整块打印(29 次),最终统计数值正确,仅打印冗余;建议后续 P1/P2 顺手修复
 - 中文输出在控制台呈现为乱码(GBK 终端 vs UTF-8),仅显示问题无碍逻辑
 - 旧 `.venv`(3.13 空壳)待确认后可删除回收空间
+
+---
+
+## 7. 实施进度跟踪(2026-08-18 起)
+
+| 步骤 | 状态 | 提交 |
+|---|---|---|
+| P1.0 正式基线 | ✅ | `89aaabf` |
+| P1.1 命名契约统一(1a/1b/1c) | ✅ | `c7f3c63` |
+| P1.5a 几何单一真相源 TableGeometry | ✅ | `736ea92` |
+| P1.5b 轨迹计算器收敛 + physics parity pytest | ✅ | (下个提交) |
+| P1.3a LaunchConfig 废除 monkey-patch | ⬜ | |
+| P1.3b sb3_training.py + 薄启动器 | ⬜ | |
+| P1.2 env 基类抽取 | ⬜ 推迟(改 env 行为前再做) | |
+| P1.4 血缘链完整性 + stage 命名收敛 | ⬜ | |
+| P1.6 scene_setup 拆包 | ⬜ 可延后(纯搬移) | |
+
+> 偏差注记: trajectory_calculator **未迁移** `src/physics/ball_trajectory.py`(纯搬移,零功能收益且引入 import 链变更,遵循"可延后"条款);死积分器(欧拉/semi-implicit)已删除。P1.2 环境类改名随基类抽取一并处理(避免双次churn)。

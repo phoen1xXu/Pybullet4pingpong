@@ -4,6 +4,9 @@ import math
 import pybullet as p
 from src.config import PhysicsConstants
 
+# 轨迹积分默认步长(所有积分器/分析共用;环境侧按仿真步长显式传入 dt 覆盖)
+DEFAULT_DT = 0.05
+
 
 class TrajectoryCalculator:
     """
@@ -23,15 +26,9 @@ class TrajectoryCalculator:
 
         self.constants = constants
 
-        # 提取常用物理常量
+        # 物理常量一律在调用时从 self.constants 读取,不做 __init__ 快照——
+        # 否则常量被修改时仿真端(同样运行时读取)与预测器会静默漂移。
         self.g = -9.81  # 重力加速度 (m/s²)
-        self.ball_mass = self.constants.BALL_MASS
-        self.ball_radius = self.constants.BALL_RADIUS
-        self.air_density = self.constants.AIR_DENSITY
-        self.drag_coefficient = self.constants.DRAG_COEFFICIENT
-        self.table_restitution = self.constants.TABLE_RESTITUTION
-        self.magnus_coefficient = self.constants.MAGNUS_COEFFICIENT
-        self.tangential_retention = self.constants.TABLE_TANGENTIAL_RETENTION
 
     def _calculate_air_resistance(self, velocity):
         """
@@ -51,11 +48,11 @@ class TrajectoryCalculator:
             return np.array([0.0, 0.0, 0.0])
 
         # 计算球的横截面积
-        cross_section_area = math.pi * self.ball_radius ** 2
+        cross_section_area = math.pi * self.constants.BALL_RADIUS ** 2
 
         # 计算阻力大小: F = 0.5 * ρ * Cd * A * v²
-        drag_magnitude = (0.5 * self.air_density *
-                          self.drag_coefficient *
+        drag_magnitude = (0.5 * self.constants.AIR_DENSITY *
+                          self.constants.DRAG_COEFFICIENT *
                           cross_section_area *
                           speed ** 2)
 
@@ -64,100 +61,7 @@ class TrajectoryCalculator:
 
         return drag_force
 
-    def calculate_trajectory(self, start_pos, initial_vel, table_z,
-                             max_duration=3.0, dt=0.01, max_bounces=1):
-        """
-        计算乒乓球的完整飞行轨迹，支持多次弹跳
-
-        Args:
-            start_pos: 列表或元组，初始位置 [x, y, z]
-            initial_vel: 列表或元组，初始速度 [vx, vy, vz]
-            table_z: 浮点数，球桌平面的Z坐标
-            max_duration: 浮点数，最大模拟时长（秒）
-            dt: 浮点数，时间步长（秒）- 统一使用0.05
-            max_bounces: 整数，最大弹跳次数
-
-        Returns:
-            trajectory: 列表，包含轨迹上所有点的坐标 [[x1,y1,z1], [x2,y2,z2], ...]
-            first_landing_point: 列表，第一落点坐标 [x, y, z]，如果未击中球桌则为None
-            bounce_count: 整数，总弹跳次数
-        """
-        # 转换为numpy数组
-        current_pos = np.array(start_pos, dtype=np.float64)
-        current_vel = np.array(initial_vel, dtype=np.float64)
-
-        # 初始化轨迹列表和落点检测变量
-        trajectory = [current_pos.tolist()]
-        first_landing_point = None
-        bounce_count = 0
-
-        # 计算总步数
-        num_steps = int(max_duration / dt)
-
-        for step in range(num_steps):
-            # 预测下一个位置（用于碰撞检测）
-            predicted_pos = current_pos + current_vel * dt
-
-            # 碰撞检测：检查球的底部是否穿过桌面
-            ball_bottom_current = current_pos[2] - self.ball_radius
-            ball_bottom_predicted = predicted_pos[2] - self.ball_radius
-
-            # 如果球从上方穿过桌面，发生碰撞
-            if (ball_bottom_predicted <= table_z and
-                    ball_bottom_current > table_z):
-
-                # 增加弹跳计数
-                bounce_count += 1
-
-                # 记录第一落点（使用线性插值计算精确的碰撞点）
-                if first_landing_point is None:
-                    # 找到从上一个点到预测点之间，球底恰好接触桌面的时间比例 t
-                    z_current = current_pos[2] - self.ball_radius
-                    z_predicted = predicted_pos[2] - self.ball_radius
-                    t = (table_z - z_current) / (z_predicted - z_current)
-
-                    # 根据 t 插值计算精确的落点坐标
-                    precise_landing_point = current_pos + t * (predicted_pos - current_pos)
-                    precise_landing_point[2] = table_z  # 确保Z坐标精确
-                    first_landing_point = precise_landing_point.tolist()
-
-                # 处理碰撞：反转Z方向速度并应用恢复系数
-                current_vel[2] = -current_vel[2] * self.table_restitution
-
-                # 将球位置精确设置在桌面上方
-                current_pos[2] = table_z + self.ball_radius
-
-                # 检查是否达到最大弹跳次数
-                if bounce_count > max_bounces:
-                    break
-
-            # 计算合力
-            # 重力
-            force_gravity = np.array([0.0, 0.0, self.ball_mass * self.g])
-
-            # 空气阻力
-            force_drag = self._calculate_air_resistance(current_vel)
-
-            # 总力
-            total_force = force_gravity + force_drag
-
-            # 计算加速度
-            acceleration = total_force / self.ball_mass
-
-            # 更新速度和位置（欧拉法）
-            current_vel = current_vel + acceleration * dt
-            current_pos = current_pos + current_vel * dt
-
-            # 存储轨迹点
-            trajectory.append(current_pos.tolist())
-
-            # 终止条件：球远低于桌面
-            if current_pos[2] < -1.0:
-                break
-
-        return trajectory, first_landing_point, bounce_count
-
-    def analyze_trajectory(self, trajectory, first_landing_point, bounce_count, dt=0.05):
+    def analyze_trajectory(self, trajectory, first_landing_point, bounce_count, dt=DEFAULT_DT):
         """
         分析轨迹的统计信息
 
@@ -165,7 +69,7 @@ class TrajectoryCalculator:
             trajectory: 轨迹点列表
             first_landing_point: 列表，第一落点坐标 [x, y, z]，如果未击中球桌则为None
             bounce_count: 整数，总弹跳次数
-            dt: 时间步长，统一使用0.05
+            dt: 时间步长，统一使用 DEFAULT_DT
 
         Returns:
             analysis: 包含分析结果的字典
@@ -212,55 +116,6 @@ class TrajectoryCalculator:
         }
 
         return analysis
-
-    def calculate_trajectory_with_analysis(self, start_pos, initial_vel, table_z,
-                                           max_duration=3.0, dt=0.05, max_bounces=1):
-        """
-        计算轨迹并同时返回分析结果
-
-        Args:
-            与calculate_trajectory相同的参数
-
-        Returns:
-            trajectory: 轨迹点列表
-            analysis: 分析结果字典
-        """
-        trajectory, first_landing_point, bounce_count = self.calculate_trajectory(
-            start_pos, initial_vel, table_z, max_duration, dt, max_bounces
-        )
-        analysis = self.analyze_trajectory(trajectory, first_landing_point, bounce_count, dt)
-
-        return trajectory, analysis
-
-    def calculate_distance_to_first_landing(self, analysis_data, target_point):
-        """
-        计算目标点与第一落点之间的三维空间距离
-
-        Args:
-            analysis_data: 字典，包含轨迹分析结果（由analyze_trajectory方法生成）
-            target_point: 列表或元组，目标点坐标 [x, y, z]
-
-        Returns:
-            distance: 浮点数，两点之间的欧氏距离。如果第一落点不存在，返回None
-        """
-        # 从分析数据中获取第一落点
-        landing_point = analysis_data.get('first_landing_point')
-
-        # 检查第一落点是否存在
-        if landing_point is None:
-            return None
-
-        # 将两个点转换为numpy数组
-        landing_array = np.array(landing_point, dtype=np.float64)
-        target_array = np.array(target_point, dtype=np.float64)
-
-        # 计算差值向量
-        difference_vector = landing_array - target_array
-
-        # 使用numpy的linalg.norm计算欧氏距离
-        distance = np.linalg.norm(difference_vector)
-
-        return distance
 
     @staticmethod
     def calculate_distance_to_trajectory(point, trajectory):
@@ -319,23 +174,23 @@ class TrajectoryCalculator:
         计算给定速度下的加速度向量（含 Magnus 力）
         """
         # 重力
-        force_gravity = np.array([0.0, 0.0, self.ball_mass * self.g])
+        force_gravity = np.array([0.0, 0.0, self.constants.BALL_MASS * self.g])
 
         # 空气阻力
         force_drag = self._calculate_air_resistance(velocity)
 
         # Magnus 力（若提供角速度）
-        if angular_velocity is not None and self.magnus_coefficient > 0.0:
-            force_magnus = self.magnus_coefficient * np.cross(angular_velocity, velocity)
+        if angular_velocity is not None and self.constants.MAGNUS_COEFFICIENT > 0.0:
+            force_magnus = self.constants.MAGNUS_COEFFICIENT * np.cross(angular_velocity, velocity)
         else:
             force_magnus = np.zeros(3)
 
         total_force = force_gravity + force_drag + force_magnus
-        acceleration = total_force / self.ball_mass
+        acceleration = total_force / self.constants.BALL_MASS
         return acceleration
 
     def calculate_trajectory_rk4(self, start_pos, initial_vel, table_z,
-                                 max_duration=3.0, dt=0.05, max_bounces=1,
+                                 max_duration=3.0, dt=DEFAULT_DT, max_bounces=1,
                                  initial_ang_vel=None):
         """
         使用RK4积分方法计算轨迹，支持 Magnus 力（当提供 initial_ang_vel 时）。
@@ -367,8 +222,8 @@ class TrajectoryCalculator:
             next_vel = current_vel + (dt / 6.0) * (k1_vel + 2 * k2_vel + 2 * k3_vel + k4_vel)
             next_pos = current_pos + (dt / 6.0) * (k1_pos + 2 * k2_pos + 2 * k3_pos + k4_pos)
 
-            ball_bottom_current = current_pos[2] - self.ball_radius
-            ball_bottom_next = next_pos[2] - self.ball_radius
+            ball_bottom_current = current_pos[2] - self.constants.BALL_RADIUS
+            ball_bottom_next = next_pos[2] - self.constants.BALL_RADIUS
 
             if (ball_bottom_next <= table_z and ball_bottom_current > table_z):
                 bounce_count += 1
@@ -382,7 +237,7 @@ class TrajectoryCalculator:
 
                 current_vel = np.asarray(next_vel, dtype=np.float64).copy()
                 # 法向：恢复系数
-                current_vel[2] = -float(current_vel[2]) * float(self.table_restitution)
+                current_vel[2] = -float(current_vel[2]) * float(self.constants.TABLE_RESTITUTION)
                 # 切向：经验保留系数（模拟 PyBullet 接触摩擦造成的水平速度损失）
                 tangential_retention = self.constants.TABLE_TANGENTIAL_RETENTION
                 current_vel[0] *= tangential_retention
@@ -402,76 +257,8 @@ class TrajectoryCalculator:
 
         return trajectory, first_landing_point, bounce_count
 
-    def calculate_trajectory_semi_implicit(self, start_pos, initial_vel, table_z,
-                                           max_duration=3.0, dt=1.0/240.0, max_bounces=1,
-                                           initial_ang_vel=None):
-        """
-        使用 Semi-implicit Euler 积分（匹配 PyBullet 默认积分器）。
-        比 RK4 数学精度低，但和 PyBullet 实际仿真高度一致，用于预测球轨迹。
-        """
-        current_pos = np.array(start_pos, dtype=np.float64)
-        current_vel = np.array(initial_vel, dtype=np.float64)
-        omega = np.array(initial_ang_vel, dtype=np.float64) if initial_ang_vel is not None else None
-
-        trajectory = [current_pos.tolist()]
-        first_landing_point = None
-        bounce_count = 0
-
-        num_steps = int(max_duration / dt)
-
-        for step in range(num_steps):
-            # Semi-implicit Euler
-            accel = self._get_acceleration(current_vel, omega)
-            next_vel = current_vel + accel * dt        # 先更新速度
-            next_pos = current_pos + next_vel * dt     # 用【新】速度更新位置
-
-            ball_bottom_current = current_pos[2] - self.ball_radius
-            ball_bottom_next = next_pos[2] - self.ball_radius
-
-            if ball_bottom_next <= table_z and ball_bottom_current > table_z:
-                bounce_count += 1
-                t = (table_z - ball_bottom_current) / (ball_bottom_next - ball_bottom_current)
-                impact_pos = current_pos + t * (next_pos - current_pos)
-
-                if first_landing_point is None:
-                    first_landing_point = impact_pos.tolist()
-                    first_landing_point[2] = table_z
-
-                current_vel = np.asarray(next_vel, dtype=np.float64).copy()
-                # 法向：恢复系数
-                current_vel[2] = -float(current_vel[2]) * float(self.table_restitution)
-                # 切向：经验保留系数（模拟 PyBullet 接触摩擦造成的水平速度损失）
-                tangential_retention = self.constants.TABLE_TANGENTIAL_RETENTION
-                current_vel[0] *= tangential_retention
-                current_vel[1] *= tangential_retention
-                current_pos = np.asarray(impact_pos, dtype=np.float64)
-
-                if bounce_count > max_bounces:
-                    break
-            else:
-                current_pos = next_pos
-                current_vel = next_vel
-
-            trajectory.append(current_pos.tolist())
-
-            if current_pos[2] < -1.0:
-                break
-
-        return trajectory, first_landing_point, bounce_count
-
-    def calculate_trajectory_with_analysis_semi_implicit(self, start_pos, initial_vel, table_z,
-                                                         max_duration=3.0, dt=1.0/240.0, max_bounces=1,
-                                                         initial_ang_vel=None):
-        trajectory, first_landing_point, bounce_count = self.calculate_trajectory_semi_implicit(
-            start_pos, initial_vel, table_z, max_duration, dt, max_bounces,
-            initial_ang_vel=initial_ang_vel
-        )
-        analysis = self.analyze_trajectory(trajectory, first_landing_point, bounce_count, dt)
-        return trajectory, analysis
-
-
     def calculate_trajectory_with_analysis_rk4(self, start_pos, initial_vel, table_z,
-                                               max_duration=3.0, dt=0.05, max_bounces=1,
+                                               max_duration=3.0, dt=DEFAULT_DT, max_bounces=1,
                                                initial_ang_vel=None):
         """
         使用RK4积分方法计算轨迹并同时返回分析结果
@@ -482,6 +269,7 @@ class TrajectoryCalculator:
         )
         analysis = self.analyze_trajectory(trajectory, first_landing_point, bounce_count, dt)
         return trajectory, analysis
+
     @staticmethod
     def _shortest_distance_sq_between_segments(p1, p2, q1, q2):
         """
@@ -552,7 +340,7 @@ class TrajectoryCalculator:
     @staticmethod
     def calculate_shortest_distance_between_trajectories(trajectory1, trajectory2):
         """
-        [V5.0 NEW] 计算两条轨迹（由点列表定义）之间的最短空间距离。
+        计算两条轨迹（由点列表定义）之间的最短空间距离。
 
         这个方法对于计算预测的球轨迹和预测的挥拍轨迹之间的接近程度非常有用，
         是强化学习奖励函数设计的关键工具。
@@ -589,7 +377,7 @@ class TrajectoryCalculator:
     @staticmethod
     def calculate_trajectory_alignment_error(paddle_trajectory, ball_trajectory):
         """
-        [V6.0 NEW] 计算挥拍轨迹(paddle_trajectory)相对于球轨迹(ball_trajectory)的对齐误差。
+        计算挥拍轨迹(paddle_trajectory)相对于球轨迹(ball_trajectory)的对齐误差。
 
         该方法遍历挥拍轨迹上的每一个点，计算其到球轨迹的最短距离。
         然后找出这些距离中的最大值和最小值，并返回它们的平均值。
@@ -633,7 +421,7 @@ class TrajectoryCalculator:
     @staticmethod
     def calculate_vector_alignment_sine(paddle_start, paddle_end, ball_start, ball_end, use_xy_plane=False):
         """
-        [V7.1 REFINED] 计算两条由起点和终点定义的向量之间的夹角正弦值。
+        计算两条由起点和终点定义的向量之间的夹角正弦值。
         新增 use_xy_plane 参数，用于仅在XY平面上评估对齐度。
 
         Args:
@@ -653,7 +441,7 @@ class TrajectoryCalculator:
         b_start = np.array(ball_start, dtype=np.float64)
         b_end = np.array(ball_end, dtype=np.float64)
 
-        # 2. [新增] 根据参数决定是否在XY平面上进行计算
+        # 2. 根据参数决定是否在XY平面上进行计算
         if use_xy_plane:
             p_start[2] = 0.0
             p_end[2] = 0.0
