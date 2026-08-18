@@ -42,6 +42,24 @@ def test_no_robot_always_lose():
         assert final['outcome'] == 'DONE_P1_LOSEPOINT', final
 
 
+def test_timeout_after_p2_table_is_win():
+    """球已合法落对方台(P2_TABLE)后无新事件 → 超时兜底必须判 WIN, 不得误判 LOSE。"""
+    env = GoogleV1Env(render=False, with_robot=False)
+    try:
+        env.reset(seed=1)
+        for ev in ('TABLE_ARM', 'PADDLE_ARM', 'TABLE_OPP'):
+            env.state_machine.transition(ev)
+        assert env.state_machine.state == 'P2_TABLE'
+        env.step_count = MAX_EPISODE_STEPS - 1
+        env.pb.removeBody(env.ball_id, physicsClientId=env.cid)
+        env.ball_id = None                       # 此后不再有任何接触事件
+        _, _, done, _, info = env.step()
+        assert done, '步数耗尽必须终结'
+        assert info['outcome'] == 'DONE_P1_WINPOINT', info
+    finally:
+        env.close()
+
+
 def test_reset_starts_clean():
     env = GoogleV1Env(render=False, with_robot=False)
     try:

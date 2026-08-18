@@ -1,8 +1,9 @@
 # src/v2/referee.py
 """仿真内"裁判"(论文 REF §5.3 / 附录 F): 从接触流形产出高置信球事件。
 
-- 事件: TABLE_ARM / TABLE_OPP / PADDLE_ARM / NET / GROUND
-- 单步多接触时按 PADDLE > NET > TABLE > GROUND 优先级取一个事件
+- 事件: TABLE_ARM / TABLE_OPP / PADDLE_ARM / NET / GROUND / ROBOT_BODY
+  (ROBOT_BODY = 球触机器人非拍部位, 对应论文附录 F 的 TABLE/STAND 失败事件, 合并实现)
+- 单步多接触时按 PADDLE > ROBOT_BODY > NET > TABLE > GROUND 优先级取一个事件
 - 上升沿锁存(latch): 同一种接触连续保持期间只发一次, 接触断开后重置 →
   单次反弹只产生一个事件, 双弹(断开再接触)产生两个事件, 供状态机判"漏接双弹"
 - 表侧分类按接触点 y 坐标(台面中心 y=0, 机器人侧 y<0)
@@ -36,7 +37,7 @@ class Referee:
             name = pb.getJointInfo(table_id, i, physicsClientId=cid)[12].decode().lower()
             if 'net' in name:
                 self.net_links.add(i)
-        self._hold = {k: 0 for k in ('TABLE_ARM', 'TABLE_OPP', 'PADDLE_ARM', 'NET', 'GROUND')}
+        self._hold = {k: 0 for k in ('TABLE_ARM', 'TABLE_OPP', 'PADDLE_ARM', 'NET', 'GROUND', 'ROBOT_BODY')}
 
     def reset(self):
         self._hold = {k: 0 for k in self._hold}
@@ -92,15 +93,17 @@ class Referee:
                 result.append('NET')
             elif table_hit is not None:
                 result.append('TABLE_ARM' if table_hit[1] <= self.side_threshold else 'TABLE_OPP')
-        # 拍面
+        # 机器人: 拍面=PADDLE_ARM, 其余部位=ROBOT_BODY(失败事件)
         if self.robot_id is not None:
             for c in contacts:
-                if c[1] == self.robot_id and c[3] in self.paddle_links:
-                    result.append('PADDLE_ARM')
+                if c[1] == self.robot_id:
+                    kind = 'PADDLE_ARM' if c[3] in self.paddle_links else 'ROBOT_BODY'
+                    result.append(kind)
                     break
-                if c[2] == self.robot_id and c[4] in self.paddle_links:
-                    result.append('PADDLE_ARM')
+                if c[2] == self.robot_id:
+                    kind = 'PADDLE_ARM' if c[4] in self.paddle_links else 'ROBOT_BODY'
+                    result.append(kind)
                     break
-        # 优先级: PADDLE > NET > TABLE > GROUND(与 V1 命中优先语义一致)
-        prio = ['PADDLE_ARM', 'NET', 'TABLE_ARM', 'TABLE_OPP', 'GROUND']
+        # 优先级: PADDLE > ROBOT_BODY > NET > TABLE > GROUND(与 V1 命中优先语义一致)
+        prio = ['PADDLE_ARM', 'ROBOT_BODY', 'NET', 'TABLE_ARM', 'TABLE_OPP', 'GROUND']
         return [k for k in prio if k in result]

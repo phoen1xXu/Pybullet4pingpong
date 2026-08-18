@@ -104,8 +104,12 @@ class GoogleV1Env:
         self.step_count += 1
         done = self.state_machine.is_terminal or self.step_count >= MAX_EPISODE_STEPS
         if done:
-            info['outcome'] = self.state_machine.outcome or (
-                'DONE_P1_LOSEPOINT' if self.step_count >= MAX_EPISODE_STEPS else None)
+            outcome = self.state_machine.outcome
+            if outcome is None:
+                # 超时兜底: 球已合法落对方台(P2_TABLE) → 胜; 其余挂起 → 负
+                outcome = ('DONE_P1_WINPOINT' if self.state_machine.state == 'P2_TABLE'
+                           else 'DONE_P1_LOSEPOINT')
+            info['outcome'] = outcome
         return self._obs_placeholder(), 0.0, done, False, info
 
     def _obs_placeholder(self):

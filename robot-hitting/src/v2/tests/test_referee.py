@@ -124,6 +124,29 @@ def test_paddle_event(env):
     p.removeBody(bid, physicsClientId=cid)
 
 
+def test_robot_body_event(env):
+    """球触机器人非拍部位 → ROBOT_BODY(失败事件), 不得静默忽略。"""
+    pb, cid, plane, table = env
+    robot = p.loadURDF(os.path.join(ASSET_DIR, 'combined_robot_paddle', 'urdf',
+                                    'combined_robot_paddle.urdf'),
+                       basePosition=[0, -2.5, 0], physicsClientId=cid)
+    ref = Referee(pb, table, plane, robot_id=robot, cid=cid)
+    body = next(i for i in range(p.getNumJoints(robot, physicsClientId=cid))
+                if 'ee_link' not in p.getJointInfo(robot, i, physicsClientId=cid)[12].decode().lower()
+                and 'rubber_link' not in p.getJointInfo(robot, i, physicsClientId=cid)[12].decode().lower())
+    lo, hi = p.getAABB(robot, body, physicsClientId=cid)
+    bid = place_ball(pb, cid, [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2] + 0.05])
+    event = None
+    for _ in range(120):
+        settle(pb, 1)
+        evs = ref.step(bid)
+        if evs:
+            event = evs[0]
+            break
+    assert event == 'ROBOT_BODY', f"实际 {event}"
+    p.removeBody(bid, physicsClientId=cid)
+
+
 def test_latch_single_fire_while_holding(env):
     """连续接触只触发一次(上升沿锁存)。"""
     pb, cid, plane, table = env

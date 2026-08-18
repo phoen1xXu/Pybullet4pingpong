@@ -55,6 +55,8 @@ def test_win_sequence_net_variant():
     ['TABLE_ARM', 'PADDLE_ARM', 'NET', 'NET'],  # 触网后二次触网且未过
     ['TABLE_ARM', 'PADDLE_ARM', 'NET', 'TABLE_ARM'],  # 触网后落回本侧
     ['TABLE_ARM', 'PADDLE_ARM', 'NET', 'GROUND'],
+    ['ROBOT_BODY'],                     # 发球直接砸机器人身体
+    ['TABLE_ARM', 'PADDLE_ARM', 'ROBOT_BODY'],   # 回球误打身体(非拍)
 ])
 def test_lose_sequences(events):
     sm = make_sm()
