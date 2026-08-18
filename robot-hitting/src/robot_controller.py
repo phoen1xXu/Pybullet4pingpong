@@ -18,7 +18,7 @@ class RobotController:
         self.red_rubber_link_index = -1
         self.black_rubber_link_index = -1
         self.paddle_offset_in_link_frame = [0, 0, 0.170]  # 定义球拍中心在手腕link坐标系下的偏移量
-        self.ll, self.ul, self.jr, self.rp = [], [], [], []
+        self.lower_limits, self.upper_limits, self.joint_ranges, self.rest_poses = [], [], [], []
         self.REFERENCE_ORIENTATION_EULER = [-math.pi / 2, 0, 0]
         self.REFERENCE_NORMAL_VECTOR = np.array([0.0, 1.0, 0.0])
         num_joints = p.getNumJoints(self.robot_id, self.client_id)
@@ -26,10 +26,10 @@ class RobotController:
             joint_info = p.getJointInfo(self.robot_id, i, self.client_id)
             # 只关心可动的平移和旋转关节
             if joint_info[2] == p.JOINT_PRISMATIC or joint_info[2] == p.JOINT_REVOLUTE:
-                self.ll.append(joint_info[8])  # 关节活动范围下限
-                self.ul.append(joint_info[9])  # 关节活动范围上限
-                self.jr.append(joint_info[9] - joint_info[8])  # 关节活动总范围
-                self.rp.append(0)  # 设定一个静止姿态，0 是一个不错的选择
+                self.lower_limits.append(joint_info[8])  # 关节活动范围下限
+                self.upper_limits.append(joint_info[9])  # 关节活动范围上限
+                self.joint_ranges.append(joint_info[9] - joint_info[8])  # 关节活动总范围
+                self.rest_poses.append(0)  # 设定一个静止姿态，0 是一个不错的选择
 
         # --- 新增一个属性来存储末端执行器的索引 ---
         self.end_effector_link_index = -1
@@ -202,7 +202,7 @@ class RobotController:
             physicsClientId=self.client_id
         )
 
-    def _calculate_orientation_from_normal(self, target_normal):
+    def calculate_orientation_from_normal(self, target_normal):
         """
         根据目标法向量，计算出无歧义的目标姿态四元数。
         """
@@ -242,6 +242,23 @@ class RobotController:
         )
 
         return final_orientation
+
+    def solve_ik(self, target_position, target_orientation):
+        """对红胶皮末端解 IK(限制在关节活动范围内),返回 8 关节目标位姿列表。
+
+        供 v3/v4 环境统一调用,避免每份环境维护自己的 _ik_solve 副本。
+        """
+        joint_poses = p.calculateInverseKinematics(
+            bodyUniqueId=self.robot_id,
+            endEffectorLinkIndex=self.red_rubber_link_index,
+            targetPosition=list(target_position),
+            targetOrientation=list(target_orientation),
+            lowerLimits=self.lower_limits, upperLimits=self.upper_limits,
+            jointRanges=self.joint_ranges, restPoses=self.rest_poses,
+            maxNumIterations=100,
+            physicsClientId=self.client_id
+        )
+        return list(joint_poses[:8])
 
     def close(self):
         """

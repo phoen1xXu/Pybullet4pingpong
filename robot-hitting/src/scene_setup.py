@@ -409,12 +409,12 @@ class RobotLoader:
             physicsClientId=self.client_id
         )
         print("Physics setup complete.")
-class RandomBallLauncher:
+class BallisticBallLauncher:
     """
-    随机发球器（参数签名与历史版本的 IntelligentBallLauncher 保持一致）。
+    弹道解算发球器：给定起点和 2D 落点，反推初速度(不使用 RL 模型)。
 
-    不使用 RL 模型，用弹道解算：给定起点和 2D 落点，反推初速度。
-    适用于 smoke test 和不需要智能发球策略的场景。
+    名称体现真实对立(learned vs ballistic),区别于历史版本中
+    从未接入的 IntelligentBallLauncher。适用于 smoke test 与常规训练/评估。
     """
     SERVING_AREA = {
         'x': [-0.4, 0.4],
@@ -448,12 +448,12 @@ class RandomBallLauncher:
         self.server = ping_pong_server
         self.serving_area = self.SERVING_AREA
         self.possible_targets = self.TARGET_POINTS_2D
-        print(f"[RandomBallLauncher] Initialized (mode={self.SAMPLING_MODE}).")
+        print(f"[BallisticBallLauncher] Initialized (mode={self.SAMPLING_MODE}).")
         if self.SAMPLING_MODE == 'continuous':
             print(f"  TARGET_X_RANGE = {self.TARGET_X_RANGE}")
             print(f"  TARGET_Y_RANGE = {self.TARGET_Y_RANGE}")
 
-    def launch_ball(self, target_point_2d: np.ndarray = None) -> int:
+    def launch_ball(self, serve_landing_point_2d: np.ndarray = None) -> int:
         # 1. 随机化发球起点
         start_pos = np.array([
             np.random.uniform(*self.serving_area['x']),
@@ -462,22 +462,22 @@ class RandomBallLauncher:
         ], dtype=np.float32)
 
         # 2. 目标点
-        if target_point_2d is None:
+        if serve_landing_point_2d is None:
             if self.SAMPLING_MODE == 'continuous':
-                target_2d = np.array([
+                serve_landing_point = np.array([
                     np.random.uniform(*self.TARGET_X_RANGE),
                     np.random.uniform(*self.TARGET_Y_RANGE),
                 ], dtype=np.float32)
             else:  # 'discrete'
                 idx = np.random.randint(0, len(self.possible_targets))
-                target_2d = self.possible_targets[idx]
+                serve_landing_point = self.possible_targets[idx]
         else:
-            target_2d = np.asarray(target_point_2d, dtype=np.float32)
+            serve_landing_point = np.asarray(serve_landing_point_2d, dtype=np.float32)
 
         # 3. 弹道解算：给定 T，求初速度
         T = self.TIME_OF_FLIGHT
-        vx = (float(target_2d[0]) - start_pos[0]) / T
-        vy = (float(target_2d[1]) - start_pos[1]) / T
+        vx = (float(serve_landing_point[0]) - start_pos[0]) / T
+        vy = (float(serve_landing_point[1]) - start_pos[1]) / T
         vz = (self.TARGET_Z - start_pos[2]) / T + 0.5 * self.GRAVITY * T
         linear_velocity = [float(vx), float(vy), float(vz)]
 

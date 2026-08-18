@@ -12,7 +12,7 @@ from stable_baselines3 import SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from src.hitting_env_v4_selfplay import HittingEnvV4SelfPlay
-from src.scene_setup import RandomBallLauncher
+from src.scene_setup import BallisticBallLauncher
 
 MODEL   = os.path.join(PROJECT_ROOT, 'runs/sac_stage3_target_random/final_model.zip')
 VECNORM = os.path.join(PROJECT_ROOT, 'runs/sac_stage3_target_random/vec_normalize.pkl')
@@ -69,7 +69,7 @@ def check_mirror_symmetry(env, hit_point_local=(0.1, -1.2, 1.0),
         nl = np.array(normal_local, dtype=np.float64)
         nl = nl / np.linalg.norm(nl)
         orn = env._make_target_orientation(agent, ctrl, nl)
-        q = env._ik_solve(ctrl, hp, orn)
+        q = ctrl.solve_ik(hp, orn)
         out[agent] = {'hit': np.round(hp, 3),
                       'orn': np.round(np.array(orn), 4),
                       'q': np.round(np.array(q), 3)}
@@ -100,8 +100,8 @@ def main():
         if not os.path.exists(pth):
             raise FileNotFoundError(f'找不到 {pth}')
 
-    RandomBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-    RandomBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
+    BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
+    BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
 
     base = HittingEnvV4SelfPlay(render_mode=None, verbose=False)
     box_low = base._hit_box_low.copy()

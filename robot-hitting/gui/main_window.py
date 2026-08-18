@@ -17,7 +17,7 @@ class SimThread(QThread):
     def run(self):
         result = self.runner.run_episode(
             serve_params=self.serve_params,
-            target_2d=self.target,
+            return_target_2d=self.target,
             on_step=lambda s: self.step_signal.emit(s),
             on_event=lambda e: self.event_signal.emit(e),
         )

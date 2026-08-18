@@ -2,7 +2,7 @@
 import numpy as np
 import math
 import pybullet as p
-from src.config import PhysicsConstants_caculate
+from src.config import PhysicsConstants
 
 
 class TrajectoryCalculator:
@@ -19,7 +19,7 @@ class TrajectoryCalculator:
             constants: PhysicsConstants对象，包含所有物理参数
         """
         if constants is None:
-            constants = PhysicsConstants_caculate()
+            constants = PhysicsConstants()
 
         self.constants = constants
 
@@ -30,8 +30,8 @@ class TrajectoryCalculator:
         self.air_density = self.constants.AIR_DENSITY
         self.drag_coefficient = self.constants.DRAG_COEFFICIENT
         self.table_restitution = self.constants.TABLE_RESTITUTION
-        self.magnus_coefficient = getattr(self.constants, 'MAGNUS_COEFFICIENT', 0.0)  # 新增
-        self.tangential_retention = getattr(self.constants, 'TABLE_TANGENTIAL_RETENTION', 1.0)
+        self.magnus_coefficient = self.constants.MAGNUS_COEFFICIENT
+        self.tangential_retention = self.constants.TABLE_TANGENTIAL_RETENTION
 
     def _calculate_air_resistance(self, velocity):
         """
@@ -384,7 +384,7 @@ class TrajectoryCalculator:
                 # 法向：恢复系数
                 current_vel[2] = -float(current_vel[2]) * float(self.table_restitution)
                 # 切向：经验保留系数（模拟 PyBullet 接触摩擦造成的水平速度损失）
-                tangential_retention = getattr(self.constants, 'TABLE_TANGENTIAL_RETENTION', 1.0)
+                tangential_retention = self.constants.TABLE_TANGENTIAL_RETENTION
                 current_vel[0] *= tangential_retention
                 current_vel[1] *= tangential_retention
                 current_pos = np.asarray(impact_center_pos, dtype=np.float64)
@@ -441,7 +441,7 @@ class TrajectoryCalculator:
                 # 法向：恢复系数
                 current_vel[2] = -float(current_vel[2]) * float(self.table_restitution)
                 # 切向：经验保留系数（模拟 PyBullet 接触摩擦造成的水平速度损失）
-                tangential_retention = getattr(self.constants, 'TABLE_TANGENTIAL_RETENTION', 1.0)
+                tangential_retention = self.constants.TABLE_TANGENTIAL_RETENTION
                 current_vel[0] *= tangential_retention
                 current_vel[1] *= tangential_retention
                 current_pos = np.asarray(impact_pos, dtype=np.float64)

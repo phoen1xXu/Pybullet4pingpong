@@ -17,7 +17,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import RandomBallLauncher
+from src.scene_setup import BallisticBallLauncher
 
 # ==================== CURRICULUM ====================
 # Stage 2a: 一次到位扩到 D+E 评估区间
@@ -25,10 +25,10 @@ from src.scene_setup import RandomBallLauncher
 #   Y: -0.45L ~ -0.20L = -1.233 ~ -0.548m  (Stage 1 是 -0.38L ~ -0.28L)
 TABLE_W = 1.525
 TABLE_L = 2.74
-RandomBallLauncher.TARGET_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)
-RandomBallLauncher.TARGET_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
-print(f"[TRAIN] Stage 2a - X range = {RandomBallLauncher.TARGET_X_RANGE}")
-print(f"[TRAIN] Stage 2a - Y range = {RandomBallLauncher.TARGET_Y_RANGE}")
+BallisticBallLauncher.TARGET_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)
+BallisticBallLauncher.TARGET_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
+print(f"[TRAIN] Stage 2a - X range = {BallisticBallLauncher.TARGET_X_RANGE}")
+print(f"[TRAIN] Stage 2a - Y range = {BallisticBallLauncher.TARGET_Y_RANGE}")
 
 # ==================== CONFIG ====================
 TOTAL_TIMESTEPS = 35_000        # 补偿 replay buffer 冷启动的 ~5k 步热身

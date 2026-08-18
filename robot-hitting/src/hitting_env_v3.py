@@ -6,7 +6,7 @@ import pybullet as p
 import pybullet_data
 import time
 
-from src.scene_setup import TableLoader, PingPongServer, RobotLoader, RandomBallLauncher
+from src.scene_setup import TableLoader, PingPongServer, RobotLoader, BallisticBallLauncher
 from src.trajectory_calculator import TrajectoryCalculator
 from src.robot_controller import RobotController
 
@@ -57,7 +57,7 @@ class HittingEnvV3(gym.Env):
 
     def __init__(self, render_mode=None, verbose=False):
         super().__init__()
-        self.current_target_2d = np.array([0.0, 1.0], dtype=np.float32)
+        self.return_target_2d = np.array([0.0, 1.0], dtype=np.float32)
         self.render_mode = render_mode
         self.physics_client_id = p.connect(p.GUI if render_mode == 'human' else p.DIRECT)
         p.setAdditionalSearchPath(pybullet_data.getDataPath())
@@ -67,7 +67,7 @@ class HittingEnvV3(gym.Env):
         self.server = PingPongServer(self.physics_client_id)
         self.robot_loader = RobotLoader(self.physics_client_id)
         self.trajectory_calculator = TrajectoryCalculator()
-        self.intelligent_launcher = RandomBallLauncher(self.server)
+        self.launcher = BallisticBallLauncher(self.server)
 
         # ===== 动作空间 (9D) =====
         hit_pos_low  = np.array([-1.0, -1.8, 0.85], dtype=np.float32)
@@ -129,17 +129,17 @@ class HittingEnvV3(gym.Env):
                 physicsClientId=self.physics_client_id
             )
         # ★ 关键顺序修正：先设定本 episode 的目标，再生成 observation
-        if options is not None and 'target' in options:
-            t = options['target']
-            self.current_target_2d = np.array([t[0], t[1]], dtype=np.float32)
+        if options is not None and 'return_target_2d' in options:
+            t = options['return_target_2d']
+            self.return_target_2d = np.array([t[0], t[1]], dtype=np.float32)
         else:
-            self.current_target_2d = np.array([0.0, 1.0], dtype=np.float32)  # 默认
+            self.return_target_2d = np.array([0.0, 1.0], dtype=np.float32)  # 默认
 
         # 发球
-        launch_target = None
-        if options is not None and 'launch_target' in options:
-            launch_target = np.asarray(options['launch_target'], dtype=np.float32)
-        self.ball_id = self.intelligent_launcher.launch_ball(target_point_2d=launch_target)
+        serve_landing_point = None
+        if options is not None and 'serve_landing_point_2d' in options:
+            serve_landing_point = np.asarray(options['serve_landing_point_2d'], dtype=np.float32)
+        self.ball_id = self.launcher.launch_ball(serve_landing_point_2d=serve_landing_point)
 
         self._hit_happened = False
         self._ball_vel_after_hit = None
@@ -183,7 +183,7 @@ class HittingEnvV3(gym.Env):
             analysis.get('max_height', 0), analysis.get('flight_time', 0),
             vel_at_net[0], vel_at_net[1], vel_at_net[2]
         ], dtype=np.float32)
-        target_3d = np.array([self.current_target_2d[0], self.current_target_2d[1],
+        target_3d = np.array([self.return_target_2d[0], self.return_target_2d[1],
                               self.TABLE_HEIGHT], dtype=np.float32)
         return np.concatenate([obs_7d, target_3d])
 
@@ -197,19 +197,6 @@ class HittingEnvV3(gym.Env):
         if dists[idx] > max_dist:
             return None
         return idx
-
-    def _ik_solve(self, position, orientation):
-        rc = self.robot_controller
-        joint_poses = p.calculateInverseKinematics(
-            bodyUniqueId=rc.robot_id,
-            endEffectorLinkIndex=rc.red_rubber_link_index,
-            targetPosition=list(position),
-            targetOrientation=list(orientation),
-            lowerLimits=rc.ll, upperLimits=rc.ul, jointRanges=rc.jr, restPoses=rc.rp,
-            maxNumIterations=100,
-            physicsClientId=self.physics_client_id
-        )
-        return list(joint_poses[:8])
 
     def _execute_joint_interp(self, q_start, q_end, num_steps, watch_collision=False):
         """在 num_steps 步内线性插值执行关节轨迹。"""
@@ -261,10 +248,10 @@ class HittingEnvV3(gym.Env):
 
         # 3. IK 解算
         try:
-            target_orn = self.robot_controller._calculate_orientation_from_normal(paddle_normal.tolist())
-            q_pre = self._ik_solve(pre_hit_pos, target_orn)
-            q_hit = self._ik_solve(hit_point, target_orn)
-            q_post = self._ik_solve(post_hit_pos, target_orn)
+            target_orn = self.robot_controller.calculate_orientation_from_normal(paddle_normal.tolist())
+            q_pre = self.robot_controller.solve_ik(pre_hit_pos, target_orn)
+            q_hit = self.robot_controller.solve_ik(hit_point, target_orn)
+            q_post = self.robot_controller.solve_ik(post_hit_pos, target_orn)
         except Exception as e:
             return self._finalize(f"ik_error:{e}", hit_point, swing_velocity, None)
 
@@ -349,7 +336,7 @@ class HittingEnvV3(gym.Env):
 
         # 1. Terminal
         if outcome == "hit_and_land_opponent" and landing_pos is not None:
-            dist = float(np.linalg.norm(landing_pos[:2] - self.current_target_2d))
+            dist = float(np.linalg.norm(landing_pos[:2] - self.return_target_2d))
             precision = self.R_LANDING_PRECISION_SCALE * np.exp(-self.R_LANDING_PRECISION_DECAY * dist)
             reward += self.R_HIT_AND_LAND_OPPONENT + precision
             info['landing_pos'] = landing_pos.tolist()

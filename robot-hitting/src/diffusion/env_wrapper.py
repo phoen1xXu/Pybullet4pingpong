@@ -1,16 +1,18 @@
 # src/diffusion/env_wrapper.py
 """Goal-conditioned wrapper for HittingEnvV3.
 
-HittingEnvV3 本身已经把 target 塞进 obs 最后 3 维，reward 里也已使用
-OPPONENT_TARGET_2D。本 wrapper 只做两件事:
+HittingEnvV3 通过 reset(options={'return_target_2d': [x, y]}) 指定本回合的
+回球目标,并把 target 注入 obs 末 3 维。本 wrapper 只做两件事:
 
-1. 允许通过 reset(options={'target_2d': [x, y]}) 覆盖默认落点目标。
-   实现方式: 在 base env 上设置同名 instance 属性，直接遮蔽类属性
-   OPPONENT_TARGET_2D，这样 _generate_observation 和 _calculate_reward
-   都会自动使用新目标，无需改动 base env。
+1. 把 options 里的 `return_target_2d` 透传给 base env(未提供时用默认目标)。
+   回球目标统一语义见 REFACTOR_PLAN §3.2 命名契约。
 
 2. 在 reset/step 返回的 info 里补上 desired_goal_2d / achieved_goal_2d,
    便于 HER / diffusion goal relabel 等下游使用。
+
+注意: 历史版本通过遮蔽不存在的类属性 OPPONENT_TARGET_2D 注入目标,
+该属性在 HittingEnvV3 中从不存在(裸构造即 AttributeError),
+已废止并改为走 reset options 通道。
 """
 from __future__ import annotations
 
@@ -21,41 +23,41 @@ import gymnasium as gym
 class GoalHittingEnv(gym.Wrapper):
     """Thin goal-conditioned wrapper over HittingEnvV3."""
 
-    def __init__(self, env, default_target_2d=None):
+    DEFAULT_OPTIONS_KEY = 'return_target_2d'
+
+    def __init__(self, env, default_return_target_2d=None):
         super().__init__(env)
 
         base = env.unwrapped
-        # 默认目标：优先使用调用者传入，其次沿用 base env 类里的 OPPONENT_TARGET_2D
-        if default_target_2d is None:
-            default_target_2d = np.asarray(base.OPPONENT_TARGET_2D, dtype=np.float32)
-        self.default_target_2d = np.asarray(default_target_2d, dtype=np.float32).reshape(2)
+        # 默认目标：优先使用调用者传入，其次读 base env 当前回球目标
+        if default_return_target_2d is None:
+            default_return_target_2d = base.return_target_2d
+        self.default_return_target_2d = np.asarray(
+            default_return_target_2d, dtype=np.float32).reshape(2)
 
         # base env 的 obs/action space 直接沿用（obs 已经含 target 在最后 3 维）
         self.observation_space = env.observation_space
         self.action_space = env.action_space
 
-        self._current_target_2d = self.default_target_2d.copy()
+        self._current_return_target_2d = self.default_return_target_2d.copy()
 
     # ------------------------------------------------------------------ reset
     def reset(self, *, seed=None, options=None):
         options = dict(options) if options else {}
-        target = options.pop('target_2d', None)
+        target = options.pop(self.DEFAULT_OPTIONS_KEY, None)
 
         if target is None:
-            self._current_target_2d = self.default_target_2d.copy()
+            self._current_return_target_2d = self.default_return_target_2d.copy()
         else:
-            self._current_target_2d = np.asarray(target, dtype=np.float32).reshape(2)
+            self._current_return_target_2d = np.asarray(
+                target, dtype=np.float32).reshape(2)
 
-        # 关键: 用 instance 属性遮蔽类属性 OPPONENT_TARGET_2D
-        # base env 内部所有 self.OPPONENT_TARGET_2D 的引用都会命中新值
-        base = self.env.unwrapped
-        base.OPPONENT_TARGET_2D = self._current_target_2d.astype(np.float32)
-
-        # 把剩余 options 透传（如果 base env 不接受 options，就传 None）
-        obs, info = self.env.reset(seed=seed, options=options or None)
+        # 把回球目标 + 剩余 options 透传给 base env(v3 原生支持该 options 键)
+        options[self.DEFAULT_OPTIONS_KEY] = self._current_return_target_2d
+        obs, info = self.env.reset(seed=seed, options=options)
 
         info = dict(info)
-        info['desired_goal_2d'] = self._current_target_2d.copy()
+        info['desired_goal_2d'] = self._current_return_target_2d.copy()
         info['achieved_goal_2d'] = np.array([np.nan, np.nan], dtype=np.float32)
         return obs, info
 
@@ -64,7 +66,7 @@ class GoalHittingEnv(gym.Wrapper):
         obs, reward, terminated, truncated, info = self.env.step(action)
 
         info = dict(info)
-        info['desired_goal_2d'] = self._current_target_2d.copy()
+        info['desired_goal_2d'] = self._current_return_target_2d.copy()
         info['achieved_goal_2d'] = self._extract_achieved_goal(info)
         return obs, reward, terminated, truncated, info
 
@@ -87,9 +89,9 @@ class GoalHittingEnv(gym.Wrapper):
 
     # ---------------------------------------------------------- introspection
     @property
-    def current_target_2d(self) -> np.ndarray:
-        """当前 episode 的 target（只读拷贝）。"""
-        return self._current_target_2d.copy()
+    def return_target_2d(self) -> np.ndarray:
+        """当前 episode 的回球目标(只读拷贝)。"""
+        return self._current_return_target_2d.copy()
 
     @property
     def table_height(self) -> float:

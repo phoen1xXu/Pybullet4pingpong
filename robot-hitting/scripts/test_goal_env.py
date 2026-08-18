@@ -7,7 +7,7 @@
     - Episode 3: 自定义 target [-0.4, 0.5]，用零动作
 
 不需要 SAC，只测接口。零动作大概率会 miss，但能验证:
-    (a) reset 能吃 target
+    (a) reset 能吃 return_target_2d
     (b) info 里有 desired_goal_2d / achieved_goal_2d
     (c) obs 最后 3 维随 target 变化
 """
@@ -35,7 +35,7 @@ def main():
     ]
 
     for i, tgt in enumerate(test_targets):
-        options = {'target_2d': tgt} if tgt is not None else None
+        options = {'return_target_2d': tgt} if tgt is not None else None
         obs, info = env.reset(seed=42 + i, options=options)
 
         print(f"\n=== Episode {i} ===")

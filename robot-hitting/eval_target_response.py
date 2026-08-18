@@ -25,7 +25,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import RandomBallLauncher
+from src.scene_setup import BallisticBallLauncher
 
 
 # ==================== CONFIG ====================
@@ -66,16 +66,16 @@ def load_model_and_env(model_path, vecnorm_path):
 
 
 def reset_with_target(vec_env, target):
-    """绕过 VecEnv 默认 reset, 传 options={'target': target} 到底层 env, 手动归一化 obs。"""
-    results = vec_env.env_method('reset', options={'target': target.tolist()})
+    """绕过 VecEnv 默认 reset, 传 options={'return_target_2d': target} 到底层 env, 手动归一化 obs。"""
+    results = vec_env.env_method('reset', options={'return_target_2d': target.tolist()})
     raw_obs = np.stack([r[0] for r in results], axis=0).astype(np.float32)
     norm_obs = vec_env.normalize_obs(raw_obs)
     return norm_obs
 
 
 def run_target(model, vec_env, target, n):
-    RandomBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-    RandomBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
+    BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
+    BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
 
     outcomes = []
     landings = []

@@ -12,7 +12,7 @@ print('target 相关属性 =', [k for k in vars(env) if 'target' in k.lower()])
 
 for s in range(5):
     obs, info = env.reset(seed=s)
-    tgt = np.atleast_1d(env.current_target_2d)          # 环境实际属性名
+    tgt = np.atleast_1d(env.return_target_2d)          # 环境实际属性名
     hits = [i for i, v in enumerate(obs)
             for t in tgt if abs(v - t) < 1e-6]
     print(f'seed={s} target={np.round(tgt,4)} 匹配下标={hits}')

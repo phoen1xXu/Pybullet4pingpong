@@ -15,7 +15,7 @@ from stable_baselines3 import SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from src.hitting_env_v4_selfplay import HittingEnvV4SelfPlay
-from src.scene_setup import RandomBallLauncher
+from src.scene_setup import BallisticBallLauncher
 
 # ==================== CONFIG（与训练脚本对齐） ====================
 TABLE_W, TABLE_L = 1.525, 2.74
@@ -24,8 +24,8 @@ LAUNCH_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
 TARGET_X_RANGE = (-0.50, 0.50)
 TARGET_Y_RANGE = (0.45, 1.05)
 
-RandomBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-RandomBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
+BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
+BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
 HittingEnvV4SelfPlay.TARGET_X_RANGE = TARGET_X_RANGE
 HittingEnvV4SelfPlay.TARGET_Y_RANGE = TARGET_Y_RANGE
 HittingEnvV4SelfPlay.R_LANDING_PRECISION_DECAY = 3.5
@@ -75,7 +75,7 @@ def main():
 
             if 'land_xy' in info and 'target_2d' in info:
                 land = np.asarray(info['land_xy'], dtype=float)
-                tgt = np.asarray(info['target_2d'], dtype=float)
+                tgt = np.asarray(info['return_target_2d'], dtype=float)
                 lands.append(land)
                 targets.append(tgt)
                 if VERBOSE_TRACK:

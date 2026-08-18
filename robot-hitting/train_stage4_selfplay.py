@@ -24,7 +24,7 @@ from stable_baselines3.common.vec_env import (DummyVecEnv, SubprocVecEnv,
                                               VecNormalize)
 
 from src.hitting_env_v4_selfplay import HittingEnvV4SelfPlay
-from src.scene_setup import RandomBallLauncher
+from src.scene_setup import BallisticBallLauncher
 
 # ==================== CONFIG ====================
 TABLE_W, TABLE_L = 1.525, 2.74
@@ -70,10 +70,10 @@ class RallyLogger(BaseCallback):
                 self.outcomes.append(info['outcome'])
             if 'land_xy' in info and 'target_2d' in info:
                 self.lands.append(info['land_xy'])
-                self.targets.append(info['target_2d'])
+                self.targets.append(info['return_target_2d'])
                 self.track_err.append(
                     float(np.linalg.norm(np.array(info['land_xy'])
-                                         - np.array(info['target_2d']))))
+                                         - np.array(info['return_target_2d']))))
             if i < len(dones) and dones[i]:
                 self.rallies.append(int(info.get('rally_length', 0)))
 
@@ -117,8 +117,8 @@ class RallyLogger(BaseCallback):
 def make_env(seed=0, render_mode=None):
     def _init():
         # spawn 子进程里必须重设类属性
-        RandomBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-        RandomBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
+        BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
+        BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
         HittingEnvV4SelfPlay.TARGET_X_RANGE = TARGET_X_RANGE  # 新增
         HittingEnvV4SelfPlay.TARGET_Y_RANGE = TARGET_Y_RANGE  # 新增
         HittingEnvV4SelfPlay.R_LANDING_PRECISION_DECAY = 3.5  # 新增

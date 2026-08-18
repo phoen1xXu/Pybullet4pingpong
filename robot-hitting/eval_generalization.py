@@ -17,7 +17,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import RandomBallLauncher
+from src.scene_setup import BallisticBallLauncher
 
 
 # ==================== CONFIG ====================
@@ -91,8 +91,8 @@ def load_model_and_env():
 
 def run_tier(model, vec_env, n, x_range, y_range):
     # 先改类属性, 再 reset, 保证首个球用新分布
-    RandomBallLauncher.TARGET_X_RANGE = x_range
-    RandomBallLauncher.TARGET_Y_RANGE = y_range
+    BallisticBallLauncher.TARGET_X_RANGE = x_range
+    BallisticBallLauncher.TARGET_Y_RANGE = y_range
 
     outcomes = []
     dists = []

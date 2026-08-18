@@ -14,15 +14,15 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import RandomBallLauncher
+from src.scene_setup import BallisticBallLauncher
 
 # ==================== CURRICULUM ====================
 # Stage 1: 保持 X 不变, 把 Y 从固定值 -0.913 扩展到 (-1.04, -0.77)
 TABLE_W = 1.525
 TABLE_L = 2.74
-RandomBallLauncher.TARGET_X_RANGE = (-5/12 * TABLE_W,  5/12 * TABLE_W)
-RandomBallLauncher.TARGET_Y_RANGE = (-0.38 * TABLE_L, -0.28 * TABLE_L)
-print(f"[TRAIN] Stage 1 - Y range = {RandomBallLauncher.TARGET_Y_RANGE}")
+BallisticBallLauncher.TARGET_X_RANGE = (-5/12 * TABLE_W,  5/12 * TABLE_W)
+BallisticBallLauncher.TARGET_Y_RANGE = (-0.38 * TABLE_L, -0.28 * TABLE_L)
+print(f"[TRAIN] Stage 1 - Y range = {BallisticBallLauncher.TARGET_Y_RANGE}")
 
 # ==================== CONFIG ====================
 TOTAL_TIMESTEPS = 80_000       # Stage 1 微调, 不用 300k

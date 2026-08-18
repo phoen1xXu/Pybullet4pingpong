@@ -30,13 +30,6 @@ class PhysicsConstants:
     # 【新增】桌面弹跳的切向速度保留系数（预测器用，经验校准）
     # 1.0 = 完全无损失；0.85 = 每次弹跳水平速度损失 15%
     TABLE_TANGENTIAL_RETENTION = 0.76
-class PhysicsConstants_caculate(PhysicsConstants):
-    """
-        轨迹预测器专用常量。
-        默认完全继承仿真常量，保证 train/predict 物理一致。
-        如需为预测器做特殊近似，在此重写字段。
-        """
-    pass
 
 class TableConstants:
     TABLE_LENGTH = 2.74  # 沿 Y 轴

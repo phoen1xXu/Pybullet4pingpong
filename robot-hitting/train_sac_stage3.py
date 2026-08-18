@@ -26,7 +26,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import RandomBallLauncher
+from src.scene_setup import BallisticBallLauncher
 
 
 # ==================== CONFIG ====================
@@ -65,7 +65,7 @@ CHECKPOINT_EVERY = 10_000
 
 
 class TargetRandomizeWrapper(gym.Wrapper):
-    """每次 reset 时, 若 options 里没显式指定 target, 就从给定范围内随机采一个塞进去。
+    """每次 reset 时, 若 options 里没显式指定 return_target_2d, 就从给定范围内随机采一个塞进去。
     这样 VecEnv 的 auto-reset (options=None) 也会自动随机 target。
     """
     def __init__(self, env, x_range, y_range, seed=None):
@@ -76,8 +76,8 @@ class TargetRandomizeWrapper(gym.Wrapper):
 
     def reset(self, *, seed=None, options=None):
         opt = dict(options) if options else {}
-        if 'target' not in opt:
-            opt['target'] = [
+        if 'return_target_2d' not in opt:
+            opt['return_target_2d'] = [
                 float(self._rng.uniform(*self._x_range)),
                 float(self._rng.uniform(*self._y_range)),
             ]
@@ -130,8 +130,8 @@ def make_env(seed=0, render_mode=None):
         HittingEnvV3.R_LANDING_PRECISION_DECAY = PRECISION_DECAY
         HittingEnvV3.R_LANDING_PRECISION_SCALE = PRECISION_SCALE
         # 来球分布也是类属性
-        RandomBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-        RandomBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
+        BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
+        BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
 
         env = HittingEnvV3(render_mode=render_mode, verbose=False)
         env = TargetRandomizeWrapper(

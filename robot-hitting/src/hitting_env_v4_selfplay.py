@@ -26,7 +26,7 @@ Stage 4A: 双机械臂自对弈环境（最大化回合数）
     修正 MAX_RALLY_STEPS 应为 truncated 而非 terminated。
 
 [PATCH 5] 镜像姿态修复（关键）：先用"局部法向"算姿态，再整体旋到世界系。
-    原实现直接把镜像后的世界法向喂给 _calculate_orientation_from_normal，
+    原实现直接把镜像后的世界法向喂给 calculate_orientation_from_normal，
     而该函数绕法向的 roll 依赖固定世界参考轴，导致 B 落到完全不同的 IK 分支
     （实测 max|qA-qB| = 2.83 rad）。A 的路径保持恒等，Stage 3 行为不变。
 
@@ -43,7 +43,7 @@ import pybullet as p
 import pybullet_data
 import time
 
-from src.scene_setup import TableLoader, PingPongServer, RobotLoader, RandomBallLauncher
+from src.scene_setup import TableLoader, PingPongServer, RobotLoader, BallisticBallLauncher
 from src.trajectory_calculator import TrajectoryCalculator
 from src.robot_controller import RobotController
 
@@ -127,7 +127,7 @@ class HittingEnvV4SelfPlay(gym.Env):
         self.robot_loader_a = RobotLoader(self.physics_client_id)
         self.robot_loader_b = RobotLoader(self.physics_client_id)
         self.trajectory_calculator = TrajectoryCalculator()
-        self.launcher = RandomBallLauncher(self.server)
+        self.launcher = BallisticBallLauncher(self.server)
 
         # === 动作空间（与 V3 一致，9D，"局部"视角）===
         hit_pos_low = np.array([-1.0, -1.8, 0.85], dtype=np.float32)
@@ -202,7 +202,7 @@ class HittingEnvV4SelfPlay(gym.Env):
         self._net_cross_vel = None
         self._net_cross_z = None
         # 每次 step 内的目标区域（供 obs 用）
-        self.current_target_2d = np.array([0.0, 1.0], dtype=np.float32)
+        self.return_target_2d = np.array([0.0, 1.0], dtype=np.float32)
         # 交接时预算的轨迹（诊断用）
         self._handover_analysis = None
 
@@ -263,14 +263,14 @@ class HittingEnvV4SelfPlay(gym.Env):
         用【局部】法向算拍面姿态，再整体旋到世界系。
 
         为什么不能直接喂镜像后的世界法向：
-        _calculate_orientation_from_normal 只约束法向，绕法向的 roll 由某个
+        calculate_orientation_from_normal 只约束法向，绕法向的 roll 由某个
         固定世界参考轴决定。镜像后的法向会得到一个"不镜像"的 roll，
         使 B 落到完全不同的 IK 分支（实测 max|qA-qB| = 2.83 rad）。
 
         本实现保证 q_B_world = Q_Z180 ⊗ q_A_world 严格成立；
         且 agent == 'A' 时为恒等，Stage 3 行为完全不变。
         """
-        orn_local = controller._calculate_orientation_from_normal(
+        orn_local = controller.calculate_orientation_from_normal(
             np.asarray(paddle_normal_local, dtype=np.float64).tolist())
         if agent == 'A':
             return list(orn_local)
@@ -447,9 +447,9 @@ class HittingEnvV4SelfPlay(gym.Env):
         try:
             target_orn = self._make_target_orientation(
                 agent, controller, paddle_normal_local)
-            q_pre = self._ik_solve(controller, pre_hit_pos, target_orn)
-            q_hit = self._ik_solve(controller, hit_point, target_orn)
-            q_post = self._ik_solve(controller, post_hit_pos, target_orn)
+            q_pre = controller.solve_ik(pre_hit_pos, target_orn)
+            q_hit = controller.solve_ik(hit_point, target_orn)
+            q_post = controller.solve_ik(post_hit_pos, target_orn)
         except Exception as e:
             return self._finalize_step(f"ik_error:{e}", hit_point_local,
                                        swing_velocity_local, None)
@@ -500,19 +500,6 @@ class HittingEnvV4SelfPlay(gym.Env):
         if dists[idx] > max_dist:
             return None
         return idx
-
-    def _ik_solve(self, controller, position, orientation):
-        joint_poses = p.calculateInverseKinematics(
-            bodyUniqueId=controller.robot_id,
-            endEffectorLinkIndex=controller.red_rubber_link_index,
-            targetPosition=list(position),
-            targetOrientation=list(orientation),
-            lowerLimits=controller.ll, upperLimits=controller.ul,
-            jointRanges=controller.jr, restPoses=controller.rp,
-            maxNumIterations=100,
-            physicsClientId=self.physics_client_id
-        )
-        return list(joint_poses[:8])
 
     # === [PATCH 3] 碰撞归属判断 ===
     def _is_active_paddle_hit(self, event, agent):
@@ -754,7 +741,7 @@ class HittingEnvV4SelfPlay(gym.Env):
         else:
             tx, ty = 0.0, 1.0
         target_local = np.array([tx, ty, self.TABLE_HEIGHT], dtype=np.float32)
-        self.current_target_2d = target_local[:2].copy()
+        self.return_target_2d = target_local[:2].copy()
 
         obs_7d = np.array([
             landing_local[0], landing_local[1],
@@ -784,7 +771,7 @@ class HittingEnvV4SelfPlay(gym.Env):
         info['agent'] = self.current_agent
         info['rally'] = self.rally_count
         info['outcome'] = outcome
-        info['target_2d'] = np.asarray(self.current_target_2d,
+        info['return_target_2d'] = np.asarray(self.return_target_2d,
                                        dtype=np.float32).tolist()
         if outcome == "hit_and_land_opponent" and landing_pos is not None:
             lp_l = self._world_to_local(self.current_agent, landing_pos)
@@ -828,7 +815,7 @@ class HittingEnvV4SelfPlay(gym.Env):
                           self.R_RALLY_BONUS_SCALE * (self.rally_count + 1))
             if landing_pos is not None:
                 lp_local = self._world_to_local(self.current_agent, landing_pos)
-                dist = float(np.linalg.norm(lp_local[:2] - self.current_target_2d))
+                dist = float(np.linalg.norm(lp_local[:2] - self.return_target_2d))
                 reward += self.R_LANDING_PRECISION_SCALE * np.exp(
                     -self.R_LANDING_PRECISION_DECAY * dist)
                 info['landing_dist_to_target'] = dist
