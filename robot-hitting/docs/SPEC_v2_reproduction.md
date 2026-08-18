@@ -161,6 +161,7 @@ robot-hitting/
 6. 观测归一化(state normalization: 全程跟踪 mean/std, 与 V1 VecNormalize 同思路但独立实现)。
 
 ### 8.2 训练工程
+- ✅ **rollout 适配层已落地(2026-08-18, P3c)**: `rollout.py` —— obs dict(8 帧窗)→ `obs_vec` 展平 176 维(**逐帧 [ball|joint] 布局**: 先按帧拼 (T,22) 再展平, 全窗分段拼接会被 reshape 错排——P3c 实测发现并修正)→ RunningNormalizer(§8.1.6) → PolicyNet.act → 8 维动作直入 env.step。`RolloutWorker`(常驻 env+net, `evaluate(θ, n)` = 设定一次 θ 连续 n 集, 每集独立 reset, 同 base 同 θ 同结果); 单进程形态即 P3d multiprocessing 池的 worker body。
 - ✅ 并行: 3000 集/迭代, 用 multiprocessing 池(每 worker 一个独立 pybullet DIRECT 实例 + 种子); worker 数进 config(GPU 无关, CPU 并行)。
 - ✅ 检查点: 每迭代保存 `ckpt_{iter}.npz`(含 θ、归一化统计); **"solve checkpoint"**: 首次训练回报 ≥ 3.9(97.5%×4.0)时打标记——供评估口径用(REF §11: solve checkpoint 平均略优于 10k 末)。
 - ✅ 日志: 每迭代记录 mean/median/elite 奖励、solve 状态 → `runs/googlev1_bgs_<日期>/train.jsonl`。
@@ -219,7 +220,8 @@ configs/
 - `test_velocity_offset.py`: 分布档=基线派生(vy 平移+0.8、z 抬升 0.05、余四维原样)、与基线 disjoint、采样可复现、12 回合约 0 重采全有效、过网不触网。
 - `test_bgs.py`: 超参表锁存(Table IV)、正交化单位正交+确定性+N>d 显式报错、更新公式(2)单步精确锁存(注入方向)、32 维二次 toy 收敛(确定性可复现)、非凸曲面改善冒烟、RunningNormalizer 统计/恒等。
 - `test_policy_net.py`: 参数计数 15144 精确锁存(公式推导)、θ 展平往返+顺序锁存、零 θ→零动作、确定性前向、tanh 界、单/批形状、单层 causal 因果性(脉冲零泄漏)、**有限差分方向导数 vs 解析梯度**(P3b 验收金标准, 3 方向 ±1.5%)。
-- pytest 全绿基线:**105 个测试**(2026-08-18, **P3b**: 策略网络+θ 适配); 新增组件必须带测试(仓库 V1 已有此习惯)。
+- `test_rollout.py`: obs 展平帧序逐帧布局、零 θ 账目/终局、同 seed 同奖励、归一化接线精确对账(首步输入=原始−当时统计)、延迟/域随机化透传与关闭、20 集冒烟。
+- pytest 全绿基线:**112 个测试**(2026-08-18, **P3c**: env 适配层/rollout 采样器); 新增组件必须带测试(仓库 V1 已有此习惯)。
 
 ## 12. 消融实验台(§III-A 仿真侧镜像)
 
@@ -237,7 +239,7 @@ configs/
 | M0.5 | ✅ 已完成(2026-08-18): `src/v2/` 骨架 + 裁判(接触事件三分类+上升沿锁存)+ 状态机(config 驱动)+ 全套测试 | 29 测试全绿: 2 条胜利序列/11 条失利序列/回退规则/终态保持/config 完整性 + 裁判五类事件物理测试 + env 冒烟(发球→事件→终局闭环) |
 | P1 | ✅ 已完成(2026-08-18): `src/v2/` 骨架——时钟/状态机/裁判/拒绝采样/奖励/观测/球物理, 真值无延迟 | 随机策略冒烟 + **69 测试全绿** = M0 达成(剩 §11 之 P2 期延迟/分布测试) |
 | P2 | ✅ 已完成(2026-08-18): 延迟三组件 + 域随机化(Table VIII Tuned 全文)+ episode 分布档(velocity_offset, 决议含 z 随动) | 延迟/域随机化/分布测试绿, **88 测试全绿** |
-| P3 | ⏳ 进行中(2026-08-18): bgs.py 核心 + 策略网络 θ 适配已落地(**105 测全绿**); 余 env 适配层(P3c)、train_bgs_v5.py(P3d)、回球任务 M1(P3e) | toy 任务收敛; 回球任务 M1; |
+| P3 | ⏳ 进行中(2026-08-18): bgs 核心 + 网络 θ 适配 + env 适配层/rollout 已落地(**112 测全绿**); 余 train_bgs_v5.py(P3d)、回球任务 M1(P3e) | toy 任务收敛; 回球任务 M1; |
 | P4 | 主训练跑 10 种子 + 检查点/eval 钩子 | M2(≥7/10 达标) |
 | P5 | `eval_v5_studies.py` 四组消融 | M3: 复现论文"延迟最重要/噪声零均值鲁棒"等定性结论 |
 | P6 | (可选)任务空间动作 + targeting + SAC 对照 | M4 |

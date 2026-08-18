@@ -1,0 +1,130 @@
+# src/v2/tests/test_rollout.py
+"""BGS rollout 适配层测试(SPEC §8.1.6 / P3c 验收): obs 展平、归一化接线、
+确定性、账目闭环、延迟/域随机化透传、200 集形态冒烟。"""
+import numpy as np
+import pytest
+
+from src.v2.bgs import RunningNormalizer
+from src.v2.env import GoogleV1Env
+from src.v2.policy_net import IN_CH, N_HISTORY, PolicyNet
+from src.v2.rollout import OBS_DIM, RolloutWorker, obs_vec
+
+
+def test_obs_vec_flatten_order():
+    e = GoogleV1Env(render=False, with_robot=True, latency=False)
+    try:
+        obs, _ = e.reset(seed=0)
+        v = obs_vec(obs)
+        assert v.shape == (OBS_DIM,)
+        assert v.dtype == np.float32
+        # 帧序: 逐帧 [ball6 | joint16] 拼接(与 PolicyNet 的 (T, 22) 输入语义一致)
+        frame = v.reshape(N_HISTORY, IN_CH)
+        assert np.allclose(frame[:, :6], obs['ball'])
+        assert np.allclose(frame[:, 6:], obs['joint_state'])
+        assert np.allclose(v[: IN_CH], np.concatenate([obs['ball'][0], obs['joint_state'][0]]))
+    finally:
+        e.close()
+
+
+def test_zero_theta_accounting_and_outcome():
+    w = RolloutWorker(seed=0)
+    try:
+        rewards, infos = w.evaluate(np.zeros(PolicyNet().flat_size), n_episodes=3)
+        assert rewards.shape == (3,)
+        for r, info in zip(rewards, infos):
+            assert np.isfinite(r)
+            assert info['episode_reward'] == pytest.approx(r)
+            assert info['outcome'] in ('DONE_P1_WINPOINT', 'DONE_P1_LOSEPOINT')
+    finally:
+        w.close()
+
+
+def test_same_seed_same_rewards():
+    theta = np.random.default_rng(1).normal(size=PolicyNet().flat_size) * 0.05
+    w1, w2 = RolloutWorker(seed=42), RolloutWorker(seed=42)
+    try:
+        r1, _ = w1.evaluate(theta, n_episodes=3)
+        r2, _ = w2.evaluate(theta, n_episodes=3)
+        assert np.allclose(r1, r2)
+    finally:
+        w1.close()
+        w2.close()
+
+
+def test_normalizer_plumbing_feeds_net(monkeypatch):
+    """归一化接线: net.act 收到的必须是 normalizer 处理后的观测(不赌奖励)。"""
+    w = RolloutWorker(seed=0)
+    try:
+        captured, first_obs = {}, {}
+        real_act = w.net.act
+        real_reset = w.env.reset
+
+        def spy_reset(*a, **kw):
+            loopback = real_reset(*a, **kw)
+            first_obs.setdefault('obs', loopback[0])
+            return loopback
+
+        def spy_act(x):
+            captured.setdefault('x', (x.copy(), norm.mean_std()))   # 首步输入+当时统计
+            return real_act(x)
+        monkeypatch.setattr(w.env, 'reset', spy_reset)
+        monkeypatch.setattr(w.net, 'act', spy_act)
+        norm = RunningNormalizer(dim=OBS_DIM)
+        norm.update(np.random.default_rng(9).normal(10.0, 1.0, size=(100, OBS_DIM)))
+        theta = np.random.default_rng(2).normal(size=w.net.flat_size) * 0.1
+        w.evaluate(theta, n_episodes=1, normalizer=norm)
+        sent, (mean, std) = captured['x']          # 首步输入 + 该时刻统计(后续步会漂移)
+        assert sent.shape == (N_HISTORY, IN_CH)
+        # 首步输入 = (原始观测 − 当时均值)/当时 std(统计取首步时刻, 精确对账)
+        expected = (obs_vec(first_obs['obs']) - mean) / (std + norm.eps)
+        assert np.allclose(sent, expected.reshape(N_HISTORY, IN_CH), atol=1e-3)
+    finally:
+        w.close()
+
+
+def test_latency_and_domain_randomization_transparent():
+    """默认 env 参数(延迟开+域随机化开)在 rollout 链路透传生效。"""
+    w = RolloutWorker(seed=7)
+    try:
+        theta = np.random.default_rng(3).normal(size=w.net.flat_size) * 0.05
+        w.evaluate(theta, n_episodes=2)
+        assert w.env.latency_delay.tau['ball'] > 0.0
+        assert w.env.latency_delay.tau['robot_action'] > 0.0
+        assert w.env.domain.params['table']['restitution'] > 0.0
+        rest = w.env.pb.getDynamicsInfo(w.env.table_id, w.env.domain._table_links[0],
+                                        physicsClientId=w.env.cid)[5]
+        assert rest == pytest.approx(w.env.domain.params['table']['restitution'])
+    finally:
+        w.close()
+
+
+def test_latency_and_randomize_can_be_disabled():
+    w = RolloutWorker(seed=8, latency=False, randomize=False)
+    try:
+        theta = np.zeros(w.net.flat_size)
+        w.evaluate(theta, n_episodes=1)
+        assert w.env.latency_delay.tau['ball'] == 0.0
+        assert w.env.domain.params['table']['restitution'] >= 0.0
+        # 关随机化: 物理体保持 URDF 原值(rest=0)
+        rest = w.env.pb.getDynamicsInfo(w.env.table_id, w.env.domain._table_links[0],
+                                        physicsClientId=w.env.cid)[5]
+        assert rest == pytest.approx(0.0)
+    finally:
+        w.close()
+
+
+def test_twenty_episode_smoke_shapes_and_stability():
+    """20 集冒烟: 每集闭环、观测形状稳定、奖励有限(账目口径 §1)。"""
+    rng = np.random.default_rng(5)
+    theta = rng.normal(size=PolicyNet().flat_size) * 0.05
+    w = RolloutWorker(seed=1)
+    try:
+        rewards, infos = w.evaluate(theta, n_episodes=20)
+        assert len(rewards) == len(infos) == 20
+        assert np.all(np.isfinite(rewards))
+        for info in infos:
+            assert 'outcome' in info and 'state' in info
+        # 随机策略几乎必然全程 0 正奖励(未接触拍系幂), 但不得 NaN/异常
+        assert float(np.sum(rewards)) >= 0.0 - 1e-6
+    finally:
+        w.close()
