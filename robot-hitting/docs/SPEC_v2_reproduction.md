@@ -1,0 +1,249 @@
+# V2 复现规格书 — DeepMind 乒乓球 RL 系统(纯仿真)
+
+> **依据**: [reference_deepmind_pingpong_rss2023.md](reference_deepmind_pingpong_rss2023.md)(论文技术事实 + 参数表, 下称 **REF**), 本文只写"怎么在本地 pybullet 里忠实复现", 不复述事实。
+> **范围**: 仅 **[仿真]** 部分 —— 100Hz 流式决策 Gym 环境 + BGS 训练器 + 消融实验台。感知/真机/抛球机/安全模拟器(硬件)全部排除(REF §4/§5/§2)。
+> **状态标记**: 🔶 待定(需拍板) / ✅ 已定 / ⚙ 实现细节。
+>
+> 配套: 源文档 `Robotic_Table_Tennis_RSS2023.pdf`(同目录); V1 参照系 `archives/arch_v1_single_arm/`。
+
+---
+
+## 1. 目标与验收口径
+
+- **复现目标**: 在纯仿真中, 用论文口径(状态机、奖励、延迟建模、BGS)训练出"回球任务"策略, 训练达标线 **≥97.5% 最大奖励**(REF Table IV 口径)。
+- **验收指标**(与论文同口径):
+  - 单模型评估 = **50 集平均奖励**(回球任务, 最大 2.0);
+  - 训练质量 = **10 个独立种子中≥97.5% 达标的比例**(论文基线 ≈70%);
+  - 消融可用性 = 复现 §III-A 的"延迟/分布/噪声/物理参数"四组对比(可作为零迁移研究的仿真侧镜像)。
+- **里程碑**:
+  - M0 环境骨架: 状态机 + 奖励 + 100Hz step, 随机策略可跑, 物理一致性测试通过。
+  - M1 单步学击打: BGS 达到"接触率>95%"的局部最优(论文提到的两个卡点之一)。
+  - M2 回球任务 solve: ≥97.5% 达标种子 ≥7/10(BGS 超参 Table IV 直达, 不做花哨调参)。
+  - M3 消融台: 延迟/分布/噪声/物理参数四组可一键重跑。
+  - M4(可选)任务空间 5D 动作 + 目标化(targeting)任务。
+
+## 2. 目录与命名(遵循主树 README 的 V2 约定)
+
+```
+robot-hitting/
+├─ src/v2/                      # V2 包(新命名, 不碰档案区)
+│  ├─ ball.py                   # 球动力学: 风阻 0.47 固定; Magnus 默认关闭(可选开关)
+│  ├─ state_machine.py          # 语义状态机(config 驱动)
+│  ├─ rewards.py                # Reward API + 组件注册表(~20 个现役组件)
+│  ├─ done_manager.py           # 终止条件(config 驱动)
+│  ├─ observation.py            # obs 格式化(8 帧历史窗口, dict 空间)
+│  ├─ latency.py                # 五组件延迟采样 + 插值缓冲
+│  ├─ referee.py                # 仿真内"裁判": 接触事件判定、高置信过滤
+│  ├─ env.py                    # GoogleV1Env(gym.Env, 100Hz 流式决策)
+│  ├─ bgs.py                    # BGS 训练器(公式 1/2 全实现)
+│  ├─ configs/                  # yaml: 任务/状态机/奖励/终止/球分布/延迟
+│  └─ assets/                   # 从档案区复用的 URDF(拷贝, 不引用档案区路径)
+├─ train_bgs_v5.py              # 薄启动器: BGS 主训练
+├─ train_sac_v5.py              # 薄启动器: SAC 对照(REF 论文支持 SAC)
+├─ eval_v5_return.py            # 回球任务评估(50 集/模型, 批量种子)
+├─ eval_v5_studies.py           # §III-A 四组消融一键重跑
+├─ runs/googlev1_<阶段>_<日期>/ # 权重与日志(arch2 名 = googlev1, 入库口径见主树 README)
+├─ tools/                       # 校准/可视化工具: viz_ball_distribution.py + calibrate_serve_frame.py
+└─ docs/  (本系列文档)
+```
+
+**命名决议(2026-08-18)**: env 类名 = **`GoogleV1Env`**; runs 前缀 = `googlev1_`。
+
+**复用 V1 资源**(从 `archives/arch_v1_single_arm/` 拷贝, 不改其身): 机器人与桌面 URDF(`urdf/`)、RobotController(IK/位姿解算, 8 关节)、TableLoader/RobotLoader(spawn 与高压物理引擎参数)、TrajectoryCalculator(可选: 论文无轨迹预测输入, V2 默认不用, 留作对比实验)。**不引用档案区的 python 包路径**(保持两个架构互不依赖)。
+
+🔶 ~~待定 1~~ → **已定(2026-08-18)**: env 类名 **`GoogleV1Env`**, runs 前缀 `googlev1_`。
+
+## 3. 仿真时钟与 step 结构
+
+- ✅ **策略 tick = 100Hz**(env.step 每 10ms 一次, REF §6.1)。
+- ⚙ 物理子步: pybullet `setTimeStep` 取 **1/1000s**, env.step 内推进 10 个子步; 若接触稳定性不足(拍-球穿透), 降到 1/2000。V1 用 1/240 单步, **不复用**(V1 是 240Hz 结算, V2 需要子步内稳定接触)。
+- ✅ **episode 上限 200 steps**(2.0s, REF Table IV)。
+- ⚙ 每 episode: 采样球初始条件(分布见 §7) → StateMachine 进入 P1_LAUNCH; reset 时机器人回默认位姿。
+- ⚙ 实机"step 节流/多进程"概念(REF §5)纯仿真不需要; 但 **Referee 100Hz 独立判定节奏**保留——每 env.step 内执行一次接触事件检测。
+
+## 4. 状态机(StateMachine)
+
+- ✅ 状态集(REF §3.2): `P1_LAUNCH, P1_TABLE, P1_PADDLE, P1_NET, P2_TABLE, DONE_P1_WINPOINT, DONE_P1_LOSEPOINT`。
+- ⚙ 事件集(REF 附录 F): `TABLE_ARM, TABLE_OPP, PADDLE_ARM, NET, GROUND, TABLE(机器人接触), STAND`。
+- ✅ 迁移表用 **(state, event) → next_state** 三元组 yaml 声明; 换任务=换 config。
+- ⚙ 裁判实现: 每 10ms 用 pybullet `getContactPoints()` 扫描球与 table/robot/net/ground 的接触;
+  - 过滤: 同事件**连续多步被触发才确认**(参照论文"简单启发式+最近点阈值", 防 1000Hz 子步抖动); 阈值参数进 config。
+  - `P1_NET`: 球在拍击之后与网接触(先网后台的 WINPOINT 序列靠此事件区分)。
+- ✅ 终点判定: `DONE_P1_*` 后 env 返回 done=True; 所有未达 WINPOINT 的路径 → LOSEPOINT。
+- ⚙ **done 不等同于 state_machine 终止**: DoneManager 单独持有"球出界/机器人碰撞/超时(200 步)"等条件(REF §3.1), 与状态机并列生效。
+
+## 5. 奖励(RewardManager, 忠实 Table V)
+
+- ✅ 全部组件按 REF §8 实现, 组件用 **Reward API**(`compute_reward(state_machine_data, done)`→(reward, info))注册; 名称+权重写在 yaml。
+- ✅ 各组件语义(逐条标注 V2 实现口径):
+
+| 组件 | 实现口径 | 取值范围 |
+|---|---|---|
+| hit_ball | 状态机首次进入 P1_PADDLE 的**事件触发 step** 结算 +1 | 0..1 |
+| land_ball | 进入 P2_TABLE 时 +1(含先 NET 后落台的 WINPOINT 序列) | 0..1 |
+| velocity_penalty | 每步计算"超 vel 限的 (关节数×步数) 占比", 取 `1 - 占比`, 与 0.4 上限对齐 | 0..0.4 |
+| acceleration_penalty | 同上, acc 限 | 0..0.3 |
+| jerk_penalty | 同上, jerk 限 | 0..0.3 |
+| joint_angle_penalty | 关节角越限(减去小缓冲)占比 | 0..1 |
+| bad_collision | 机器人自碰撞或与台面碰撞: -1, 并触发 done | -1..0 |
+| base_rotate_backwards | base 关节位置 < -2.0 每步 -1 | -1×步..0 |
+| paddle_height | 拍心 < 台面+12.5cm 每步 -1 | -1×步..0 |
+
+- ✅ 限值数组(REF Table V, 8 DOF; 原文速度列只给了 7 个值 → **速度第 8 关节取 14.5, 并在 config 注释"待验证"**):
+
+  ```yaml
+  velocity_limits: [1.0, 2.0, 4.5, 4.5, 7.6, 10.7, 14.5, 14.5]   # m/s (第8项为推断)
+  acceleration_limits: [0.2, 0.2, 1.0, 1.0, 1.0, 1.5, 2.5, 3.0] # m/s²
+  jerk_limits: [0.92, 0.92, 1.76, 0.9, 0.95, 0.65, 1.5, 1.0]    # m/s³
+  ```
+
+- ✅ 奖励合计上限 4.0(仿真口径)/2.0(评估口径, 只用 hit+land)。
+- ⚙ **附加奖励开关**(REF 附录 I): `toward_opponent_bonus`(朝对方台击球且越近网越高)——M4 才启用, 默认关。
+
+## 6. 观测与动作空间
+
+### 6.1 观测(8 帧历史, dict 空间)
+- ✅ 仿真内取真值(无感知管线; REF §4 排除)。
+- ⚙ 观测 dict:
+
+  ```python
+  obs_spec = {
+    'ball':         Box(low=-inf, high=inf, shape=(6,)),    # pos3 + vel3
+    'joint_state':  Box(shape=(16,)),                       # 关节角8 + 关节速度8
+    # 8 帧历史: 每帧由 'ball' 与 'joint_state' 在时间维叠出 (8, 6)/(8, 16)
+    # 任务空间变体: 'ee_pose' 形状 (5,): pos3 + 法向(roll,yaw) 代替 joint_state
+    'target': M4 目标化任务时才启用(2D 目标点, 每 episode 随机)
+  }
+  ```
+
+- ⚙ **延迟注入点**(REF §3.3): 策略读到的 obs 不是当前帧, 而是**按组件延迟插值出的历史时刻**:
+  - ✅ **组件简化决议(2026-08-18)**: 三组件 `ball / robot_obs / robot_action`, 取值: ball 观测 = N(40, 8.2)ms; robot 观测 = N(29, 8.2)ms; robot 动作 = N(71, 5.7)ms(REF Table I 的 ABB 行); 论文 Festo 两行(33±9.0 / 64.5±11.5)在 config 保留但置 0 —— V2 无龙门,留作加第二臂的钩子;
+  - 动作延迟: 每个 env.step 把 (action, t) 存入缓冲, "发到机器人"的动作按目标延迟插值(≈对数投影);
+  - 每 episode 开始按高斯采样一次延迟, 整集固定(与论文一致)。
+
+### 6.2 动作
+- ✅ **默认: 关节空间 velocity 控制**, 8 维, 每 10ms 一个目标速度。
+- ⚙ 执行: `setJointMotorControlArray(..., controlMode=VELOCITY_CONTROL)`(位速控制对应论文 EGM 语义); ⚠ V1 的 PD 位置式 `set_joint_positions` **不复用**(V2 是速度指令语义)。
+- ✅ **任务空间变体(M4)**: 5D(pos3 + 法向2)位置式动作 → IK → 关节速度; 加上限 bounding cube 安全约束(REF §6.1)。
+- ✅ **动作缩放决议(2026-08-18)**: 策略输出 a ∈ [-1, 1]^8 → 目标速度 `vel_j = a_j × vel_limit_j`(vel_limit 取 §5 限值数组); 满量程即关节限速, 归一化与奖励限值自洽。配置项 `action_scale_mode: per-joint-limit`。
+
+## 7. 球分布、噪声与域随机化
+
+- ✅ 初始条件采样: 每 episode 从各分量 [min,max] **均匀采样**(初速 xyz + 起点 xyz 共 6 维), 数值直接用 **REF §16.1 Table VII "Thrower(baseline)" 列**(无需占位/校准; 与 V1 坐标同构: 起点 y>0, 落点 y<0 在机器人侧台内近网)。medium/wide/tiny/thrower2/velocity_offset 五档同表即成消融输入(§12)。
+- ⚙ **采样形状校准项(P1 落地时拍板)**: `tools/viz_ball_distribution.py` 自检显示——箱内**均匀**采样时仅 ~45% 模拟落点在论文落点包络内; **截断高斯**(σ=箱宽/5, 居中聚拢)升至 ~74%(wide 档 84%)。论文 [min,max] 是取值范围而非分布形状, 真实发球更接近居中聚拢。采样器做成 `shape: {uniform, gauss}` 可配, P1 以"落点包络内比例 ≥90%"为校准目标。
+- ⚙ **坐标对齐结论(2026-08-18, `tools/calibrate_serve_frame.py` 实测)**: Table VII 按"z 相对台面"直接投进 V1 场景——发球从 +y(对方侧台后)过网落在 −y(机器人侧近网), **轴系天然对齐, 无需旋转/互换**(V1 机器人即在 y=-2.5)。
+- ⚙ **发球有效性三准则(2026-08-18 pybullet 实测 200 球, 已定为 P1 口径)**:
+  1. **坏球语义**: 采样直接落地的发球里, 过网时球心低于"网顶+球半径"的占 **4%**(高斯 σ=箱宽/5 时)。真实抛球机不可能射出这种球(轮速机构使 vy/vz 相关) → env reset 做**拒绝采样**(隐式校验: 能过网 + 首触本侧台), 与论文"抛球机天然 100% 过网"对齐;
+  2. **σ 收紧指标**: 过网失败率作为校准指标, 目标 **≤1%**(σ 收紧或 vz 下限截断);
+  3. **网碰撞检测**: 240Hz 下 6-7m/s 球速每步前进 ~3cm > 网片厚度, 实测**穿网无碰撞** → P1 打开 pybullet **CCD**(`setPhysicsEngineParameter(enableCcdPhysicsSelection=...)` + 球体 mark, 或加厚网碰撞体), 否则回球判定里的 net 事件形同虚设。
+- ⚙ 校准工具链(Table VII 数值单一来源 = `tools/viz_ball_distribution.py::DISTRIBUTIONS`):
+  - `viz_ball_distribution.py`: 解析估算(风阻积分) + Fig.15 风格图(直方图×3 + 起点/落点散点 + 包络框);
+  - `calibrate_serve_frame.py`: pybullet 实场景 GUI 校准——真实物理(重力+Cd=0.47 阻力+Table VIII 参数), 首触台面/网/地面三分类, 落点叉+轨迹线+轴系标注。P1 的分布验收以 pybullet 口径为准, 解析估算仅作粗略参考。
+- ✅ **域随机化默认**: 台面与拍面恢复系数随机化, 范围与其余参数取 **REF §16.2 Table VIII "Tuned" 列**(台面/拍面 0.9±0.15 与 0.7±0.15, 球 2.7g/0.9 等), 直接进 config。
+- ✅ 观测噪声: 球位置加零均值高斯(默认 σ 从"±4cm 基线"语义对齐 → 初始 σ=0.02m, 每组件可独立配)。
+- ✅ 球动力学: 风阻 0.47 固定; **Magnus 默认关闭**(REF §3.5); `config.magnus_on: false` 预留附录 I 实验开关。
+- ✅ 机器人初始位姿小扰动(REF 附录 H 提到的"small perturbations to the robot's initial starting position")。
+
+## 8. BGS 训练器
+
+### 8.1 算法(忠实 REF §7.1)
+1. 参数 θ 摊开为一维向量(策略=Box 权重, 见 §9);
+2. 每迭代采样 **N=200 个标准正态方向** δ_i;**两组互为正交**(正交采样改良: 对 δ 做 Gram-Schmidt 正交化);
+3. 每个方向做 **m=15 集 rollout**(正方向 θ+σδ, 反方向 θ-σδ), 各取平均 → R⁺_i, R⁻_i;
+4. **差分精英选择**: 按 (R⁺-R⁻) 排序取 top k=60;
+5. 更新: θ += α/σ_R · Σ_elites (R⁺-R⁻) δ_i;
+6. 观测归一化(state normalization: 全程跟踪 mean/std, 与 V1 VecNormalize 同思路但独立实现)。
+
+### 8.2 训练工程
+- ✅ 并行: 3000 集/迭代, 用 multiprocessing 池(每 worker 一个独立 pybullet DIRECT 实例 + 种子); worker 数进 config(GPU 无关, CPU 并行)。
+- ✅ 检查点: 每迭代保存 `ckpt_{iter}.npz`(含 θ、归一化统计); **"solve checkpoint"**: 首次训练回报 ≥ 3.9(97.5%×4.0)时打标记——供评估口径用(REF §11: solve checkpoint 平均略优于 10k 末)。
+- ✅ 日志: 每迭代记录 mean/median/elite 奖励、solve 状态 → `runs/googlev1_bgs_<日期>/train.jsonl`。
+- ✅ 评估钩子: 每 500 迭代跑 1 次"50 集/模型"纯评估(不引入 rollout 噪声)。
+- ⚙ **termination 每秒**: 论文"训练 10k 迭代"≈ 60M episode — 纯仿真本地按机器预算折算: config `n_iterations=10000` 但允许 `--steps-budget 手停`; 里程碑以训练质量口径(§1)而非绝对步数验收。
+
+### 8.3 与 SAC 对照
+- ✅ `train_sac_v5.py`: 用 sb3 SAC + 同一 env(obs 摊平为 Box), 参数对齐 V1 的 `launch_config` 风格——论文结论支持 SAC 也能学, 对照用于验证"训练质量 70% 达标"的结论是否算法无关(REF §7 说明支持 PPO/SAC)。
+
+## 9. 策略网络
+
+> 先回答一个定位问题: **CNN 就是策略本体**——在"8 帧历史 → 100Hz 关节速度指令"这条唯一的感知-决策通路上, 它就是唯一函数(感知 CNN 是另一回事, 已随硬件排除)。BGS 优化的一维参数向量 θ 就是这个 CNN 的权重摊开。
+
+- ✅ **关节空间主策略**: 因果门控膨胀 CNN(gated dilated CNN), 3 层 1D 卷积, 参数预算 ≤5k(论文原文 ~1k; torch 实现留余量)。
+- ⚙ **具体结构(方案, 待你确认后定稿)**:
+
+  ```text
+  输入        x ∈ R^(T=8, C=22)      # 每帧: ball_pos3 + ball_vel3 + joint_pos8 + joint_vel8
+  层1         causal dilated conv1d(22→32, k=3, dilation=1) + gate
+  层2         causal dilated conv1d(32→32, k=3, dilation=2) + gate
+  层3         causal dilated conv1d(32→32, k=3, dilation=4) + gate
+  池化        取最后一帧(或 GlobalAvgPool)
+  输出头      Linear(32→8) + tanh               # 归一化关节速度 ∈ [-1,1] → §6.2 映射
+  gate 定义   gate(h) = sigmoid(W_g h) ⊙ ELU(W_u h)     # GRU 式门控, 参数最省
+  激活        时序堆叠前每层过 LayerNorm(通道维); 输入帧先做观测归一化(§8.1.6)
+  参数预算    ~22×32×3×2 + 32×32×3×2×2 + 32×8 ≈ 1.6k 参数   ✅ 落在 ~1k 量级
+  ```
+
+- ✅ **BGS 作用于全参数向量 θ**: ~2k 维, ES 完全可行(论文本身就用 ES 训 1k 网络; 这套方案的扰动维度/迭代成本与之同量级)。
+- ✅ 大型对照(M4 可选): 2 层 LSTM + FC(13M 级)验证小网络有效性。
+- ✅ **gated 细节决议(2026-08-18)**: 选项 A —— `sigmoid(W_g h) ⊙ ELU(W_u h)` 门 + LayerNorm; 卡收敛时再切 B 对照。
+
+## 10. 配置单一真相(yaml)
+
+```
+configs/
+├─ task_return.yaml      # 状态机迁移表 + 事件阈值
+├─ rewards_return.yaml   # 组件名:权重
+├─ done_return.yaml      # 终止条件
+├─ ball_baseline.yaml    # 球分布 + 噪声 + Magnus 开关
+├─ latency_default.yaml  # 五组件 μ/σ(REF Table I)
+└─ dr_default.yaml       # 恢复系数/摩擦/初始扰动默认
+```
+
+无硬编码魔法数(平台例外见 §5 注释); **组件注册表** `rewards.py::REWARD_REGISTRY` 仿 V1 的 `OUTCOME_KEYS` 单一真相源做法。
+
+## 11. 测试与回归
+
+- `src/v2/tests/test_physics_parity.py`: 球轨迹(风阻 0.47)与解析解偏差 < 阈值(延续 V1 的 `validate_physics` 思路)。
+- `test_state_machine.py`: 每条 (state,event) 路径含 WINPOINT 两条序列 + 全 LOSEPOINT 序列的确定性测试。
+- `test_rewards.py`: 组件上下界、总上限 4.0、每关限数组。
+- `test_latency.py`: 延迟注入后观测=历史时刻插值(确定性断言)。
+- `test_bgs.py`: 2D 二次函数 toy 任务收敛 + 正交采样断言。
+- pytest 全部可在 M0 前绿; 新增组件必须带测试(仓库 V1 已有此习惯)。
+
+## 12. 消融实验台(§III-A 仿真侧镜像)
+
+`eval_v5_studies.py --study {latency|ball_dist|noise|physics}` 每档 10 种子:
+- **latency**: 0% / 20% / 50% / **100%(基线)** / 150%(含训练质量对比, 论文: 0-20% 训练质量 40%);
+- **ball_dist**: tiny / baseline / medium(+25%) / wide(+100%) / velocity_offset(与基线某维脱节);
+- **noise**: 0cm / ±4cm(基线) / ±8cm / 非零均值[0,8]cm(论文: 4cm 偏置 → -36%);
+- **physics**: tuned(基线) / 台面不随机化 / 球R+2% / 台R+8% / measured。
+- 产出: 每档 `runs/googlev1_study_<名>/` 下 10 模型轨迹 + 汇总表(训练质量 % + 达标模型 50 集均分)。⚠ 无真机, **零迁移轴不成立**, 报表列"训练质量 + 仿真内评估"两项, 对应论文 Fig.12 而非 Fig.5。
+
+## 13. 分阶段落地计划(建议顺序)
+
+| 阶段 | 内容 | 交付判定 |
+|---|---|---|
+| P1 | `src/v2/` 骨架: 时钟/状态机/奖励/观测/球模型; 真值无延迟 | 随机策略 200 集可跑, 测试全绿, M0 |
+| P2 | 延迟注入 + 域随机化 + episode 分布 | 延迟测试绿; 分布采样可复现 |
+| P3 | `bgs.py` + `train_bgs_v5.py` + 并行 rollout | toy 任务收敛; 回球任务 M1; |
+| P4 | 主训练跑 10 种子 + 检查点/eval 钩子 | M2(≥7/10 达标) |
+| P5 | `eval_v5_studies.py` 四组消融 | M3: 复现论文"延迟最重要/噪声零均值鲁棒"等定性结论 |
+| P6 | (可选)任务空间动作 + targeting + SAC 对照 | M4 |
+
+预算参考: 论文 6B 步不可比; 本地 P4 建议先跑 1 种子探路, 达标后 10 种子并行收尾。
+
+## 14. 待定项状态(2026-08-18 更新)
+
+| # | 项 | 状态 |
+|---|---|---|
+| 1 | env 类名 | ✅ 已定: `GoogleV1Env`, runs 前缀 `googlev1_` |
+| 2 | 延迟组件拆分 | ✅ 已定: 三组件(ball / robot_obs / robot_action), Festo 行置 0 |
+| 3 | 动作归一化 | ✅ 已定: ±1 → `vel_j = a_j × vel_limit_j` |
+| 4 | 球分布 | ✅ 已定: REF §16.1 Table VII Thrower(baseline) 直接入库为 config |
+| 5 | gated dilated CNN 细节 | ✅ 已定: A = `sigmoid ⊙ ELU` 门 + LayerNorm(卡收敛时切 B 对照) |
+
+## 15. 与 V1 的边界
+
+- V1(档案区)不提供本规格任何模块; V2 只**拷贝资源**(URDF/KT 参数表)不引用路径。
+- 两套权重互不混用: V2 永远 `runs/googlev1_*`; 需要 V1 权重做对比时从档案区手动拷贝, 不入 V2 runs。
+- V1 的 trajectory_calculator(轨迹预测输入)默认**不用**——论文 obs 无轨迹预测; 保留为对比实验(REF §15 注)。
