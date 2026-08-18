@@ -1,33 +1,23 @@
-"""SAC Stage 3: target 随机化训练.
+"""SAC Stage 3: target 随机化(单步回球目标, y>0 对方半台) — 薄启动器。
 
-从 Stage 2a (sac_stage2a_wide) 热启动. 目标:
-  - obs 后 3 维 (target) 从"死通道"变成"活通道"
-  - 指哪打哪, 覆盖对方半台大部分区域
-  - 顺带修复 Stage 2a 系统性打短 27cm 的问题 (通过 precision decay 3→5)
-
-改动:
-  1. 每次 reset 随机采 target ∈ X:[-0.4, +0.4], Y:[+0.3, +1.3]
-  2. R_LANDING_PRECISION_DECAY: 3.0 → 5.0 (惩罚更陡, 逼精度)
-  3. 保持 Stage 2a 的宽 launch 分布 (来球接球能力不能丢)
-  4. 复用 Stage 2a 的 VecNormalize, training=True 让 target 维统计自适应
+从 Stage 2a 热启动; 业务逻辑收敛在 src/training/sb3_training.py。
 """
 import os
 import sys
-from datetime import datetime
-from collections import Counter, deque
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import gymnasium as gym
 import numpy as np
-from stable_baselines3 import SAC
-from stable_baselines3.common.callbacks import CheckpointCallback, BaseCallback
 from stable_baselines3.common.monitor import Monitor
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
 from src.training.launch_config import LaunchConfig
-
+from src.training.sb3_training import (
+    OutcomeLogger, build_callbacks, make_vec_env, resume_sac, run_dir,
+    save_artifacts, save_replay_buffer, setup_vecnormalize,
+    try_load_replay_buffer, write_run_manifest,
+)
 
 # ==================== CONFIG ====================
 from src.config import TABLE_GEOMETRY
@@ -71,6 +61,15 @@ LEARNING_STARTS  = 2_000
 CHECKPOINT_EVERY = 10_000
 # ================================================
 
+# 热启动覆盖: 阶段不一致的网络配置以当前为准(含 buffer/start 尺寸)
+RESUME_CUSTOM_OBJECTS = {
+    'learning_rate': LEARNING_RATE,
+    'lr_schedule':   lambda _: LEARNING_RATE,
+    'buffer_size':   BUFFER_SIZE,
+    'batch_size':    BATCH_SIZE,
+    'learning_starts': LEARNING_STARTS,
+}
+
 
 class TargetRandomizeWrapper(gym.Wrapper):
     """每次 reset 时, 若 options 里没显式指定 return_target_2d, 就从给定范围内随机采一个塞进去。
@@ -92,46 +91,6 @@ class TargetRandomizeWrapper(gym.Wrapper):
         return self.env.reset(seed=seed, options=opt)
 
 
-class OutcomeLogger(BaseCallback):
-    """记录 outcome / precision / target-response 指标。"""
-    def __init__(self, window=200, verbose=0):
-        super().__init__(verbose)
-        self.recent_outcomes = deque(maxlen=window)
-        self.recent_landing_dist = deque(maxlen=window)
-        # target-response: 落点 - target 的绝对偏差
-        self.recent_offset_x = deque(maxlen=window)
-        self.recent_offset_y = deque(maxlen=window)
-
-    def _on_step(self):
-        for info in self.locals.get('infos', []):
-            if 'outcome' in info:
-                self.recent_outcomes.append(info['outcome'])
-            if 'landing_dist_to_target' in info:
-                self.recent_landing_dist.append(info['landing_dist_to_target'])
-            if 'landing_pos' in info:
-                # 我们没有直接拿到当次 target, 从 outcome 的 dist 也能大致反映
-                # 但直接算 x/y 偏差需要 target - 这里跳过, 用 landing_dist 代替
-                pass
-        return True
-
-    def _on_rollout_end(self):
-        if not self.recent_outcomes:
-            return
-        counts = Counter(self.recent_outcomes)
-        total = len(self.recent_outcomes)
-        for key in ['hit_and_land_opponent', 'hit_but_out',
-                    'hit_but_net', 'hit_but_land_self',
-                    'missed', 'missed_far_from_traj', 'missed_insufficient_time']:
-            self.logger.record(f'outcome/{key}', counts.get(key, 0) / total)
-        self.logger.record('outcome/success_rate',
-                           counts.get('hit_and_land_opponent', 0) / total)
-        if self.recent_landing_dist:
-            self.logger.record('outcome/landing_dist_mean',
-                               float(np.mean(self.recent_landing_dist)))
-            self.logger.record('outcome/landing_dist_median',
-                               float(np.median(self.recent_landing_dist)))
-
-
 def make_env(seed=0, render_mode=None):
     def _init():
         env = HittingEnvV3(render_mode=render_mode, verbose=False,
@@ -146,9 +105,28 @@ def make_env(seed=0, render_mode=None):
 
 
 def main():
-    run_name = RUN_NAME or datetime.now().strftime('sac_%Y%m%d_%H%M%S')
-    log_dir = os.path.join('runs', run_name)
-    os.makedirs(log_dir, exist_ok=True)
+    log_dir = run_dir(RUN_NAME)
+    env_fns = [make_env(seed=i) for i in range(N_ENVS)]
+    # VecNormalize: 必须复用 Stage 2a, training=True 让 target 维统计量自适应
+    vec_env = setup_vecnormalize(
+        make_vec_env(env_fns, N_ENVS, SINGLE_PROCESS), RESUME_VECNORM,
+        required=True)
+
+    model, reset_timesteps = resume_sac(
+        RESUME_FROM, vec_env, log_dir,
+        custom_objects=RESUME_CUSTOM_OBJECTS, reset_timesteps=True,
+    )
+
+    try_load_replay_buffer(model, RESUME_REPLAY_BUF)
+
+    callbacks = build_callbacks(log_dir, CHECKPOINT_EVERY, N_ENVS,
+                                OutcomeLogger(window=200))
+
+    write_run_manifest(
+        log_dir, run_name=RUN_NAME, resume_from=RESUME_FROM,
+        resume_vecnorm=RESUME_VECNORM, config=CFG,
+        total_timesteps=TOTAL_TIMESTEPS, n_envs=N_ENVS, notes='Stage 3 target random',
+    )
 
     print(f"[TRAIN] Stage 3 - target random training")
     print(f"[TRAIN]   launch X = {LAUNCH_X_RANGE}")
@@ -156,69 +134,6 @@ def main():
     print(f"[TRAIN]   target X = {TARGET_X_RANGE}")
     print(f"[TRAIN]   target Y = {TARGET_Y_RANGE}")
     print(f"[TRAIN]   precision decay = {PRECISION_DECAY} (was 3.0)")
-
-    env_fns = [make_env(seed=i) for i in range(N_ENVS)]
-    if SINGLE_PROCESS or N_ENVS == 1:
-        vec_env = DummyVecEnv(env_fns)
-    else:
-        vec_env = SubprocVecEnv(env_fns, start_method='spawn')
-
-    # VecNormalize: 复用 Stage 2a, training=True 让 target 维统计量自适应新分布
-    if RESUME_VECNORM and os.path.exists(RESUME_VECNORM):
-        print(f"[train] loading VecNormalize stats from {RESUME_VECNORM}")
-        vec_env = VecNormalize.load(RESUME_VECNORM, vec_env)
-        vec_env.training = True
-        vec_env.norm_reward = False
-    else:
-        raise FileNotFoundError(f"Stage 3 需要 Stage 2a 的 vecnorm: {RESUME_VECNORM}")
-
-    if RESUME_FROM and os.path.exists(RESUME_FROM):
-        print(f"[train] resuming model from {RESUME_FROM}")
-        model = SAC.load(
-            RESUME_FROM,
-            env=vec_env,
-            tensorboard_log=log_dir,
-            custom_objects={
-                'learning_rate': LEARNING_RATE,
-                'lr_schedule':   lambda _: LEARNING_RATE,
-                'buffer_size':   BUFFER_SIZE,
-                'batch_size':    BATCH_SIZE,
-                'learning_starts': LEARNING_STARTS,
-            },
-        )
-        reset_timesteps = True
-    else:
-        raise FileNotFoundError(f"Stage 3 必须从 Stage 2a 热启动: {RESUME_FROM}")
-
-    # 尝试加载 replay buffer (若 Stage 2a 存了)
-    if RESUME_REPLAY_BUF and os.path.exists(RESUME_REPLAY_BUF):
-        print(f"[train] loading replay buffer from {RESUME_REPLAY_BUF}")
-        try:
-            model.load_replay_buffer(RESUME_REPLAY_BUF)
-            print(f"[train] replay buffer size = {model.replay_buffer.size()}")
-            print(f"[train] NOTE: 旧 buffer 的 obs target 通道全是 (0, 1.0), "
-                  f"新样本会逐步覆盖. 这是预期行为.")
-        except Exception as e:
-            print(f"[train] failed to load replay buffer: {e}")
-    else:
-        print("[train] no replay buffer to load, starting fresh")
-
-    callbacks = [
-        CheckpointCallback(
-            save_freq=max(CHECKPOINT_EVERY // N_ENVS, 1),
-            save_path=os.path.join(log_dir, 'ckpts'),
-            name_prefix='sac',
-            save_vecnormalize=True,
-        ),
-        OutcomeLogger(window=200),
-    ]
-
-    print(f"[train] run_name       = {run_name}")
-    print(f"[train] n_envs         = {N_ENVS}")
-    print(f"[train] timesteps      = {TOTAL_TIMESTEPS}")
-    print(f"[train] learning_rate  = {LEARNING_RATE}")
-    print(f"[train] log_dir        = {log_dir}")
-    print(f"[train] tensorboard --logdir {log_dir}")
 
     model.learn(
         total_timesteps=TOTAL_TIMESTEPS,
@@ -228,9 +143,8 @@ def main():
         log_interval=4,
     )
 
-    model.save(os.path.join(log_dir, 'final_model'))
-    vec_env.save(os.path.join(log_dir, 'vec_normalize.pkl'))
-    model.save_replay_buffer(os.path.join(log_dir, 'replay_buffer.pkl'))
+    save_artifacts(model, vec_env, log_dir)
+    save_replay_buffer(model, log_dir)
     print(f"[train] done. saved to {log_dir}")
 
 

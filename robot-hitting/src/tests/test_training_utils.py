@@ -79,8 +79,8 @@ def test_rally_logger_records_rally_and_track():
     cb._on_rollout_end()
 
     d = dict(logger.records)
-    assert d['rally/avg'] == 2.0         # (3 + 1) / 2
+    assert d['rally/mean'] == 2.0         # (3 + 1) / 2
     assert d['rally/max'] == 3
-    assert d['land/track_err'] == np.mean([0.0, 0.0, 0.05, 0.1])  # 4 次偏差均值
-    assert 'land/std_x' in d
-    # 斜率/相关性需样本 >30 才记录(与 train_stage4 旧逻辑一致), 此处不触发
+    assert 'rally/p90' in d
+    assert d['outcome/success_rate'] == 1.0
+    # 落点统计需样本 >20 才记录(沿旧逻辑), 4 样本不触发

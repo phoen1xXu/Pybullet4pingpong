@@ -82,11 +82,16 @@ def make_vec_env(env_fns, n_envs, single_process=False):
     return SubprocVecEnv(env_fns, start_method='spawn')
 
 
-def setup_vecnormalize(vec_env, resume_vecnorm=None, clip_obs=10.0):
-    """续训载入统计量,否则新建; 统一 training=True / norm_reward=False。"""
+def setup_vecnormalize(vec_env, resume_vecnorm=None, clip_obs=10.0, required=False):
+    """续训载入统计量,否则新建; 统一 training=True / norm_reward=False。
+
+    required=True 时缺失直接抛错(对齐 Stage 3 的硬性依赖语义)。
+    """
     if resume_vecnorm and os.path.exists(resume_vecnorm):
         print(f"[train] loading VecNormalize stats from {resume_vecnorm}")
         vec_env = VecNormalize.load(resume_vecnorm, vec_env)
+    elif required:
+        raise FileNotFoundError(f"本阶段需要 RESUME_VECNORM: {resume_vecnorm}")
     else:
         print("[train] creating new VecNormalize (no stats to load)")
         vec_env = VecNormalize(vec_env, norm_obs=True, norm_reward=False, clip_obs=clip_obs)
@@ -105,15 +110,24 @@ _DEFAULT_SAC_KWARGS = dict(
 )
 
 
-def resume_sac(model_path, env, log_dir, *, fresh_start=False, sac_kwargs=None, **overrides):
+def resume_sac(model_path, env, log_dir, *, fresh_start=False,
+               custom_objects=None, reset_timesteps=None, sac_kwargs=None, **overrides):
     """统一课程式热启动语义: RESUME 存在必加载; 缺失且未显式 FRESH_START 抛错。
 
+    Args:
+        custom_objects: 传给 SAC.load(用于热启动时覆盖 learning_rate 等)。
+        reset_timesteps: 仅热启动路径生效。None = 续训接着旧计步(False);
+            独立阶段(如 Stage 2a 想从 0 看曲线)显式传 True。
+        sac_kwargs / overrides: 仅 fresh_start 从零构造时使用。
+
     Returns:
-        (model, reset_timesteps): True 表示从零开训需重计步。
+        (model, reset_timesteps): True 表示需重计步。
     """
     if model_path and os.path.exists(model_path):
         print(f"[train] resuming model from {model_path}")
-        return SAC.load(model_path, env=env, tensorboard_log=log_dir), False
+        model = SAC.load(model_path, env=env, tensorboard_log=log_dir,
+                         custom_objects=custom_objects)
+        return model, bool(reset_timesteps)
     if fresh_start:
         print("[train] FRESH_START=True: 从零初始化新策略")
         kwargs = dict(_DEFAULT_SAC_KWARGS)
@@ -155,6 +169,26 @@ def save_artifacts(model, vec_env, log_dir):
     """保存 final_model.zip(所有续训脚本的 RESUME 入口一致)。"""
     model.save(os.path.join(log_dir, 'final_model'))
     vec_env.save(os.path.join(log_dir, 'vec_normalize.pkl'))
+
+
+def try_load_replay_buffer(model, path):
+    """可选 replay buffer(父阶段通常没存); 失败仅告警不阻断。"""
+    if path and os.path.exists(path):
+        print(f"[train] loading replay buffer from {path}")
+        try:
+            model.load_replay_buffer(path)
+            print(f"[train] replay buffer size = {model.replay_buffer.size()}")
+            return True
+        except Exception as e:
+            print(f"[train] failed to load replay buffer: {e}")
+    else:
+        print("[train] no replay buffer to load, starting fresh")
+    return False
+
+
+def save_replay_buffer(model, log_dir):
+    """把当前 replay buffer 落盘, 供下一阶段可选续用。"""
+    model.save_replay_buffer(os.path.join(log_dir, 'replay_buffer.pkl'))
 
 
 # ---------------------------------------------------------------- outcome logger
@@ -235,11 +269,14 @@ class RallyLogger(OutcomeLogger):
             return
         self.record_outcome_rates()
         if self.rallies:
-            self.logger.record('rally/avg', float(np.mean(self.rallies)))
+            self.logger.record('rally/mean', float(np.mean(self.rallies)))
             self.logger.record('rally/max', int(np.max(self.rallies)))
+            self.logger.record('rally/p90',
+                               float(np.percentile(self.rallies, 90)))
 
+        # 落点跟踪统计: 样本阈值沿用 train_stage4 旧逻辑(>20 / >30)
         arr = np.array(self.lands)
-        if len(self.lands) >= 2:
+        if len(self.lands) > 20:
             self.logger.record('land/std_x', float(arr[:, 0].std()))
             self.logger.record('land/std_y', float(arr[:, 1].std()))
             self.logger.record('land/track_err', float(np.mean(self.track_err)))

@@ -16,6 +16,8 @@ stable-baselines3==2.3.2
 gymnasium==0.29.1
 numpy>=2.0
 pytest
+tensorboard
+rich
 torch
 pybullet==3.2.7   # Windows 源码编译;内置 pybullet_data
 PySide6
