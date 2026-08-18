@@ -84,6 +84,8 @@ SAC 主链是**课程式单链迭代**:每一步从上一个 `final_model.zip` �
 
 ## 3. 各阶段详情
 
+> 单臂(v3)线的**设计解读**(obs/action/reward 结构与课程逻辑)见 [docs/single_arm_chain_analysis.md](docs/single_arm_chain_analysis.md)。
+
 ### Stage 0 — 基础能力(`sac_20260709_212941`)
 
 - 目的:从零获得"接住来球并打上对方台"的最小能力,作为后继所有阶段的起点与**扩散线的 expert 来源**。
