@@ -16,11 +16,15 @@ sac_20260709_212941              ← Stage 0 预训(入职前的基线)
 ## 双臂自对弈链 (v4, HittingEnvV4SelfPlay) ★当前主线
 
 ```
-stage4_selfplay_20260730_193930 ← legacy: 首个自对弈原型(500k 步, 未接 VecNormalize 继承)
-    └─ sac_stage4_selfplay     ← Stage 4 前身: 修复 VecNormalize 继承, 75.3%
-          └─ sac_stage4b_target ← Stage 4A: target 化, 150k 步, 84.7%, rally 5.2
-                └─ sac_stage4b_spread ★ 当前最强: 97.7%, rally≈12(演示/评估默认)
+sac_stage4_selfplay      ← Stage 4 前身: 修复 VecNormalize 继承, 75.3%
+    └─ sac_stage4b_target ← Stage 4A: target 化, 150k 步, 84.7%, rally 5.2
+          └─ sac_stage4b_spread ★ 当前最强: 97.7%, rally≈12(评估默认)
 ```
+
+`stage4_selfplay_20260730_193930` 为早期自对弈分支(500k 步,**已放弃**)。
+> 血缘实证(2026-08-18 余弦判别): v4 主线(s4→4a→4b)与 proto 分支**都从 v3 链 fork,
+> 父节点 ≈ Stage 3**(s4↔s3=0.82, s4↔proto=0.46); 全仓库模型同宗, 根 = Stage 0。
+> 详见 TRAINING_PIPELINE §8。
 
 ## diffusion 线 (v3 demo 数据)
 

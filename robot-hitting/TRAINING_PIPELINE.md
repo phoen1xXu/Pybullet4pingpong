@@ -114,8 +114,8 @@ SAC 主链是**课程式单链迭代**:每一步从上一个 `final_model.zip` �
 
 ### Stage 4A — 双臂自对弈(早期三连)
 
-- **`stage4_selfplay_20260730_193930`**(旧脚本):首个自对弈训练,500k 步,monitor 25.6 万回合,rally 1.65→2.15。
-- **`sac_stage4_selfplay`**(旧名 `train_stage4_selfplay_fixed.py`):**关键修复——必须加载继承链上的 VecNormalize**,否则策略收到未归一化 obs,出现 90% missed(见 §6 教训 1);不加载 v3 replay(奖励语义不同)。命中 75.3%,rally 2.7、max 20。
+- **`stage4_selfplay_20260730_193930`**(旧脚本):首个自对弈训练,500k 步,monitor 25.6 万回合,rally 1.65→2.15。**余弦实证(§7)显示它是从 v3 链(≈Stage 3)fork 的早期分支,已被主线放弃**。
+- **`sac_stage4_selfplay`**(旧名 `train_stage4_selfplay_fixed.py`):**关键修复——必须加载继承链上的 VecNormalize**,否则策略收到未归一化 obs,出现 90% missed(见 §6 教训 1);不加载 v3 replay(奖励语义不同)。命中 75.3%,rally 2.7、max 20。**余弦实证:其父节点 ≈ Stage 3(`s4↔s3=0.821` > `s4↔proto=0.463`),即"关键修复"是从 s3 权重**重新热启动**的独立运行,而非 proto 的延续**。
 - **`sac_stage4b_target`**(前身 RUN_NAME):target 化自对弈,150k 步,命中 **84.7%**,rally 5.2。此时 target 通道在 v4 奖励下被成功激活。复现脚本 `train_sac_stage4a.py`(P1.4 补入,历史权重随链入库)。
 
 ### Stage 4B — 当前最强(`sac_stage4b_spread`, `train_stage4_selfplay.py`)
@@ -178,16 +178,40 @@ sac_20260709_212941 (expert)
 
 ## 7. 当前状态与建议下一步
 
-**现状**
-- 最强模型 `runs/sac_stage4b_spread/final_model.zip`(命中 97.7%,rally ≈ 12),`train_stage4_selfplay.py` 可直接热启动继续训。
-- 扩散线 v2 有独立评估量化(79%),是数据证据链最完整的一条。
-- 可视化平台 `run_platform.py` 仍加载最老的 `sac_20260709_212941`,未跟上主线。
+**现状**(2026-08-18, 经 P0/P1.0 修订)
+- 最强模型 `runs/sac_stage4b_spread/final_model.zip`(命中 97.7%,rally ≈ 12),`train_stage4_selfplay.py` 可直接热启动继续训。正式基线见 `docs/baselines/2026-08-18_baseline.md`(eval 实测每拍 96.7%/rally 13.05)。
+- 扩散线 v2 有独立评估量化(82%),是数据证据链最完整的一条。
+- 演示/平台默认 `sac_stage2a_wide`(单臂 v3 环境可加载的最强单臂模型;4B 为 v4 双人对打环境产物,obs/动作语义不兼容,无法在单臂 demo 使用——见 REFACTOR_PLAN §6.1 选型说明)。
+- 血缘已实证全仓库同根(§8),Stage 0 产生脚本是唯一不可复现节点。
 
 **建议**
-1. 用 `eval_stage4_selfplay.py` 对 `sac_stage4b_spread` 跑正式评估,把 97.7%/rally 12 落到可复现的评估报告。
-2. 修复 `eval_target_response.py` / `run_platform.py` 的默认模型路径到 4B 线。
-3. 扩散线替换 expert 为 `sac_stage4b_spread`,重采数据二次训练挖掘上限。
-4. 整理资料库:补齐被删脚本继承关系(stage3.5 / stage4 前身)的训练记录,避免血缘断点继续丢失。
+1. 扩散线替换 expert 为 `sac_stage4b_spread`,重采数据二次训练挖掘上限。
+2. 整理资料库:补齐 stage3.5 的训练记录(生成脚本已删除,仅有"承接 Stage 3"一句);如需根到根复现,补 `train_sac_stage0.py`。
+3. 后续 RL 设计审查优先处理"落点 X 弱响应"(命中≠指哪打哪):精度项当前为各向同性径向高斯,4B 训练期 `land/std_x≈0.11m` 与 corr_x≈0.35 说明 X 通道近乎不响应目标。
+
+---
+
+## 8. 血缘实证: 全仓库同根(余弦判别, 2026-08-18)
+
+**方法**:对 8 个代表性 SAC 的 actor 权重(各 73234 参数)展平做两两余弦相似度。
+判据: 独立冷启动向量的余弦噪声底 ≈ `1/√N ≈ 0.0037`; 热启动会保留源初始化方向, 余弦显著高于噪声底。
+
+**矩阵要点**(完整 8×8 矩阵已不复保留, 关键配对如下):
+
+| 配对 | 余弦 | 解读 |
+|---|---|---|
+| s1 ↔ s2a / s2a ↔ s3 | 0.97 / 0.91 | v3 链逐代热启动, 单调衰减 |
+| s0 ↔ s3 | 0.80 | Stage 3 距根 3 代(对应 s0→s1→s2a→s3) |
+| **s3 ↔ s4(关键修复)** | **0.82** | v4 线父节点 ≈ Stage 3 |
+| **proto(193930) ↔ s3** | 0.56 | 早期自对弈分支亦从 v3 链 fork |
+| **s4 ↔ proto** | **0.46** | s4 与 proto 反而不亲 → s4 是**从 s3 重新热启动**, 非 proto 延续 |
+| s4 ↔ 4a / 4a ↔ 4b | 0.91 / 0.96 | v4 主线内部连续 |
+| 全部 28 对 | 0.42 ~ 0.97 | 无一接近正交 → 全仓库无独立冷启动分支 |
+
+**结论**
+1. **所有模型(含 v4 对打线)同宗, 唯一根 = `sac_20260709_212941`(Stage 0)**;其产生脚本不在 git, 是唯一不可复现节点。
+2. v4 线双 fork: proto(193930, 被放弃)与 s4(主线)都从 v3 链 fork, 父节点 ≈ Stage 3(与脚本注释"加载继承链上的 VecNormalize"吻合)。
+3. 推论: Stage 3 在 v3 奖励下"失败"(24%)的权重仍是 v4 线的载体——它的价值以不同奖励续命。
 
 ---
 
