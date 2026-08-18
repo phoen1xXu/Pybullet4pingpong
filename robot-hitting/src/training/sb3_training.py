@@ -1,0 +1,253 @@
+"""训练骨架共享(REFACTOR_PLAN §3.5): 各 train_*.py 薄启动器的公共底座。
+
+收敛内容: OUTCOME 词表、OutcomeLogger/RallyLogger 基座、vec env 组装、
+VecNormalize 装载、SAC 热启动(统一硬失败)、回调、结果保存、血缘 manifest。
+目标是把 4 个训练脚本里 3 份复制的骨架与 4 份复制的词表收敛到一处。
+"""
+import os
+import sys
+import json
+import subprocess
+from collections import Counter, deque
+from datetime import datetime
+
+import numpy as np
+from stable_baselines3 import SAC
+from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
+
+# ---------------------------------------------------------------- outcome 词表
+# 单一来源(各脚本曾经的重复列表全部指向这里)。8 键 = v3/v4 环境的全部 outcome。
+OUTCOME_KEYS = [
+    'hit_and_land_opponent',
+    'hit_but_out',
+    'hit_but_net',
+    'hit_but_land_self',
+    'hit_but_no_land',
+    'missed',
+    'missed_far_from_traj',
+    'missed_insufficient_time',
+]
+SUCCESS_KEY = 'hit_and_land_opponent'
+
+
+# ---------------------------------------------------------------- 血缘 manifest
+def _git_sha():
+    try:
+        out = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'],
+                             capture_output=True, text=True, timeout=5)
+        return out.stdout.strip() if out.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def write_run_manifest(log_dir, *, run_name, resume_from=None, resume_vecnorm=None,
+                       total_timesteps=None, n_envs=None, config=None, notes=None):
+    """记录一次训练的血缘: git SHA / 启动脚本 / RESUME 源 / LaunchConfig。
+
+    供 fresh-clone 复现与审计; 返回 manifest dict(启动打印血缘链用)。
+    """
+    manifest = {
+        'run_name': run_name,
+        'script': os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else None,
+        'git_sha': _git_sha(),
+        'timestamp': datetime.now().isoformat(timespec='seconds'),
+        'resume_from': resume_from,
+        'resume_vecnorm': resume_vecnorm,
+        'total_timesteps': total_timesteps,
+        'n_envs': n_envs,
+        'config': _serialize_config(config),
+        'notes': notes,
+    }
+    with open(os.path.join(log_dir, 'run_manifest.json'), 'w', encoding='utf-8') as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2, default=str)
+    return manifest
+
+
+def _serialize_config(config):
+    if config is None:
+        return None
+    if hasattr(config, '__dataclass_fields__'):  # dataclass 实例
+        return {k: getattr(config, k) for k in config.__dataclass_fields__}
+    if isinstance(config, dict):
+        return {k: str(v) for k, v in config.items()}
+    return str(config)
+
+
+# ---------------------------------------------------------------- vec env 组装
+def make_vec_env(env_fns, n_envs, single_process=False):
+    """Dummy(subprocess 不可用时) / Subproc(spawn) 开关统一。"""
+    if single_process or n_envs == 1:
+        return DummyVecEnv(env_fns)
+    return SubprocVecEnv(env_fns, start_method='spawn')
+
+
+def setup_vecnormalize(vec_env, resume_vecnorm=None, clip_obs=10.0):
+    """续训载入统计量,否则新建; 统一 training=True / norm_reward=False。"""
+    if resume_vecnorm and os.path.exists(resume_vecnorm):
+        print(f"[train] loading VecNormalize stats from {resume_vecnorm}")
+        vec_env = VecNormalize.load(resume_vecnorm, vec_env)
+    else:
+        print("[train] creating new VecNormalize (no stats to load)")
+        vec_env = VecNormalize(vec_env, norm_obs=True, norm_reward=False, clip_obs=clip_obs)
+    vec_env.training = True
+    vec_env.norm_reward = False
+    return vec_env
+
+
+# ---------------------------------------------------------------- SAC 热启动
+# 默认超参与历史各脚本一致(MlpPolicy/双 256/ent auto); 薄启动器按需覆盖。
+_DEFAULT_SAC_KWARGS = dict(
+    learning_rate=3e-4, buffer_size=200_000, batch_size=256,
+    gamma=0.99, tau=0.005, train_freq=1, gradient_steps=1,
+    learning_starts=1_000, ent_coef='auto', policy_kwargs=dict(net_arch=[256, 256]),
+    verbose=1, device='auto',
+)
+
+
+def resume_sac(model_path, env, log_dir, *, fresh_start=False, sac_kwargs=None, **overrides):
+    """统一课程式热启动语义: RESUME 存在必加载; 缺失且未显式 FRESH_START 抛错。
+
+    Returns:
+        (model, reset_timesteps): True 表示从零开训需重计步。
+    """
+    if model_path and os.path.exists(model_path):
+        print(f"[train] resuming model from {model_path}")
+        return SAC.load(model_path, env=env, tensorboard_log=log_dir), False
+    if fresh_start:
+        print("[train] FRESH_START=True: 从零初始化新策略")
+        kwargs = dict(_DEFAULT_SAC_KWARGS)
+        if sac_kwargs:
+            kwargs.update(sac_kwargs)
+        kwargs.update(overrides)
+        kwargs['tensorboard_log'] = log_dir
+        return SAC('MlpPolicy', env, **kwargs), True
+    raise FileNotFoundError(
+        f"找不到 RESUME_FROM: {model_path}。本脚本按课程式热启动设计,为避免"
+        f"静默从零训练出不可比结果,请确认路径正确,或显式设 fresh_start=True "
+        f"表达从零训练的意图。"
+    )
+
+
+# ---------------------------------------------------------------- 回调与保存
+def build_callbacks(log_dir, save_freq_total, n_envs, logger, name_prefix='sac'):
+    """CheckpointCallback(save_vecnormalize=True) + outcome logger。"""
+    return [
+        CheckpointCallback(
+            save_freq=max(save_freq_total // n_envs, 1),
+            save_path=os.path.join(log_dir, 'ckpts'),
+            name_prefix=name_prefix,
+            save_vecnormalize=True,
+        ),
+        logger,
+    ]
+
+
+def run_dir(run_name, root='runs'):
+    """按 RUN_NAME 建立(或复用)输出目录, 返回绝对-相对一致的路径。"""
+    name = run_name or datetime.now().strftime('sac_%Y%m%d_%H%M%S')
+    d = os.path.join(root, name)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def save_artifacts(model, vec_env, log_dir):
+    """保存 final_model.zip(所有续训脚本的 RESUME 入口一致)。"""
+    model.save(os.path.join(log_dir, 'final_model'))
+    vec_env.save(os.path.join(log_dir, 'vec_normalize.pkl'))
+
+
+# ---------------------------------------------------------------- outcome logger
+class OutcomeStatsMixin:
+    """滚动 outcome / landing 距离统计(OutcomeLogger 与 RallyLogger 共用)。"""
+
+    def __init__(self, window=200):
+        self.recent_outcomes = deque(maxlen=window)
+        self.recent_landing_dist = deque(maxlen=window)
+
+    def collect_outcomes(self, infos):
+        for info in infos:
+            if 'outcome' in info:
+                self.recent_outcomes.append(info['outcome'])
+            if 'landing_dist_to_target' in info:
+                self.recent_landing_dist.append(float(info['landing_dist_to_target']))
+
+    def record_outcome_rates(self):
+        counts = Counter(self.recent_outcomes)
+        total = max(len(self.recent_outcomes), 1)
+        for key in OUTCOME_KEYS:
+            self.logger.record(f'outcome/{key}', counts.get(key, 0) / total)
+        self.logger.record('outcome/success_rate', counts.get(SUCCESS_KEY, 0) / total)
+        if self.recent_landing_dist:
+            self.logger.record('outcome/landing_dist_mean',
+                               float(np.mean(self.recent_landing_dist)))
+            self.logger.record('outcome/landing_dist_median',
+                               float(np.median(self.recent_landing_dist)))
+
+
+class OutcomeLogger(BaseCallback, OutcomeStatsMixin):
+    """单臂守门(Stage 1/2a/3): outcome 分布 + 落点距离。"""
+
+    def __init__(self, window=200, verbose=0):
+        super().__init__(verbose)
+        OutcomeStatsMixin.__init__(self, window)
+
+    def _on_step(self):
+        self.collect_outcomes(self.locals.get('infos', []))
+        return True
+
+    def _on_rollout_end(self):
+        if not self.recent_outcomes:
+            return
+        self.record_outcome_rates()
+
+
+class RallyLogger(OutcomeLogger):
+    """双臂自对弈(Stage 4B): 在 outcome 基础上加 rally 长度、落点跟踪斜率。
+
+    与旧 train_stage4_selfplay.RallyLogger 语义一致(lands/targets 来自
+    info['land_xy']/info[return_target_2d], rally 长度取 info['rally_length'])。
+    """
+
+    def __init__(self, window=300, verbose=0):
+        super().__init__(window=window, verbose=verbose)
+        self.rallies = deque(maxlen=window)
+        self.lands = deque(maxlen=window)
+        self.targets = deque(maxlen=window)
+        self.track_err = deque(maxlen=window)
+
+    def _on_step(self):
+        infos = self.locals.get('infos', [])
+        dones = self.locals.get('dones', [])
+        self.collect_outcomes(infos)
+        for i, info in enumerate(infos):
+            if 'land_xy' in info and 'return_target_2d' in info:
+                self.lands.append(info['land_xy'])
+                self.targets.append(info['return_target_2d'])
+                self.track_err.append(float(np.linalg.norm(
+                    np.asarray(info['land_xy']) - np.asarray(info['return_target_2d']))))
+            if i < len(dones) and dones[i]:
+                self.rallies.append(int(info.get('rally_length', 0)))
+        return True
+
+    def _on_rollout_end(self):
+        if not self.recent_outcomes:
+            return
+        self.record_outcome_rates()
+        if self.rallies:
+            self.logger.record('rally/avg', float(np.mean(self.rallies)))
+            self.logger.record('rally/max', int(np.max(self.rallies)))
+
+        arr = np.array(self.lands)
+        if len(self.lands) >= 2:
+            self.logger.record('land/std_x', float(arr[:, 0].std()))
+            self.logger.record('land/std_y', float(arr[:, 1].std()))
+            self.logger.record('land/track_err', float(np.mean(self.track_err)))
+
+            tgt = np.array(self.targets)
+            if len(tgt) > 30:
+                for j, ax in enumerate('xy'):
+                    t, l = tgt[:, j], arr[:, j]
+                    if t.std() > 1e-6:
+                        self.logger.record(f'land/slope_{ax}', float(np.polyfit(t, l, 1)[0]))
+                        self.logger.record(f'land/corr_{ax}', float(np.corrcoef(t, l)[0, 1]))
