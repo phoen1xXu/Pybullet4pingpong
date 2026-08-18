@@ -1,0 +1,30 @@
+# 奖励组件权重与限值(单一真相源, SPEC §5 Table V)
+# 结算规则(与 src/v2/rewards.py 对齐):
+# - 事件型(hit/land): 状态机进入 P1_PADDLE / P2_TABLE 的触发步结算一次, 权值 1.0+1.0;
+# - 限值型(vel/acc/jerk/angle): done 时按 `min(cap, 1 - frac)` 结算, cap=权重——
+#   frac = 超限(关节×步)数 / (关节数 × 步数); 四个 cap 之和 4.0 即合计上界(0.4+0.3+0.3+1.0);
+# - 失败型(bad_collision): 触发步 -1 且回合立即结束; base_rotate/paddle_height 每步 -1 累计。
+# 评估口径(2.0)只取 hit_ball + land_ball(见 tools/ 侧评估脚本)。
+
+components:
+  hit_ball: 1.0
+  land_ball: 1.0
+  velocity_penalty: 0.4
+  acceleration_penalty: 0.3
+  jerk_penalty: 0.3
+  joint_angle_penalty: 1.0
+  bad_collision: -1.0
+  base_rotate_backwards: -1.0
+  paddle_height: -1.0
+
+# 限值数组(REF Table V; velocity 见 robot_return.yaml, 此处不重复)
+limits:
+  acceleration: [0.2, 0.2, 1.0, 1.0, 1.0, 1.5, 2.5, 3.0]   # m/s²(滑轨/弧度制同构)
+  jerk: [0.92, 0.92, 1.76, 0.9, 0.95, 0.65, 1.5, 1.0]    # m/s³
+
+angle_buffer: 0.05          # 关节角限减去的小缓冲(rad 或 m), 越限判定 = |pos| 出 (lo+buf, hi-buf)
+
+base_joint: y_slide_joint   # "1 号关节" 语义 = 纵向滑轨; base_position < base_threshold 触发
+base_threshold: -2.0        # 论文 Table V 原值; URDF 行程 ±1.0m → 物理不可达, 组件保持论文口径留档
+
+paddle_height_z: 0.885      # 拍心 z 红线 = 台面 0.76 + 0.125 (SPEC §5)

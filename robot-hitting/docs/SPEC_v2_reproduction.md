@@ -74,7 +74,8 @@ robot-hitting/
 
 ## 5. 奖励(RewardManager, 忠实 Table V)
 
-- ✅ 全部组件按 REF §8 实现, 组件用 **Reward API**(`compute_reward(state_machine_data, done)`→(reward, info))注册; 名称+权重写在 yaml。
+- ✅ **已落地(2026-08-18)**: `rewards.py::RewardManager` + `configs/rewards_return.yaml`(组件权重/限值单一真相源)+ env 管线(`_joint_states`/_robot_collision 探针, done 步 `finish_episode()` 结算增量计入该步奖励)。
+- ✅ 全部组件按 REF §8 实现, 组件名+权重写在 yaml。
 - ✅ 各组件语义(逐条标注 V2 实现口径):
 
 | 组件 | 实现口径 | 取值范围 |
@@ -205,10 +206,10 @@ configs/
 
 - `src/v2/tests/test_physics_parity.py`: 球轨迹(风阻 0.47)与解析解偏差 < 阈值(延续 V1 的 `validate_physics` 思路)。
 - `test_state_machine.py`: 每条 (state,event) 路径含 WINPOINT 两条序列 + 全 LOSEPOINT 序列的确定性测试。
-- `test_rewards.py`: 组件上下界、总上限 4.0、每关限数组。
+- `test_rewards.py`: 组件上下界、总上限 4.0(完美回合合成用例)、评估口径 2.0、限值数组正确性(acc/jerk 与 vel 单一真相源)、角缓冲、负项累计、坏碰撞单次扣费。
 - `test_latency.py`: 延迟注入后观测=历史时刻插值(确定性断言)。
 - `test_bgs.py`: 2D 二次函数 toy 任务收敛 + 正交采样断言。
-- pytest 全部可在 M0 前绿; 新增组件必须带测试(仓库 V1 已有此习惯)。
+- pytest 全绿基线:**57 个测试**(2026-08-18, 奖励里程碑); 新增组件必须带测试(仓库 V1 已有此习惯)。
 
 ## 12. 消融实验台(§III-A 仿真侧镜像)
 

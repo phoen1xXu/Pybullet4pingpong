@@ -18,6 +18,7 @@ import yaml
 
 from src.v2.ball import (TABLE_TOP_Z, BALL_DYNAMICS, DISTRIBUTIONS, sample_serve, step_aero)
 from src.v2.referee import Referee
+from src.v2.rewards import RewardManager
 from src.v2.state_machine import StateMachine
 
 ENV_HZ = 100
@@ -29,6 +30,7 @@ _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.join(_SRC_DIR, 'configs')
 ASSET_DIR = os.path.join(_SRC_DIR, 'assets')       # 档案区 URDF 拷贝(规格 §2, 不引用档案区路径)
 ROBOT_CFG = os.path.join(CONFIG_DIR, 'robot_return.yaml')
+REWARD_CFG = os.path.join(CONFIG_DIR, 'rewards_return.yaml')
 
 
 class GoogleV1Env:
@@ -70,9 +72,11 @@ class GoogleV1Env:
             self.robot_id = None
 
     def _setup_robot_control(self):
-        """按 configs/robot_return.yaml 初始化关节速度控制缓存(joint 顺序/限速/驱动力)。"""
+        """按 configs/robot_return.yaml 初始化关节速度控制缓存 + 奖励所需探针缓存。"""
         with open(ROBOT_CFG, encoding='utf-8') as f:
             cfg = yaml.safe_load(f)
+        with open(REWARD_CFG, encoding='utf-8') as f:
+            reward_cfg = yaml.safe_load(f)
         names = {p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[1].decode(): i
                  for i in range(p.getNumJoints(self.robot_id, physicsClientId=self.cid))}
         self._joint_idx = [names[n] for n in cfg['joints']]
@@ -81,6 +85,41 @@ class GoogleV1Env:
         assert self._vel_limits.shape == (N_JOINTS,), 'velocity_limits 须为 8 维'
         self._joint_force = [p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[10]
                              for i in self._joint_idx]
+        # 奖励探针: 关节角范围(越限判定扣 buffer)、拍心 link、base 关节、邻接对(自碰撞过滤)
+        self._joint_ranges = []
+        for i in self._joint_idx:
+            info = p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)
+            self._joint_ranges.append((info[8], info[9]))
+        link_map = {p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[12]
+                    .decode().lower(): i
+                    for i in range(p.getNumJoints(self.robot_id, physicsClientId=self.cid))}
+        self._paddle_link_idx = next(link_map[n] for n in ('rubber_link', 'ee_link')
+                                     if n in link_map)
+        self._base_idx = names[reward_cfg['base_joint']]
+        self._adjacent = set()
+        for i in range(p.getNumJoints(self.robot_id, physicsClientId=self.cid)):
+            parent = p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[16]
+            if parent >= 0:
+                self._adjacent.add(frozenset((i, parent)))
+        self.reward_mgr = RewardManager(REWARD_CFG, self._vel_limits, self._joint_ranges)
+
+    def _joint_states(self):
+        """奖励管线: 8 关节 (位置, 速度) + 拍心 z + 碰撞标志。"""
+        states = p.getJointStates(self.robot_id, self._joint_idx, physicsClientId=self.cid)
+        pos = np.array([s[0] for s in states], dtype=float)
+        vel = np.array([s[1] for s in states], dtype=float)
+        return pos, vel
+
+    def _robot_collision(self):
+        """bad_collision 检测: 机器人-台面接触, 或非邻接的自链接接触(相邻关节对过滤)。"""
+        if self.robot_id is None:
+            return False
+        if p.getContactPoints(self.robot_id, self.table_id, physicsClientId=self.cid):
+            return True
+        for c in p.getContactPoints(self.robot_id, self.robot_id, physicsClientId=self.cid):
+            if frozenset((c[3], c[4])) not in self._adjacent:
+                return True
+        return False
 
     def _apply_action(self, action):
         """8 维速度指令(100Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。"""
@@ -149,6 +188,8 @@ class GoogleV1Env:
         else:
             start, vel = sample_serve(self._dist, shape=self._shape)
         self.ball_id = self._spawn_ball(start, vel)
+        if self.robot_id is not None:
+            self.reward_mgr.reset()
         self.step_count = 0
         self.sim_t = 0.0
         return self._obs_placeholder(), {}
@@ -166,19 +207,38 @@ class GoogleV1Env:
         if self.ball_id is not None:
             events = self.referee.step(self.ball_id)
         info = {'state': self.state_machine.state, 'events': events}
+        pre_state = self.state_machine.state
+        entered = set()
         for ev in events:
             self.state_machine.transition(ev)
-            info['state'] = self.state_machine.state
+            st = self.state_machine.state
+            info['state'] = st
+            entered.add(st)
+        entered.discard(pre_state)          # 限"本步进入"的状态(上升沿判 hit/land)
+        reward = 0.0
+        collided = False
+        if self.robot_id is not None:
+            pos, vel = self._joint_states()
+            base_pos = pos[self._base_idx]
+            paddle_z = p.getLinkState(self.robot_id, self._paddle_link_idx,
+                                      physicsClientId=self.cid)[0][2]
+            collided = self._robot_collision()
+            reward = self.reward_mgr.step(entered_states=entered, joint_pos=pos,
+                                          joint_vel=vel, base_pos=base_pos,
+                                          paddle_z=paddle_z, collided=collided)
         self.step_count += 1
-        done = self.state_machine.is_terminal or self.step_count >= MAX_EPISODE_STEPS
+        done = (self.state_machine.is_terminal or self.step_count >= MAX_EPISODE_STEPS
+                or collided)
         if done:
+            if self.robot_id is not None:
+                reward += self.reward_mgr.finish_episode()   # 限值型结算计入 done 步
             outcome = self.state_machine.outcome
-            if outcome is None:
-                # 超时兜底: 球已合法落对方台(P2_TABLE) → 胜; 其余挂起 → 负
-                outcome = ('DONE_P1_WINPOINT' if self.state_machine.state == 'P2_TABLE'
-                           else 'DONE_P1_LOSEPOINT')
+            if collided or outcome is None:
+                # 坏碰撞=固判负; 超时兜底: 球已合法落对方台(P2_TABLE) → 胜, 其余挂起 → 负
+                outcome = ('DONE_P1_LOSEPOINT' if (collided or self.state_machine.state != 'P2_TABLE')
+                           else 'DONE_P1_WINPOINT')
             info['outcome'] = outcome
-        return self._obs_placeholder(), 0.0, done, False, info
+        return self._obs_placeholder(), reward, done, False, info
 
     def _obs_placeholder(self):
         return np.zeros(1, dtype=np.float32)
