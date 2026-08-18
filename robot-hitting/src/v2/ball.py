@@ -17,6 +17,11 @@ BALL_DYNAMICS = dict(         # Table VIII Tuned: changeDynamics 参数
 # --- 表高 ---
 TABLE_TOP_Z = 0.76
 
+# --- 采样形状 ---
+# gauss: 截断高斯 σ=区间宽/GAUSS_SIGMA_DIV。2026-08-18 实测(基础档, n=600):
+# div=5 → 坏球 3.75%, div=7 → 0.50% ≤1% 校准目标(SPEC §7 准则 2), 取 7。
+GAUSS_SIGMA_DIV = 7.0
+
 # --- Table VII 球分布(六档全文)---
 # 每档: 初速 xyz / 起点 xyz 的 [min, max]; 落点包络 xy 为校验/可视化用
 DISTRIBUTIONS = {
@@ -44,10 +49,10 @@ DISTRIBUTIONS = {
 
 
 def _sample(lo, hi, shape):
-    """shape='uniform': 区间内均匀; 'gauss': 截断高斯(σ=区间宽/5, 与真实抛球机更近)。"""
+    """shape='uniform': 区间内均匀; 'gauss': 截断高斯(σ=区间宽/GAUSS_SIGMA_DIV)。"""
     if shape == 'uniform':
         return np.random.uniform(lo, hi)
-    sigma = (hi - lo) / 5.0
+    sigma = (hi - lo) / GAUSS_SIGMA_DIV
     while True:
         v = np.random.normal((lo + hi) / 2.0, sigma)
         if lo <= v <= hi:

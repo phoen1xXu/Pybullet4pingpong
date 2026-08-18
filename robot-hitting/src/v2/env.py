@@ -6,6 +6,7 @@ M0.5 范围: 场景(spawn) + 时钟(100Hz 策略 / 1ms 物理子步) + 发球(Ta
 
 - 物理: 台面/机器人 URDF 来自档案区拷贝(见 spec §2 assets), pybullet 1/1000 子步,
   球开 CCD 缓解穿网(REF 校准准则 3), 每子步施加 Cd=0.47 风阻(REF §3.5)。
+- 发球: Table VII 高斯采样(σ=箱宽/7) + 拒绝采样(过网 + 首触本侧台, spec §7 准则 1/2)。
 - 胜负: 状态机进入 DONE_* 即 done; P2_TABLE 后随下一事件落定 WINPOINT。
 """
 import os
@@ -32,11 +33,14 @@ ROBOT_CFG = os.path.join(CONFIG_DIR, 'robot_return.yaml')
 
 class GoogleV1Env:
     def __init__(self, render=False, with_robot=False, dist='baseline', shape='gauss',
-                 state_machine_cfg=None, urdf_dir=None):
+                 state_machine_cfg=None, urdf_dir=None, serve_check=True,
+                 serve_max_attempts=10):
         self._render = render
         self._with_robot = with_robot
         self._dist = DISTRIBUTIONS[dist]
         self._shape = shape
+        self._serve_check = serve_check
+        self._serve_max_attempts = serve_max_attempts
         self.urdf_dir = urdf_dir or ASSET_DIR
         self.pb = p
         self.cid = p.connect(p.GUI if render else p.DIRECT)
@@ -91,6 +95,26 @@ class GoogleV1Env:
                                     physicsClientId=self.cid)
 
     # ---------- 发球 ----------
+    def _serve_is_valid(self, start, vel, max_preflight=2.0):
+        """预滚临时球到首个接触事件: 仅"首触本侧台(TABLE_ARM)"为有效发球(SPEC §7 准则 1)。
+
+        坏球语义: 过网失败(NET 首触)或首触非本侧台(GROUND/TABLE_OPP/ROBOT_BODY)一律拒绝,
+        与论文"抛球机天然 100% 过网"对齐。预滚只做校验, 真实回合重新发球(时序不受影响)。
+        """
+        bid = self._spawn_ball(start, vel)
+        try:
+            t = 0.0
+            while t < max_preflight:
+                step_aero(self.pb, [bid], cid=self.cid)
+                p.stepSimulation(physicsClientId=self.cid)
+                t += PHYSICS_DT
+                evs = self.referee.step(bid)
+                if evs:
+                    return evs[0] == 'TABLE_ARM'
+            return False
+        finally:
+            p.removeBody(bid, physicsClientId=self.cid)
+
     def _spawn_ball(self, start_rel, vel):
         """start_rel: z 相对台面。按 Table VIII Tuned 应用动力学参数。"""
         world_pos = [float(start_rel[0]), float(start_rel[1]), TABLE_TOP_Z + float(start_rel[2])]
@@ -107,13 +131,24 @@ class GoogleV1Env:
             np.random.seed(seed)
         if self.ball_id is not None:
             p.removeBody(self.ball_id, physicsClientId=self.cid)
-        start, vel = sample_serve(self._dist, shape=self._shape)
-        self.ball_id = self._spawn_ball(start, vel)
+        self.state_machine.reset()
+        self.referee.reset()
         if self.robot_id is not None:
             for i in self._joint_idx:               # 回默认位姿(URDF 初始全 0, spec §4)
                 p.resetJointState(self.robot_id, i, 0.0, physicsClientId=self.cid)
-        self.state_machine.reset()
-        self.referee.reset()
+        # 拒绝采样(SPEC §7 准则 1): 隐式校验"过网 + 首触本侧台", 坏球重采
+        serve_check = (options or {}).get('serve_check', self._serve_check)
+        if serve_check:
+            start, vel = sample_serve(self._dist, shape=self._shape)
+            for _ in range(self._serve_max_attempts):
+                if self._serve_is_valid(start, vel):
+                    break
+                start, vel = sample_serve(self._dist, shape=self._shape)
+            # 循环退出时 start/vel=允许接受的末样本(全坏兜底; σ=箱宽/7 后单次坏率 0.5% → 联合 ~1e-20)
+            self.referee.reset()                    # 清预滚锁存, 坏球事件不得泄漏进真实回合
+        else:
+            start, vel = sample_serve(self._dist, shape=self._shape)
+        self.ball_id = self._spawn_ball(start, vel)
         self.step_count = 0
         self.sim_t = 0.0
         return self._obs_placeholder(), {}

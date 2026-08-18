@@ -54,11 +54,14 @@ A_CROSS = np.pi * RADIUS ** 2
 DT, TABLE_Z, MAX_T = 1e-3, 0.0, 5.0
 
 
+SIGMA_DIV = 5.0          # gauss 时 σ=区间宽/SIGMA_DIV(2026-08-18 校准: env 侧已收敛到 7)
+
+
 def sample_conditions(d, shape='uniform'):
     """按 Table VII 各分量区间采样初始条件。
 
     shape='uniform': 区间内均匀采样(论文"在 [min,max] 采样"的字面口径);
-    shape='gauss':  区间内截断高斯(σ=区间宽/5, 95% 落在区间内)——
+    shape='gauss':  区间内截断高斯(σ=区间宽/SIGMA_DIV)——
                     论文落点包络比均匀采样得到的更窄, 提示真实分布形状居中偏聚;
                     落点时若包络内比例偏低, 用 gauss 应能显著提高(P1 校准项)。
     """
@@ -75,8 +78,8 @@ def sample_conditions(d, shape='uniform'):
 def _sample(lo, hi, shape):
     if shape == 'uniform':
         return np.random.uniform(lo, hi)
-    # 截断高斯: 以区间中点为中心, σ = 区间宽/5 → ~2.5σ 覆盖区间(基本不截断)
-    sigma = (hi - lo) / 5.0
+    # 截断高斯: 以区间中点为中心, σ = 区间宽/SIGMA_DIV
+    sigma = (hi - lo) / SIGMA_DIV
     while True:
         v = np.random.normal((lo + hi) / 2.0, sigma)
         if lo <= v <= hi:
@@ -104,8 +107,13 @@ def main():
     ap.add_argument('--n', type=int, default=500, help='采样数(论文 Fig.15 用 500)')
     ap.add_argument('--shape', default='uniform', choices=('uniform', 'gauss'), help='采样形状')
     ap.add_argument('--no-drag', action='store_true', help='关闭平方阻力(默认开启 Cd=0.47)')
+    ap.add_argument('--sigma-div', type=float, default=0, help='gauss 时覆盖 σ=区间宽/该值')
     ap.add_argument('--out', default=None, help='输出 PNG 路径(默认 docs/viz_ball_distribution_<dist>.png)')
     args = ap.parse_args()
+
+    if args.sigma_div > 0:
+        global SIGMA_DIV
+        SIGMA_DIV = args.sigma_div
 
     d = DISTRIBUTIONS[args.dist]
     starts, vels, lands, flights = [], [], [], []
