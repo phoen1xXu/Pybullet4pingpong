@@ -23,7 +23,7 @@ def test_reset_returns_zero_padded_window(ob):
 def test_update_appends_frame_rolling_eviction(ob):
     ob.reset()
     for t in range(12):                            # 12 帧 > 8 窗 → 最先 4 帧被淘汰
-        obs = ob.update([float(t)] * 3, [0.0, 0.0, 0.0], np.zeros(8), np.zeros(8))
+        obs = ob.update([float(t)] * 3 + [0.0, 0.0, 0.0], np.zeros(16))
     assert np.allclose(obs['ball'][-1, :3], 11.0)    # 最新帧在窗尾(pos 段)
     assert np.allclose(obs['ball'][-2, :3], 10.0)
     assert np.allclose(obs['ball'][0, :3], 4.0)      # 最旧存活帧(12-8)
@@ -33,7 +33,7 @@ def test_update_appends_frame_rolling_eviction(ob):
 def test_warmup_zero_padding(ob):
     ob.reset()
     for _ in range(3):
-        obs = ob.update([1.0, 2.0, 3.0], [0.0, 0.0, 0.0], np.zeros(8), np.zeros(8))
+        obs = ob.update([1.0, 2.0, 3.0, 0.0, 0.0, 0.0], np.zeros(16))
     assert np.allclose(obs['ball'][:5], 0.0)       # 未入窗的 5 帧保持零
     assert np.allclose(obs['ball'][5:], [[1, 2, 3, 0, 0, 0]] * 3)
 
@@ -42,7 +42,7 @@ def test_joint_frame_composition(ob):
     ob.reset()
     jp = np.arange(8, dtype=float)
     jv = np.arange(8, dtype=float) * 2.0
-    obs = ob.update([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], jp, jv)
+    obs = ob.update([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], np.concatenate([jp, jv]))
     assert np.allclose(obs['ball'][-1], [1, 2, 3, 4, 5, 6])
     assert np.allclose(obs['joint_state'][-1, :8], jp)
     assert np.allclose(obs['joint_state'][-1, 8:], jv)
@@ -50,18 +50,19 @@ def test_joint_frame_composition(ob):
 
 def test_joint_none_pads_zeros(ob):
     ob.reset()
-    obs = ob.update([1.0, 2.0, 3.0], [0.0, 0.0, 0.0])   # 无机器人(关节段补零)
+    obs = ob.update([1.0, 2.0, 3.0, 0.0, 0.0, 0.0])   # 无机器人(关节段补零)
     assert not obs['joint_state'].any()
 
 
 def test_reset_clears_window(ob):
-    ob.update([1.0] * 3, [0.0] * 3, np.zeros(8), np.zeros(8))
+    ob.update([1.0] * 6, np.zeros(16))
     obs = ob.reset()
     assert not obs['ball'].any()
 
 
 def test_env_obs_shapes_and_stability():
-    e = GoogleV1Env(render=False, with_robot=True)
+    # 关延迟: 本测试验证窗形状/移动性, 延迟冻结语义由 test_latency.py 覆盖
+    e = GoogleV1Env(render=False, with_robot=True, latency=False)
     try:
         obs, _ = e.reset(seed=0)
         assert obs['ball'].shape == (N_HISTORY, 6)

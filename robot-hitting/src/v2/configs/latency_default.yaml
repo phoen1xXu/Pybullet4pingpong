@@ -1,0 +1,7 @@
+# 延迟三组件(REF Table I 的 ABB 行; SPEC §6.1 决议 2026-08-18)
+# 每 episode 开始按 N(μ, σ) 采样一次, 整集固定(与论文一致); τ 经 clamp ≥0。
+# Festo 两行(33±9.0 / 64.5±11.5)留钩子: V2 无龙门暂用 0, 加第二臂时开启。
+components:
+  ball:         {mean: 0.040, std: 0.0082}   # 视觉观测延迟
+  robot_obs:    {mean: 0.029, std: 0.0082}   # 本体感觉观测延迟
+  robot_action: {mean: 0.071, std: 0.0057}   # 动作发送→执行延迟

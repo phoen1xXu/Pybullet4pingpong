@@ -32,7 +32,7 @@ robot-hitting/
 │  ├─ rewards.py                # Reward API + 组件注册表(~20 个现役组件)
 │  ├─ done_manager.py           # 终止条件(config 驱动)
 │  ├─ observation.py            # obs 格式化(8 帧历史窗口, dict 空间)
-│  ├─ latency.py                # 五组件延迟采样 + 插值缓冲
+│  ├─ latency.py                # 三组件延迟采样 + 插值缓冲
 │  ├─ referee.py                # 仿真内"裁判": 接触事件判定、高置信过滤
 │  ├─ env.py                    # GoogleV1Env(gym.Env, 100Hz 流式决策)
 │  ├─ bgs.py                    # BGS 训练器(公式 1/2 全实现)
@@ -104,7 +104,7 @@ robot-hitting/
 ## 6. 观测与动作空间
 
 ### 6.1 观测(8 帧历史, dict 空间)
-- ✅ **已落地(2026-08-18)**: `observation.py::ObservationBuilder` —— 每 env.step 结算时刻入窗一帧 `[ball_pos3, ball_vel3, joint_pos8, joint_vel8]`(22 维), 滚动 8 帧; warm-up 前 7 帧补零(因果卷积零填充语义); 策略读到的 obs = 上一个结算时刻的真值(流式决策语义)。
+- ✅ **已落地(2026-08-18)**: `observation.py::ObservationBuilder` —— 每 env.step 结算时刻入窗一帧 `[ball_pos3, ball_vel3, joint_pos8, joint_vel8]`(22 维), 滚动 8 帧; warm-up 前 7 帧补零(因果卷积零填充语义)。帧源语义见下方延迟注入(默认开, P1 真值语义即 `latency=False`)。
 - ⚙ **归一化归属决议(2026-08-18)**: 观测归一化统计(mean/std)**归属 BGS 训练器侧**(§8.1.6), observation.py 只出原始帧 —— 训练器可按需包一层 Normalizer, env 侧不掺状态。
 - ✅ 仿真内取真值(无感知管线; REF §4 排除)。
 - ⚙ 观测 dict:
@@ -119,10 +119,10 @@ robot-hitting/
   }
   ```
 
-- ⚙ **延迟注入点**(REF §3.3): 策略读到的 obs 不是当前帧, 而是**按组件延迟插值出的历史时刻**:
-  - ✅ **组件简化决议(2026-08-18)**: 三组件 `ball / robot_obs / robot_action`, 取值: ball 观测 = N(40, 8.2)ms; robot 观测 = N(29, 8.2)ms; robot 动作 = N(71, 5.7)ms(REF Table I 的 ABB 行); 论文 Festo 两行(33±9.0 / 64.5±11.5)在 config 保留但置 0 —— V2 无龙门,留作加第二臂的钩子;
-  - 动作延迟: 每个 env.step 把 (action, t) 存入缓冲, "发到机器人"的动作按目标延迟插值(≈对数投影);
-  - 每 episode 开始按高斯采样一次延迟, 整集固定(与论文一致)。
+- ✅ **延迟注入已落地(2026-08-18, P2)**: `latency.py::DelayService` + `configs/latency_default.yaml`——
+  - **观测延迟**: 每 step 结算帧入 64 帧历史缓冲(deque), 策略读回 `t - τ` 处**双帧线性插值**(窗越界 clamp 端帧); ball 与 joint 分别按各自 τ 采样;
+  - **动作延迟**: `env.step` 把速度指令按到期时刻 `t + τ_action` 排队, 1ms 物理子步循环到期下发(`due_action` 取同期最新一条)——对应论文"指令晚到 71ms 才到达执行器";
+  - **τ 采样**: 每 episode 开头按高斯采样一次、clamp ≥0、整集固定(同 seed 可复现); `latency=False` 环境参数保留 P1 真值语义(观测=最新帧, 动作下一子步下发)。
 
 ### 6.2 动作
 - ✅ **默认: 关节空间 velocity 控制**, 8 维, 每 10ms 一个目标速度。
@@ -210,9 +210,9 @@ configs/
 - `test_state_machine.py`: 每条 (state,event) 路径含 WINPOINT 两条序列 + 全 LOSEPOINT 序列的确定性测试。
 - `test_rewards.py`: 组件上下界、总上限 4.0(完美回合合成用例)、评估口径 2.0、限值数组正确性(acc/jerk 与 vel 单一真相源)、角缓冲、负项累计、坏碰撞单次扣费。
 - `test_observation.py`: 8 帧滚动窗平移/淘汰、warm-up 零填充、帧拼接、无机器人补零、env 级形状与有限性。
-- `test_latency.py`: 延迟注入后观测=历史时刻插值(确定性断言)。
+- `test_latency.py`: τ 采样确定性(同 seed 复现/跨 seed 变化)、观测读回=双帧历史插值+边缘 clamp、ball/joint 延迟独立、动作按 τ_action 到期子步下发、关延迟立即生效、开延迟整回合冒烟。
 - `test_bgs.py`: 2D 二次函数 toy 任务收敛 + 正交采样断言。
-- pytest 全绿基线:**69 个测试**(2026-08-18, P1 奖励+观测+物理对标); 新增组件必须带测试(仓库 V1 已有此习惯)。
+- pytest 全绿基线:**78 个测试**(2026-08-18, P2 延迟三组件落地); 新增组件必须带测试(仓库 V1 已有此习惯)。
 
 ## 12. 消融实验台(§III-A 仿真侧镜像)
 
@@ -229,7 +229,7 @@ configs/
 |---|---|---|
 | M0.5 | ✅ 已完成(2026-08-18): `src/v2/` 骨架 + 裁判(接触事件三分类+上升沿锁存)+ 状态机(config 驱动)+ 全套测试 | 29 测试全绿: 2 条胜利序列/11 条失利序列/回退规则/终态保持/config 完整性 + 裁判五类事件物理测试 + env 冒烟(发球→事件→终局闭环) |
 | P1 | ✅ 已完成(2026-08-18): `src/v2/` 骨架——时钟/状态机/裁判/拒绝采样/奖励/观测/球物理, 真值无延迟 | 随机策略冒烟 + **69 测试全绿** = M0 达成(剩 §11 之 P2 期延迟/分布测试) |
-| P2 | 延迟注入 + 域随机化 + episode 分布 | 延迟测试绿; 分布采样可复现 |
+| P2 | ⏳ 进行中(2026-08-18): 延迟三组件已落地(test_latency.py 9 测试绿); 余域随机化(Table VIII × 台面/拍面)+ episode 分布档 | 延迟测试绿; 分布采样可复现 |
 | P3 | `bgs.py` + `train_bgs_v5.py` + 并行 rollout | toy 任务收敛; 回球任务 M1; |
 | P4 | 主训练跑 10 种子 + 检查点/eval 钩子 | M2(≥7/10 达标) |
 | P5 | `eval_v5_studies.py` 四组消融 | M3: 复现论文"延迟最重要/噪声零均值鲁棒"等定性结论 |

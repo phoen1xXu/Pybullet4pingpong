@@ -17,6 +17,7 @@ import pybullet_data
 import yaml
 
 from src.v2.ball import (TABLE_TOP_Z, BALL_DYNAMICS, DISTRIBUTIONS, sample_serve, step_aero)
+from src.v2.latency import DelayService
 from src.v2.observation import ObservationBuilder
 from src.v2.referee import Referee
 from src.v2.rewards import RewardManager
@@ -32,12 +33,13 @@ CONFIG_DIR = os.path.join(_SRC_DIR, 'configs')
 ASSET_DIR = os.path.join(_SRC_DIR, 'assets')       # 档案区 URDF 拷贝(规格 §2, 不引用档案区路径)
 ROBOT_CFG = os.path.join(CONFIG_DIR, 'robot_return.yaml')
 REWARD_CFG = os.path.join(CONFIG_DIR, 'rewards_return.yaml')
+LATENCY_CFG = os.path.join(CONFIG_DIR, 'latency_default.yaml')
 
 
 class GoogleV1Env:
     def __init__(self, render=False, with_robot=False, dist='baseline', shape='gauss',
                  state_machine_cfg=None, urdf_dir=None, serve_check=True,
-                 serve_max_attempts=10):
+                 serve_max_attempts=10, latency=True):
         self._render = render
         self._with_robot = with_robot
         self._dist = DISTRIBUTIONS[dist]
@@ -52,6 +54,7 @@ class GoogleV1Env:
         p.setTimeStep(PHYSICS_DT, physicsClientId=self.cid)
         self.state_machine = StateMachine.from_yaml(
             state_machine_cfg or os.path.join(CONFIG_DIR, 'state_machine_return.yaml'))
+        self.latency_delay = DelayService(LATENCY_CFG, enabled=latency)
         self.referee = Referee(p, self.table_id, self.plane_id, self.robot_id, cid=self.cid)
         self.obs_builder = ObservationBuilder(N_JOINTS)
         self.ball_id = None
@@ -124,13 +127,19 @@ class GoogleV1Env:
         return False
 
     def _apply_action(self, action):
-        """8 维速度指令(100Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。"""
+        """8 维速度指令(100Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。
+
+        P2: 指令不入队下发, 而是按 τ_action 到期时刻排队, 由子步循环在到期时执行。
+        """
         if self.robot_id is None:
             return
         if action is None:
             action = np.zeros(N_JOINTS, dtype=np.float32)
         a = np.clip(np.asarray(action, dtype=float), -1.0, 1.0)
-        vel = a * self._vel_limits
+        self.latency_delay.schedule_action(self.sim_t, a * self._vel_limits)
+
+    def _send_action_now(self, vel):
+        """底层下发(延迟队列到期时由子步循环调用)。"""
         p.setJointMotorControlArray(self.robot_id, self._joint_idx, p.VELOCITY_CONTROL,
                                     targetVelocities=vel, forces=self._joint_force,
                                     physicsClientId=self.cid)
@@ -174,6 +183,7 @@ class GoogleV1Env:
             p.removeBody(self.ball_id, physicsClientId=self.cid)
         self.state_machine.reset()
         self.referee.reset()
+        self.latency_delay.resample()          # 每 episode 重采 τ(整集固定)
         if self.robot_id is not None:
             for i in self._joint_idx:               # 回默认位姿(URDF 初始全 0, spec §4)
                 p.resetJointState(self.robot_id, i, 0.0, physicsClientId=self.cid)
@@ -208,6 +218,9 @@ class GoogleV1Env:
         for _ in range(SUBSTEPS):
             if self.ball_id is not None:
                 step_aero(self.pb, [self.ball_id], cid=self.cid)
+            due = self.latency_delay.due_action(self.sim_t)
+            if due is not None:
+                self._send_action_now(due)
             p.stepSimulation(physicsClientId=self.cid)
             self.sim_t += PHYSICS_DT
         if self.ball_id is not None:
@@ -248,13 +261,21 @@ class GoogleV1Env:
         return self._build_obs(joint_pos, joint_vel), reward, done, False, info
 
     def _build_obs(self, joint_pos=None, joint_vel=None):
-        """结算时刻真值入窗: 球世界系 pos3+vel3, 机器人 8 角+8 速(无机器人补零)。"""
+        """结算时刻真值入延迟历史, 读回 t-τ 的观测帧进 8 帧窗(关延迟 = 最新帧)。"""
         if self.ball_id is not None:
             pos, _ = p.getBasePositionAndOrientation(self.ball_id, physicsClientId=self.cid)
             vel, _ = p.getBaseVelocity(self.ball_id, physicsClientId=self.cid)
         else:
             pos = vel = (0.0, 0.0, 0.0)
-        return self.obs_builder.update(pos, vel, joint_pos, joint_vel)
+        ball6 = np.concatenate([np.asarray(pos, dtype=float), np.asarray(vel, dtype=float)])
+        if joint_pos is not None and joint_vel is not None:
+            joint16 = np.concatenate([np.asarray(joint_pos, dtype=float),
+                                      np.asarray(joint_vel, dtype=float)])
+        else:
+            joint16 = np.zeros(2 * N_JOINTS)
+        self.latency_delay.push_frame(self.sim_t, ball6, joint16)
+        delayed = self.latency_delay.read(self.sim_t)
+        return self.obs_builder.update(delayed['ball'], delayed['joint_state'])
 
     def close(self):
         p.disconnect(self.cid)

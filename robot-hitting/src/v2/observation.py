@@ -23,13 +23,11 @@ class ObservationBuilder:
         self._buf = np.zeros((self.n_history, self.frame_dim), dtype=np.float32)
         return self._pack()
 
-    def update(self, ball_pos, ball_vel, joint_pos=None, joint_vel=None):
-        """入窗一帧并返回观测; 机器人缺席时关节段补零。"""
-        frame = np.concatenate([np.asarray(ball_pos, dtype=float),
-                                np.asarray(ball_vel, dtype=float)])
-        if joint_pos is not None and joint_vel is not None:
-            frame = np.concatenate([frame, np.asarray(joint_pos, dtype=float),
-                                    np.asarray(joint_vel, dtype=float)])
+    def update(self, ball6=None, joint16=None):
+        """入窗一帧并返回观测; 帧 = ball pos3+vel3(6 维) + joint pos8+vel8(16 维, 缺省补零)。"""
+        frame = np.asarray(ball6, dtype=float) if ball6 is not None else np.zeros(BALL_DIM)
+        if joint16 is not None:
+            frame = np.concatenate([frame, np.asarray(joint16, dtype=float)])
         else:
             frame = np.concatenate([frame, np.zeros(self.frame_dim - len(frame))])
         self._buf = np.roll(self._buf, -1, axis=0)
