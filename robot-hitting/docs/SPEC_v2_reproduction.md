@@ -162,6 +162,11 @@ robot-hitting/
 
 ### 8.2 训练工程
 - ✅ **rollout 适配层已落地(2026-08-18, P3c)**: `rollout.py` —— obs dict(8 帧窗)→ `obs_vec` 展平 176 维(**逐帧 [ball|joint] 布局**: 先按帧拼 (T,22) 再展平, 全窗分段拼接会被 reshape 错排——P3c 实测发现并修正)→ RunningNormalizer(§8.1.6) → PolicyNet.act → 8 维动作直入 env.step。`RolloutWorker`(常驻 env+net, `evaluate(θ, n)` = 设定一次 θ 连续 n 集, 每集独立 reset, 同 base 同 θ 同结果); 单进程形态即 P3d multiprocessing 池的 worker body。
+- ✅ **训练循环已落地(2026-08-18, P3d)**: `trainer.py::BGSTrainer` + 顶层 `train_bgs_v5.py` CLI + `configs/train_bgs_default.yaml`(Table IV 默认/N/k/σ/α)——
+  - BGS 拆出并行构件: `sample_directions()` + `perturbation_points()`(2N 扰动点批) + `update_from_diffs()`(差分/精英/更新, 公式 2), `step()` 与之等价(测试锁死);
+  - 并行: multiprocessing.Pool + spawn 兼容(`_init_worker` 每进程常驻 RolloutWorker), 任务=单扰动点 m 集, 返回值=(奖励均值, 观测统计), 主进程 `RunningNormalizer.merge` 合并(§8.1.6); 求值器可注入(测试/toy 无池路径);
+  - 检查点每迭代 `ckpt_{iter}.npz`(θ+归一化统计+solve 标记), solve=首达采样奖励峰值 ≥3.9(§1 口径, `ckpt_solve.npz`), `train.jsonl` 逐迭代; CLI 支持 `--config/--workers/--n-iterations/--resume/--name`。
+  - **冒烟实测(2026-08-18)**: workers=2 真实 env 2 迭代跑通(2.0 奖励=静止策略限值结算, 方向差分=0 → 无梯度信号, 即 P3e 的 cold-start 量化起点)。
 - ✅ 并行: 3000 集/迭代, 用 multiprocessing 池(每 worker 一个独立 pybullet DIRECT 实例 + 种子); worker 数进 config(GPU 无关, CPU 并行)。
 - ✅ 检查点: 每迭代保存 `ckpt_{iter}.npz`(含 θ、归一化统计); **"solve checkpoint"**: 首次训练回报 ≥ 3.9(97.5%×4.0)时打标记——供评估口径用(REF §11: solve checkpoint 平均略优于 10k 末)。
 - ✅ 日志: 每迭代记录 mean/median/elite 奖励、solve 状态 → `runs/googlev1_bgs_<日期>/train.jsonl`。
@@ -221,7 +226,8 @@ configs/
 - `test_bgs.py`: 超参表锁存(Table IV)、正交化单位正交+确定性+N>d 显式报错、更新公式(2)单步精确锁存(注入方向)、32 维二次 toy 收敛(确定性可复现)、非凸曲面改善冒烟、RunningNormalizer 统计/恒等。
 - `test_policy_net.py`: 参数计数 15144 精确锁存(公式推导)、θ 展平往返+顺序锁存、零 θ→零动作、确定性前向、tanh 界、单/批形状、单层 causal 因果性(脉冲零泄漏)、**有限差分方向导数 vs 解析梯度**(P3b 验收金标准, 3 方向 ±1.5%)。
 - `test_rollout.py`: obs 展平帧序逐帧布局、零 θ 账目/终局、同 seed 同奖励、归一化接线精确对账(首步输入=原始−当时统计)、延迟/域随机化透传与关闭、20 集冒烟。
-- pytest 全绿基线:**112 个测试**(2026-08-18, **P3c**: env 适配层/rollout 采样器); 新增组件必须带测试(仓库 V1 已有此习惯)。
+- `test_trainer.py`: BGS.step 与手动并行路径等价(重构不变性)、扰动点批布局、toy trainer 全链路(迭代/日志/检查点/统计合并/续跑)、solve 机制(常数奖励)。
+- pytest 全绿基线:**118 个测试**(2026-08-18, **P3d**: 训练循环+并行 rollout); 新增组件必须带测试(仓库 V1 已有此习惯)。
 
 ## 12. 消融实验台(§III-A 仿真侧镜像)
 
@@ -239,7 +245,7 @@ configs/
 | M0.5 | ✅ 已完成(2026-08-18): `src/v2/` 骨架 + 裁判(接触事件三分类+上升沿锁存)+ 状态机(config 驱动)+ 全套测试 | 29 测试全绿: 2 条胜利序列/11 条失利序列/回退规则/终态保持/config 完整性 + 裁判五类事件物理测试 + env 冒烟(发球→事件→终局闭环) |
 | P1 | ✅ 已完成(2026-08-18): `src/v2/` 骨架——时钟/状态机/裁判/拒绝采样/奖励/观测/球物理, 真值无延迟 | 随机策略冒烟 + **69 测试全绿** = M0 达成(剩 §11 之 P2 期延迟/分布测试) |
 | P2 | ✅ 已完成(2026-08-18): 延迟三组件 + 域随机化(Table VIII Tuned 全文)+ episode 分布档(velocity_offset, 决议含 z 随动) | 延迟/域随机化/分布测试绿, **88 测试全绿** |
-| P3 | ⏳ 进行中(2026-08-18): bgs 核心 + 网络 θ 适配 + env 适配层/rollout 已落地(**112 测全绿**); 余 train_bgs_v5.py(P3d)、回球任务 M1(P3e) | toy 任务收敛; 回球任务 M1; |
+| P3 | ⏳ 进行中(2026-08-18): bgs 核心 + 网络 + rollout + 训练循环/并行已落地(**118 测全绿**); 余回球任务 M1(P3e: 探路跑 → cold-start 对策) | toy 任务收敛; 回球任务 M1; |
 | P4 | 主训练跑 10 种子 + 检查点/eval 钩子 | M2(≥7/10 达标) |
 | P5 | `eval_v5_studies.py` 四组消融 | M3: 复现论文"延迟最重要/噪声零均值鲁棒"等定性结论 |
 | P6 | (可选)任务空间动作 + targeting + SAC 对照 | M4 |

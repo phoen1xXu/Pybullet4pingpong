@@ -31,31 +31,52 @@ class RolloutWorker:
         self.net = PolicyNet()
         self._seed = int(seed)
         self._n_run = 0                            # 已跑集数(种子偏移)
+        # 观测统计收集(并行训练器: worker 端累加原始观测, 主进程 merge, §8.1.6)
+        self._obs_sum = np.zeros(OBS_DIM, dtype=np.float64)
+        self._obs_sumsq = np.zeros(OBS_DIM, dtype=np.float64)
+        self._obs_count = 0
 
     def close(self):
         self.env.close()
 
-    def evaluate(self, theta, n_episodes=1, normalizer=None):
+    def drain_obs_stat(self):
+        """返回并清零本 worker 自上次 drain 以来所有观测的 (sum, sumsq, count)。"""
+        stat = (self._obs_sum.copy(), self._obs_sumsq.copy(), self._obs_count)
+        self._obs_sum[:] = 0.0
+        self._obs_sumsq[:] = 0.0
+        self._obs_count = 0
+        return stat
+
+    def evaluate(self, theta, n_episodes=1, normalizer=None, apply_stat=None):
         """设定 θ → n 集 rollout; 返回 (rewards array, infos list[dict])。
 
-        normalizer: 训练器侧 RunningNormalizer(§8.1.6), 每步先 update 后 normalize。
+        归一化二选一:
+        - normalizer:  训练器侧 RunningNormalizer, 每步先 update 再 normalize(P3c 路径);
+        - apply_stat:  (mean, std) 只应用不更新(P3d 并行路径; 统计照常累加,
+          由 drain_obs_stat 交回主进程合并)。
         """
         self.net.set_flat_theta(theta)
         rewards = np.empty(n_episodes, dtype=np.float32)
         infos = []
         for k in range(n_episodes):
-            rewards[k], info = self._run_episode(normalizer)
+            rewards[k], info = self._run_episode(normalizer, apply_stat)
             infos.append(info)
         return rewards, infos
 
-    def _run_episode(self, normalizer):
+    def _run_episode(self, normalizer, apply_stat):
         obs, _ = self.env.reset(seed=self._seed + self._n_run)
         self._n_run += 1
         total, info = 0.0, {}
         terminated = False
         while not terminated:
             v = obs_vec(obs)
-            if normalizer is not None:
+            self._obs_sum += v
+            self._obs_sumsq += v * v
+            self._obs_count += 1
+            if apply_stat is not None:
+                mean, std = apply_stat
+                v = (v - mean) / (std + 1e-6)
+            elif normalizer is not None:
                 normalizer.update(v)
                 v = normalizer.normalize(v)
             action = self.net.act(v.reshape(N_HISTORY, IN_CH))

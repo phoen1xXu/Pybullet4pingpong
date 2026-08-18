@@ -1,0 +1,13 @@
+# configs/train_bgs_default.yaml — BGS 主训练配置(SPEC §8.2, REF Table IV 默认)
+n_iterations: 10000
+n_directions: 200          # N: 每迭代方向数
+m_repeats: 15              # m: 每方向重复 rollout(降奖励方差)
+k_elites: 60               # k: 差分精英数(30%)
+sigma: 0.025               # 扰动平滑尺度
+alpha: 0.00375             # 步长
+workers: 8                 # multiprocessing 池大小(按机器核数调整)
+seed: 0
+solve_threshold: 3.9       # 97.5% × 4.0(§1 达标线, solve checkpoint 口径)
+# -- 评估钩子(每 eval_every 迭代跑 n_episodes_eval 集纯评估, 见 SPEC §8.2)
+n_episodes_eval: 50
+eval_every: 500

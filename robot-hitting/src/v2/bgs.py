@@ -29,34 +29,52 @@ class BGS:
 
     # ---------- 迭代 ----------
     def step(self, evaluate, directions=None, record=None):
-        """执行一次迭代。
+        """执行一次迭代(串行路径, 同 P3a 语义)。
 
-        evaluate(theta) -> float: 单集奖励(含随机性时调用方负责)。
+        evaluate(theta) -> float: 单点评估(含随机时调用方负责重复)。
         directions: 注入方向矩阵 (N, d)(测试用); None=按正交化流程现采样。
         record: 可选 list, 逐迭代追加 dict(日志/测试钩子)。
-        返回 info dict: N/m/k 实际值、正负奖励均值向量、差分、精英掩码、std_R、更新范数。
+        返回 info dict(同 update_from_diffs)。
         """
-        theta = self.theta
-        if directions is None:
-            dirs = orthogonalize(sample_directions(self.n_directions, self.dim, self.rng))
-        else:
-            dirs = np.asarray(directions, dtype=self.dtype)
-            assert dirs.shape == (self.n_directions, self.dim)
+        dirs = self.sample_directions() if directions is None else np.asarray(
+            directions, dtype=self.dtype)
+        assert dirs.shape == (self.n_directions, self.dim)
         r_plus = np.empty(self.n_directions, dtype=self.dtype)
         r_minus = np.empty(self.n_directions, dtype=self.dtype)
         for i in range(self.n_directions):
             d = dirs[i]
-            r_plus[i] = self._mean_repeat(evaluate, theta + self.sigma * d)
-            r_minus[i] = self._mean_repeat(evaluate, theta - self.sigma * d)
+            r_plus[i] = self._mean_repeat(evaluate, self.theta + self.sigma * d)
+            r_minus[i] = self._mean_repeat(evaluate, self.theta - self.sigma * d)
+        return self.update_from_diffs(dirs, r_plus, r_minus, record=record)
+
+    def sample_directions(self):
+        """现采 N 个正交单位方向((N, d))——并行训练器用它一次组批全部扰动点。"""
+        return orthogonalize(sample_directions(self.n_directions, self.dim, self.rng))
+
+    def perturbation_points(self, dirs):
+        """扰动点批 (2N, d): 行 = [θ+σd₁, θ−σd₁, θ+σd₂, ...](并行评估用)。"""
+        d = np.asarray(dirs, dtype=self.dtype)
+        pos = self.theta + self.sigma * d
+        neg = self.theta - self.sigma * d
+        return np.concatenate([pos, neg], axis=0)
+
+    def update_from_diffs(self, dirs, r_plus, r_minus, record=None):
+        """差分 → 精英 → 归一更新(公式 2)。并行训练器: 批量评估回填 r_plus/r_minus 后调用。"""
+        dirs = np.asarray(dirs, dtype=self.dtype)
+        r_plus = np.asarray(r_plus, dtype=self.dtype).ravel()
+        r_minus = np.asarray(r_minus, dtype=self.dtype).ravel()
+        assert dirs.shape == (self.n_directions, self.dim)
+        assert r_plus.shape == r_minus.shape == (self.n_directions,)
         diffs = r_plus - r_minus
         elite_idx = np.argsort(diffs)[-self.k_elites:]      # 差分精英: 取最大 k 个
         std_r = float(np.std(diffs))
         if std_r < 1e-12:
             std_r = 1.0                                      # 全差分同值 → 无更新信号
         grad = np.sum(diffs[elite_idx, None] * dirs[elite_idx], axis=0)
-        self.theta = theta + (self.alpha / std_r) * grad
+        self.theta = self.theta + (self.alpha / std_r) * grad
         info = dict(theta_norm=float(np.linalg.norm(self.theta)), diff_std=std_r,
-                    elite=elite_idx, r_plus=r_plus, r_minus=r_minus, diffs=diffs)
+                    elite=elite_idx, r_plus=r_plus, r_minus=r_minus, diffs=diffs,
+                    best_reward=float(np.max(np.concatenate([r_plus, r_minus]))))
         if record is not None:
             record.append({**info, 'elite': set(int(i) for i in elite_idx)})
         return info
@@ -133,6 +151,12 @@ class RunningNormalizer:
             mean = np.zeros(self.dim)
             var = np.ones(self.dim)
         return mean, np.sqrt(var)
+
+    def merge(self, sum_, sumsq, count):
+        """并入一批统计(trainer 并行路径: worker 端逐集累加后主进程合并)。"""
+        self._sum = self._sum + np.asarray(sum_, dtype=float)
+        self._sumsq = self._sumsq + np.asarray(sumsq, dtype=float)
+        self.count += int(count)
 
     def normalize(self, x):
         if self.count < self.min_count:
