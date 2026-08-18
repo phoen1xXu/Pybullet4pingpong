@@ -17,6 +17,7 @@ import pybullet_data
 import yaml
 
 from src.v2.ball import (TABLE_TOP_Z, BALL_DYNAMICS, DISTRIBUTIONS, sample_serve, step_aero)
+from src.v2.observation import ObservationBuilder
 from src.v2.referee import Referee
 from src.v2.rewards import RewardManager
 from src.v2.state_machine import StateMachine
@@ -52,6 +53,7 @@ class GoogleV1Env:
         self.state_machine = StateMachine.from_yaml(
             state_machine_cfg or os.path.join(CONFIG_DIR, 'state_machine_return.yaml'))
         self.referee = Referee(p, self.table_id, self.plane_id, self.robot_id, cid=self.cid)
+        self.obs_builder = ObservationBuilder(N_JOINTS)
         self.ball_id = None
         self.step_count = 0
         self.sim_t = 0.0
@@ -190,9 +192,13 @@ class GoogleV1Env:
         self.ball_id = self._spawn_ball(start, vel)
         if self.robot_id is not None:
             self.reward_mgr.reset()
+            joint_pos, joint_vel = self._joint_states()
+        else:
+            joint_pos = joint_vel = None
+        obs = self._build_obs(joint_pos, joint_vel)      # 首帧 = 发球瞬时 + 默认位姿
         self.step_count = 0
         self.sim_t = 0.0
-        return self._obs_placeholder(), {}
+        return obs, {}
 
     def step(self, action=None):
         if self.state_machine.is_terminal:
@@ -217,14 +223,15 @@ class GoogleV1Env:
         entered.discard(pre_state)          # 限"本步进入"的状态(上升沿判 hit/land)
         reward = 0.0
         collided = False
+        joint_pos = joint_vel = None
         if self.robot_id is not None:
-            pos, vel = self._joint_states()
-            base_pos = pos[self._base_idx]
+            joint_pos, joint_vel = self._joint_states()
+            base_pos = joint_pos[self._base_idx]
             paddle_z = p.getLinkState(self.robot_id, self._paddle_link_idx,
                                       physicsClientId=self.cid)[0][2]
             collided = self._robot_collision()
-            reward = self.reward_mgr.step(entered_states=entered, joint_pos=pos,
-                                          joint_vel=vel, base_pos=base_pos,
+            reward = self.reward_mgr.step(entered_states=entered, joint_pos=joint_pos,
+                                          joint_vel=joint_vel, base_pos=base_pos,
                                           paddle_z=paddle_z, collided=collided)
         self.step_count += 1
         done = (self.state_machine.is_terminal or self.step_count >= MAX_EPISODE_STEPS
@@ -238,10 +245,16 @@ class GoogleV1Env:
                 outcome = ('DONE_P1_LOSEPOINT' if (collided or self.state_machine.state != 'P2_TABLE')
                            else 'DONE_P1_WINPOINT')
             info['outcome'] = outcome
-        return self._obs_placeholder(), reward, done, False, info
+        return self._build_obs(joint_pos, joint_vel), reward, done, False, info
 
-    def _obs_placeholder(self):
-        return np.zeros(1, dtype=np.float32)
+    def _build_obs(self, joint_pos=None, joint_vel=None):
+        """结算时刻真值入窗: 球世界系 pos3+vel3, 机器人 8 角+8 速(无机器人补零)。"""
+        if self.ball_id is not None:
+            pos, _ = p.getBasePositionAndOrientation(self.ball_id, physicsClientId=self.cid)
+            vel, _ = p.getBaseVelocity(self.ball_id, physicsClientId=self.cid)
+        else:
+            pos = vel = (0.0, 0.0, 0.0)
+        return self.obs_builder.update(pos, vel, joint_pos, joint_vel)
 
     def close(self):
         p.disconnect(self.cid)
