@@ -1,0 +1,67 @@
+# src/v2/tests/test_env_robot.py
+"""随机策略冒烟(带机器人): 关节速度控制链路 → 球事件 → 终局闭合。
+
+覆盖 P1 动作管线: 8 维 ±1 动作 → clip → vel_limit 缩放 → VELOCITY_CONTROL → 物理步。
+200 集全量统计见 tools/smoke_random_policy.py(本文件只做 pytest 集成冒烟)。
+"""
+import numpy as np
+import pytest
+
+from src.v2.env import GoogleV1Env, MAX_EPISODE_STEPS
+
+SEEDS = [0, 1, 42]
+
+
+def run_episode(seed):
+    env = GoogleV1Env(render=False, with_robot=True)
+    env.reset(seed=seed)
+    n_steps = 0
+    hit_paddle = False
+    final = None
+    try:
+        for _ in range(MAX_EPISODE_STEPS):
+            a = np.random.uniform(-1.0, 1.0, size=8)
+            _, _, done, _, info = env.step(a)
+            n_steps += 1
+            hit_paddle = hit_paddle or any('PADDLE_ARM' == e for e in (info.get('events') or []))
+            if done:
+                final = info
+                break
+        return final, n_steps, hit_paddle
+    finally:
+        env.close()
+
+
+@pytest.mark.parametrize('seed', SEEDS)
+def test_random_policy_with_robot_runs_to_end(seed):
+    # 命中率/终局统计交给 tools/smoke_random_policy.py (200 集口径), 这里只验链路闭合
+    final, n_steps, _hit = run_episode(seed)
+    assert final is not None, f'seed={seed} 200 步内未终结'
+    assert final['outcome'] in ('DONE_P1_WINPOINT', 'DONE_P1_LOSEPOINT'), final
+    assert 1 <= n_steps <= MAX_EPISODE_STEPS
+
+
+def test_robot_control_caches():
+    """关节名全部匹配 + 限速 8 维 + 驱动力非零(动作管线前置条件)。"""
+    env = GoogleV1Env(render=False, with_robot=True)
+    try:
+        env.reset(seed=1)
+        assert len(env._joint_idx) == 8
+        assert env._vel_limits.shape == (8,)
+        assert all(f > 0 for f in env._joint_force)
+    finally:
+        env.close()
+
+
+def test_random_policy_moves_robot_joints():
+    """随机策略 50 步后关节必须离开初始位姿(防控制链路静默失效)。"""
+    env = GoogleV1Env(render=False, with_robot=True)
+    try:
+        env.reset(seed=7)
+        for _ in range(50):
+            env.step(np.random.uniform(-1.0, 1.0, size=8))
+        moved = [abs(env.pb.getJointState(env.robot_id, i, physicsClientId=env.cid)[0]) > 1e-3
+                 for i in env._joint_idx]
+        assert any(moved), '随机策略 50 步后无关节离开初始位姿, 控制链路未生效'
+    finally:
+        env.close()

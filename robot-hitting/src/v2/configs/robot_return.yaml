@@ -1,0 +1,15 @@
+# 机器人控制配置: 关节顺序(与 pybullet 加载序一致) + 速度上限(单一真相源)
+# 速度限值 = spec §5 论文 Table V; joint6/7 的 14.5 为推断值(原文速度列只给 7 个)。
+# tools/probe_joint_limits.py 实测: pybullet 不 clamp URDF maxVelocity,
+# 动作层乘性缩放(spec §6.2)即唯一速度限制器; spec 各档仿真跟踪零误差 → 可直接执行。
+# 奖励 velocity/acceleration/jerk 组件复用同一 velocity_limits(见 spec §5 限值表注释)。
+joints:
+  - y_slide_joint
+  - x_slide_joint
+  - joint2
+  - joint3
+  - joint4
+  - joint5
+  - joint6
+  - joint7
+velocity_limits: [1.0, 2.0, 4.5, 4.5, 7.6, 10.7, 14.5, 14.5]   # m/s 或 rad/s

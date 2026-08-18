@@ -13,6 +13,7 @@ import os
 import numpy as np
 import pybullet as p
 import pybullet_data
+import yaml
 
 from src.v2.ball import (TABLE_TOP_Z, BALL_DYNAMICS, DISTRIBUTIONS, sample_serve, step_aero)
 from src.v2.referee import Referee
@@ -22,9 +23,11 @@ ENV_HZ = 100
 PHYSICS_DT = 1.0 / 1000.0
 SUBSTEPS = int(1.0 / ENV_HZ / PHYSICS_DT)          # 10
 MAX_EPISODE_STEPS = 200
+N_JOINTS = 8
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.join(_SRC_DIR, 'configs')
 ASSET_DIR = os.path.join(_SRC_DIR, 'assets')       # 档案区 URDF 拷贝(规格 §2, 不引用档案区路径)
+ROBOT_CFG = os.path.join(CONFIG_DIR, 'robot_return.yaml')
 
 
 class GoogleV1Env:
@@ -58,8 +61,34 @@ class GoogleV1Env:
             self.robot_id = p.loadURDF(
                 os.path.join(urdf_dir, 'combined_robot_paddle', 'urdf', 'combined_robot_paddle.urdf'),
                 basePosition=[0, -2.5, 0], physicsClientId=self.cid)
+            self._setup_robot_control()
         else:
             self.robot_id = None
+
+    def _setup_robot_control(self):
+        """按 configs/robot_return.yaml 初始化关节速度控制缓存(joint 顺序/限速/驱动力)。"""
+        with open(ROBOT_CFG, encoding='utf-8') as f:
+            cfg = yaml.safe_load(f)
+        names = {p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[1].decode(): i
+                 for i in range(p.getNumJoints(self.robot_id, physicsClientId=self.cid))}
+        self._joint_idx = [names[n] for n in cfg['joints']]
+        assert len(self._joint_idx) == N_JOINTS, f'关节名未全部匹配: {cfg["joints"]}'
+        self._vel_limits = np.asarray(cfg['velocity_limits'], dtype=float)
+        assert self._vel_limits.shape == (N_JOINTS,), 'velocity_limits 须为 8 维'
+        self._joint_force = [p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[10]
+                             for i in self._joint_idx]
+
+    def _apply_action(self, action):
+        """8 维速度指令(100Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。"""
+        if self.robot_id is None:
+            return
+        if action is None:
+            action = np.zeros(N_JOINTS, dtype=np.float32)
+        a = np.clip(np.asarray(action, dtype=float), -1.0, 1.0)
+        vel = a * self._vel_limits
+        p.setJointMotorControlArray(self.robot_id, self._joint_idx, p.VELOCITY_CONTROL,
+                                    targetVelocities=vel, forces=self._joint_force,
+                                    physicsClientId=self.cid)
 
     # ---------- 发球 ----------
     def _spawn_ball(self, start_rel, vel):
@@ -80,6 +109,9 @@ class GoogleV1Env:
             p.removeBody(self.ball_id, physicsClientId=self.cid)
         start, vel = sample_serve(self._dist, shape=self._shape)
         self.ball_id = self._spawn_ball(start, vel)
+        if self.robot_id is not None:
+            for i in self._joint_idx:               # 回默认位姿(URDF 初始全 0, spec §4)
+                p.resetJointState(self.robot_id, i, 0.0, physicsClientId=self.cid)
         self.state_machine.reset()
         self.referee.reset()
         self.step_count = 0
@@ -89,6 +121,7 @@ class GoogleV1Env:
     def step(self, action=None):
         if self.state_machine.is_terminal:
             raise RuntimeError(f'episode already done: {self.state_machine.state}')
+        self._apply_action(action)
         events = []
         for _ in range(SUBSTEPS):
             if self.ball_id is not None:
