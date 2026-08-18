@@ -1,4 +1,4 @@
-# platform/main_window.py
+# gui/main_window.py
 from PySide6.QtWidgets import (QMainWindow, QTabWidget, QWidget, QVBoxLayout,
                                 QPushButton, QDoubleSpinBox, QFormLayout, QLabel)
 from PySide6.QtCore import QThread, Signal

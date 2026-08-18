@@ -1,10 +1,10 @@
 # run_platform.py
 import sys
 from PySide6.QtWidgets import QApplication
-from platform.sim_runner import SimRunner
-from platform.data_recorder import DataRecorder
-from platform.physics_applier import PhysicsApplier
-from platform.main_window import MainWindow
+from gui.sim_runner import SimRunner
+from gui.data_recorder import DataRecorder
+from gui.physics_applier import PhysicsApplier
+from gui.main_window import MainWindow
 
 if __name__ == '__main__':
     app = QApplication(sys.argv)

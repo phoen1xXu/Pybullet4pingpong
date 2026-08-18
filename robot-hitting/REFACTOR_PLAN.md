@@ -2,7 +2,8 @@
 
 > 配套文档:[TRAINING_PIPELINE.md](TRAINING_PIPELINE.md)(训练迭代过程)/ `../model_lineage.png`(模型血缘图)
 > 本方案针对项目: `robot-hitting/`
-> 状态: **已评审完成,待实施** · 实施顺序建议: P0 → P1 → P2
+> 状态: **评审完成;P0 已实施**(commit `4405365`,分支 `refactor/p0`) · P1/P2 待实施,顺序建议不变
+> P0 冒烟复核结论见文末 **§6 P0 收尾记录**(2026-08-18)
 
 ---
 
@@ -177,7 +178,7 @@ v3→v4 复制出第二份环境、`PingPongServer`→`_urdf` 复制出第二份
 1. **清杀必崩死代码**(全部零引用):`robot_controller.py` 删三类 executor + 工厂 + scipy import(816→~350 行);`scene_setup.py` 删 `PingPongServer_urdf` 与 `IntelligentBallLauncher`;`trajectory_calculator.py` 删 `TrajectoryVisualizer`;删 `kinematics_manager.py` 及其 `get_instance()` 依赖(修复 per-process DIRECT client 泄漏)。验证:grep 零外部引用 + import 冒烟 + 改前打重构分支标签,`git log -S` 可回溯
 2. **孤儿与杂物**:`serving_env.py` 移 `docs/archive/`;删 `222.py`/`1.py`/`policy_agent.py`(0 字节)/`platform/widgets/`/`eval_visual.py`;v4 删死常量、v3 撤 DIAG 块、v4 `check_mirror_symmetry` 移 tools。验证:import 冒烟 + 重跑 eval_stage4_selfplay 与删除前一致
 3. **修复 train/eval 奖励与目标区间实质错位**(不改模型,只把评估对齐训练现实):`eval_stage4_selfplay.py:31-32` 覆盖值改训练实际 `3.5/35.0`、`TARGET_Y_RANGE=(0.45,1.05)`,删"必须手动同步"注释;`check_ready_pose.py` 幽灵属性修复。验证:重跑记录 outcome 表
-4. **GUI/演示默认权重提升**:`run_platform.py:12-13` 与 `platform/sim_runner.py:98` 的 stage0 → `sac_stage4b_spread`;`SimRunner` 加 `--model/--vecnorm` CLI。验证:启动 run_platform 确认加载 4b 权重
+4. **GUI/演示默认权重提升**:`run_platform.py:11-13` 与 `gui/sim_runner.py:100-102` 的 stage0 → **`sac_stage2a_wide`**。注意:全程最强 `sac_stage4b_spread` 是双臂自对弈 v4 环境产物,与单臂 v3 演示环境的 obs/动作空间不兼容,**无法在单臂 demo 加载**;故选单臂链最强 `sac_stage2a_wide`(83%)为准;`SimRunner` 加 `--model/--vecnorm` CLI。验证:启动 run_platform / `python gui/sim_runner.py` 确认加载 2a_wide 权重（另注:冒烟期发现 `platform/` 顶层包名与标准库 `platform` 冲突导致 GUI 入口不可运行,已改名 `gui/`,见 §6.1）
 5. **关闭静默失败模式**:`train_sac.py` 的 `else: model = SAC()` 静默回退改硬失败(缺失且未显式 `FRESH_START=True` 抛 FileNotFoundError)。验证:伪造路径触发报错;正常 RESUME 短训 5 分钟热启动可用
 6. **diffusion 止血**:`train_diffusion.py` output_dir 经 `_resolve` 锚根;`eval_diffusion.py` ckpt 默认改 `diffusion_ep300.pt`;`scripts/runs/` 产物迁 `runs/`。验证:`python -m scripts.eval_diffusion` 跑通
 
@@ -208,3 +209,37 @@ v3→v4 复制出第二份环境、`PingPongServer`→`_urdf` 复制出第二份
 3. **小步提交**:每个子步骤独立 commit,信息可 `git revert`;涉及删除的重构先打分支标签再动手
 4. **删除前证明**:任何删除动作执行前 `grep` 全库证明零引用,并保留在 git 历史中可 `log -S` 追溯
 5. **行号以现场为准**:本方案行号为审查快照,实施时先 `grep -n` 复核
+
+---
+
+## 6. P0 收尾记录 · 冒烟复核(2026-08-18)
+
+### 6.1 环境重建(运行级冒烟的前提)
+
+原 `.venv` 基解释器 Python 3.13 已被卸载且**从未装入任何依赖**(仅 pip),本机从未存在可用全量环境;训练权重为外部产出后拷入。已重建:
+
+- 新建 `.venv311`(Python 3.11.9,`py -3.11 -m venv`),写入 [requirements.txt](requirements.txt)
+- 关键版本决策:`stable-baselines3==2.3.2`(代码用 `reset_num_timesteps=`,2.4.0 起移除)、`gymnasium==0.29.1`、**`numpy>=2.0`**(各 `vec_normalize.pkl`/SAC zip 内含 numpy 2.x 格式 RNG,实测 1.26.4 反序列化报 `PCG64 is not a known BitGenerator module`)、`torch 2.13.0+cpu`
+- **pybullet 3.2.x 官方不再发布 Windows wheel**(仅 manylinux + sdist),Windows 必须源码编译(pip 会自动用 MSVC Build Tools);`pybullet_data` 非独立 PyPI 项目,由 pybullet 包内置提供
+
+### 6.2 冒烟结果(全部通过)
+
+| 项 | 结论 |
+|---|---|
+| py_compile(系统 3.11)全库 33 文件 | 通过 |
+| src + gui + 14 个 train/eval/scripts/tools 模块 import | 通过 |
+| `eval_stage4_selfplay`(4b,10 集,无渲染) | 每拍命中 97.4%(A 96.1%/B 98.6%),rally avg 14.7 → 与文档 97.7%/≈12 同量级 |
+| `gui.sim_runner` CLI(sac_stage2a_wide,20 集) | success 95%,outcome `hit_and_land_opponent 0.95 / missed 0.05`,落地 err 0.25m |
+| `train_sac` RESUME 缺失 | 正确抛 `FileNotFoundError`(未静默从零),报错文案与预期一致 |
+| `python -m scripts.eval_diffusion` | 跑通,落对方台率 80.5%,落地误差中位 0.165m,无 FileNotFoundError |
+
+### 6.3 冒烟抓到的真实问题(已顺手修复)
+
+1. **`platform/` 顶层包名与标准库 `platform` 冲突 → 已改名 `gui/`**:缺 `__init__.py` 时 `platform` 永远解析到标准库模块(`run_platform.py` 的 `from platform.sim_runner import ...` 根本无法运行,自初始提交即坏);补 `__init__.py` 后 torch 内部的 `platform.machine()` 又反过来被本地包抢占报 AttributeError。双向必崩,只能改名。`git mv platform gui` + 更新 `run_platform.py`(仅此一处引用)+ 三处文件头注释。
+2. **numpy 版本错配导致模型产物反序列化失败**:见 §6.1,已将 requirements 锁定 `numpy>=2.0`。
+
+### 6.4 遗留观察(非阻塞)
+
+- `scripts/eval_diffusion.py` 的「Miss 分区」统计块因缩进位于每次挥拍循环内,每次 miss 都重复整块打印(29 次),最终统计数值正确,仅打印冗余;建议后续 P1/P2 顺手修复
+- 中文输出在控制台呈现为乱码(GBK 终端 vs UTF-8),仅显示问题无碍逻辑
+- 旧 `.venv`(3.13 空壳)待确认后可删除回收空间

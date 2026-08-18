@@ -1,4 +1,4 @@
-# platform/physics_applier.py
+# gui/physics_applier.py
 import pybullet as p
 from src.config import PhysicsConstants
 

@@ -1,4 +1,4 @@
-# platform/data_recorder.py
+# gui/data_recorder.py
 import numpy as np
 import csv
 
