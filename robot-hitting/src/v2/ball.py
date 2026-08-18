@@ -27,6 +27,13 @@ GAUSS_SIGMA_DIV = 10.0
 
 # --- Table VII 球分布(六档全文)---
 # 每档: 初速 xyz / 起点 xyz 的 [min, max]; 落点包络 xy 为校验/可视化用
+# velocity_offset: 论文正文定义(§16.1/Fig.15)"仅把 y 速度整体平移、y 速度直方图与基线
+# 脱节(disjoint)", 无表列数值 → 工程决议(2026-08-18): vy 平移 +0.8 m/s (变慢);
+# 起点 z 同步抬升 0.05m —— 等效"抛球机改轮速时同机构调出射角"(vy 变慢 → 过网飞行
+# 时间拉长 → z 下降更多, 不抬 z 则过网失败率 ~2.5% 且拒采按 vel_y 硬截断分布形态)。
+# 实测(40 seed × n=40, test_velocity_offset.py): 首样本即过网、0 重采。
+VELOCITY_OFFSET = 0.8
+VELOCITY_OFFSET_Z_RAISE = 0.05
 DISTRIBUTIONS = {
     'baseline': dict(
         vel_x=(-0.44, 0.44), vel_y=(-7.25, -6.47), vel_z=(-0.24, 0.46),
@@ -49,6 +56,14 @@ DISTRIBUTIONS = {
         start_x=(0.15, 0.55), start_y=(1.01, 1.57), start_z=(0.25, 0.64),
         land_x=(0.18, 0.62), land_y=(-1.26, -0.33)),
 }
+
+# velocity_offset = baseline 派生: vy 平移 + 起点 z 抬升(其余四维原样)
+_vo = dict(DISTRIBUTIONS['baseline'])
+_lo, _hi = _vo['vel_y']
+_vo['vel_y'] = (_lo + VELOCITY_OFFSET, _hi + VELOCITY_OFFSET)
+_lo, _hi = _vo['start_z']
+_vo['start_z'] = (_lo + VELOCITY_OFFSET_Z_RAISE, _hi + VELOCITY_OFFSET_Z_RAISE)
+DISTRIBUTIONS['velocity_offset'] = _vo
 
 
 def _sample(lo, hi, shape):
