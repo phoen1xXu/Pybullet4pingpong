@@ -1,9 +1,7 @@
-"""Stage 1 模型评估: 跑 A/B/C 三档, 与 baseline 对比。
+"""Stage 2a 模型评估: 跑 A/B/C/D/E 五档泛化, 与 baseline 对比。
 
-Baseline (Stage 0):
-  A 训练点         85.0%
-  B X 插值         75.0%
-  C Y 分布外        8.3%   <- Stage 1 主要要改善的
+默认权重 = runs/sac_stage2a_wide(见下方 MODEL_PATH)。注: 标题曾误写
+"Stage 1" 但权重实为 Stage 2a —— 已修正; 五档区间即 stage2a 的训练/扩展分布。
 """
 import os
 import sys

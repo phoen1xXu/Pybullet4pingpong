@@ -116,7 +116,7 @@ SAC 主链是**课程式单链迭代**:每一步从上一个 `final_model.zip` �
 
 - **`stage4_selfplay_20260730_193930`**(旧脚本):首个自对弈训练,500k 步,monitor 25.6 万回合,rally 1.65→2.15。
 - **`sac_stage4_selfplay`**(旧名 `train_stage4_selfplay_fixed.py`):**关键修复——必须加载继承链上的 VecNormalize**,否则策略收到未归一化 obs,出现 90% missed(见 §6 教训 1);不加载 v3 replay(奖励语义不同)。命中 75.3%,rally 2.7、max 20。
-- **`sac_stage4b_target`**(前身 RUN_NAME):target 化自对弈,150k 步,命中 **84.7%**,rally 5.2。此时 target 通道在 v4 奖励下被成功激活。
+- **`sac_stage4b_target`**(前身 RUN_NAME):target 化自对弈,150k 步,命中 **84.7%**,rally 5.2。此时 target 通道在 v4 奖励下被成功激活。复现脚本 `train_sac_stage4a.py`(P1.4 补入,历史权重随链入库)。
 
 ### Stage 4B — 当前最强(`sac_stage4b_spread`, `train_stage4_selfplay.py`)
 

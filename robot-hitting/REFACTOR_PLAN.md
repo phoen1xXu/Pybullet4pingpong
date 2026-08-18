@@ -255,7 +255,8 @@ v3→v4 复制出第二份环境、`PingPongServer`→`_urdf` 复制出第二份
 | P1.5a 几何单一真相源 TableGeometry | ✅ | `736ea92` |
 | P1.5b 轨迹计算器收敛 + physics parity pytest | ✅ | `bc0f058` |
 | P1.3a LaunchConfig 废除 monkey-patch | ✅ | `7de5e60` |
-| P1.3b sb3_training.py + 薄启动器 | ✅ | 步骤1 `ae9f6b9`, 步骤2 (本提交) |
+| P1.3b sb3_training.py + 薄启动器 | ✅ | 步骤1 `ae9f6b9`, 步骤2 `dfde771` |
+| P1.4 血缘链完整性 + stage 命名收敛 | ✅ | (本提交) |
 | P1.3b sb3_training.py + 薄启动器 | ⬜ | |
 | P1.2 env 基类抽取 | ⬜ 推迟(改 env 行为前再做) | |
 | P1.4 血缘链完整性 + stage 命名收敛 | ⬜ | |
