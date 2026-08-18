@@ -114,7 +114,23 @@ class HittingEnvV3(gym.Env):
         self.predicted_trajectory = None
         self._hit_happened = False
         self._ball_vel_after_hit = None
+        self._on_step = None      # GUI 逐帧采集钩子（SimRunner 交互式/绘图用）
+        self._sim_t = 0.0         # 帧计数时间，仅用于 GUI 曲线横轴
 
+    def _emit_snapshot(self):
+        """逐物理步向 GUI 推送状态快照；没挂回调时零开销。"""
+        cb = self._on_step
+        if cb is None or self.ball_id is None:
+            return
+        try:
+            pos, _ = p.getBasePositionAndOrientation(self.ball_id, self.physics_client_id)
+            vel, _ = p.getBaseVelocity(self.ball_id, self.physics_client_id)
+        except p.error:
+            return
+        jp, jv = self.robot_controller.get_joint_states()
+        cb({'t': self._sim_t,
+            'ball_pos': list(pos), 'ball_vel': list(vel),
+            'joint_pos': list(jp[:8]), 'joint_vel': list(jv[:8])})
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
@@ -153,6 +169,7 @@ class HittingEnvV3(gym.Env):
 
         self._hit_happened = False
         self._ball_vel_after_hit = None
+        self._sim_t = 0.0
         observation = self._generate_observation()
         info = {'predicted_trajectory_len': len(self.predicted_trajectory) if self.predicted_trajectory else 0}
 
@@ -164,6 +181,8 @@ class HittingEnvV3(gym.Env):
         for _ in range(self.INITIAL_OBS_STEPS):
             p.stepSimulation(physicsClientId=self.physics_client_id)
             self.server.update_aerodynamics()
+            self._sim_t += self.SIM_TIME_STEP
+            self._emit_snapshot()
             if self.render_mode == 'human':
                 time.sleep(self.SIM_TIME_STEP)
 
@@ -218,6 +237,8 @@ class HittingEnvV3(gym.Env):
             self.robot_controller.set_joint_positions(target_q.tolist())
             p.stepSimulation(physicsClientId=self.physics_client_id)
             self.server.update_aerodynamics()
+            self._sim_t += self.SIM_TIME_STEP
+            self._emit_snapshot()
 
             if watch_collision and not self._hit_happened:
                 event = self.server.check_and_record_collision(self.ball_id, self.scene_object_map)
@@ -334,6 +355,8 @@ class HittingEnvV3(gym.Env):
             for _ in range(self.POST_EPISODE_DWELL_STEPS):
                 p.stepSimulation(physicsClientId=self.physics_client_id)
                 self.server.update_aerodynamics()
+                self._sim_t += self.SIM_TIME_STEP
+                self._emit_snapshot()
                 time.sleep(self.SIM_TIME_STEP)
 
         reward, info = self._calculate_reward(outcome, hit_point, swing_velocity, landing_pos)

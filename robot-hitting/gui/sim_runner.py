@@ -23,9 +23,11 @@ class SimRunner:
 
         render_mode = "human" if render else None
 
+        raw_envs = []
         def _make():
             env = HittingEnvV3(render_mode=render_mode, verbose=False)
             env.reset(seed=seed)
+            raw_envs.append(env)
             return env
 
         vec_env = DummyVecEnv([_make])
@@ -36,20 +38,29 @@ class SimRunner:
         vec_env.norm_reward = False     # 训练时也没归一化 reward
 
         self.env = vec_env
+        self.env_raw = raw_envs[0]      # GUI 系需要直连 pybullet 的地方（physics_client_id 等）用这个
         self.model = SAC.load(model_path, device="cpu")
 
-    def run_episode(self, verbose: bool = True) -> dict:
-        obs = self.env.reset()
-        total_reward, steps = 0.0, 0
-        info = {}
-        while True:
-            action, _ = self.model.predict(obs, deterministic=True)
-            obs, rewards, dones, infos = self.env.step(action)
-            total_reward += float(rewards[0])
-            steps += 1
-            if dones[0]:
-                info = infos[0]
-                break
+    def run_episode(self, verbose: bool = True,
+                    serve_params=None, return_target_2d=None,
+                    on_step=None, on_event=None) -> dict:
+        # GUI 契约：SimThread 会传 serve_params/on_event。标准随机发球模式下
+        # serve_params 暂不生效（自定义发球流是后续工作），on_event 暂无事件源。
+        self.env_raw._on_step = on_step
+        try:
+            obs = self.env.reset()
+            total_reward, steps = 0.0, 0
+            info = {}
+            while True:
+                action, _ = self.model.predict(obs, deterministic=True)
+                obs, rewards, dones, infos = self.env.step(action)
+                total_reward += float(rewards[0])
+                steps += 1
+                if dones[0]:
+                    info = infos[0]
+                    break
+        finally:
+            self.env_raw._on_step = None
 
         result = {
             "steps": steps,

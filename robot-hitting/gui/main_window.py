@@ -102,7 +102,7 @@ class MainWindow(QMainWindow):
             c.setData(t, q)
 
     def _on_done(self, result):
-        self.status.setText(f"完成: {result['info'].get('outcome')} reward={result['reward']:.2f}")
+        self.status.setText(f"完成: {result['outcome']} reward={result['total_reward']:.2f}")
 
     def _on_apply_physics(self):
         self.applier.apply({

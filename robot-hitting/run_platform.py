@@ -14,7 +14,7 @@ if __name__ == '__main__':
         render=True,
     )
     recorder = DataRecorder()
-    applier = PhysicsApplier(runner.env)
+    applier = PhysicsApplier(runner.env_raw)
     win = MainWindow(runner, recorder, applier)
     win.resize(500, 700)
     win.show()
