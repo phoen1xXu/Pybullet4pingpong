@@ -1,0 +1,52 @@
+# src/v2/tests/test_env_smoke.py
+"""GoogleV1Env 骨架冒烟: 发球→事件→状态机→终局的整链(无机器人, 无奖励/动作)。
+
+随机性由 seed 固定; 断言的只是"回合总能终结、事件确实产生、状态机语义闭合"。
+"""
+import pytest
+
+from src.v2.env import GoogleV1Env, MAX_EPISODE_STEPS, CONFIG_DIR
+
+
+def run_episode(seed):
+    env = GoogleV1Env(render=False, with_robot=False)   # urdf_dir 默认 assets/(规格 §2)
+    env.reset(seed=seed)
+    events_seen = []
+    final = None
+    try:
+        for _ in range(MAX_EPISODE_STEPS):
+            _, _, done, _, info = env.step()
+            events_seen.extend(info.get('events') or [])
+            if done:
+                final = info
+                break
+        return final, events_seen, env.state_machine.state
+    finally:
+        env.close()
+
+
+@pytest.mark.parametrize('seed', [7, 42, 20260818])
+def test_episode_terminates_with_semantic_outcome(seed):
+    final, events, state = run_episode(seed)
+    assert final is not None, f"seed={seed} 200 步内未终结"
+    assert final['outcome'] in ('DONE_P1_LOSEPOINT', 'DONE_P1_WINPOINT'), final
+    assert events, f"seed={seed} 全程无任何接触事件, 物理通路应已失效"
+    # 发球至少发生一次本体侧弹起(正常起手), 或已判输(坏球)
+    assert state.startswith('DONE_') or state in ('P1_TABLE', 'P1_PADDLE', 'P1_NET', 'P2_TABLE'), state
+
+
+def test_no_robot_always_lose():
+    """无机器人挡拍 → 无论球打到哪, 结果必为 LOSEPOINT。"""
+    for seed in (7, 42):
+        final, _, _ = run_episode(seed)
+        assert final['outcome'] == 'DONE_P1_LOSEPOINT', final
+
+
+def test_reset_starts_clean():
+    env = GoogleV1Env(render=False, with_robot=False)
+    try:
+        info = env.reset(seed=1)
+        assert env.state_machine.state == 'P1_LAUNCH'
+        assert not env.state_machine.is_terminal
+    finally:
+        env.close()

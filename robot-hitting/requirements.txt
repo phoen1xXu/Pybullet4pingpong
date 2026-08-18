@@ -24,3 +24,4 @@ PySide6
 pyqtgraph==0.14.0   # GUI 数据曲线 tab（窗口构造即 import，缺了直接崩）
 matplotlib
 tqdm
+PyYAML   # src/v2 配置(状态机迁移表等, 单一真相源 configs/*.yaml)

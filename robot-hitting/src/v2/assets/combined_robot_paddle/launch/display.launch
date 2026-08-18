@@ -1,0 +1,51 @@
+<launch>
+  <arg name="model" default="combined_robot_paddle"/>
+  
+  <!-- 加载机器人描述 -->
+  <param name="robot_description" 
+         textfile="$(find combined_robot_paddle)/urdf/combined_robot_paddle.urdf" />
+  
+  <!-- 关节状态发布器GUI -->
+  <node name="joint_state_publisher_gui"
+        pkg="joint_state_publisher_gui"
+        type="joint_state_publisher_gui">
+    <!-- 加载关节配置 -->
+    <rosparam file="$(find combined_robot_paddle)/config/joint_names_combined_robot_paddle.yaml" command="load"/>
+    <!-- 设置关节限制 -->
+    <param name="use_mimic_tag" value="false"/>
+    <param name="use_smallest_joint_limits" value="true"/>
+    <!-- 设置球拍相关的固定关节不显示在GUI中 -->
+    <rosparam param="zeros">
+      ee_to_paddle_joint: 0.0
+      handle_to_face_joint: 0.0
+      face_to_red_rubber_joint: 0.0
+      face_to_black_rubber_joint: 0.0
+    </rosparam>
+  </node>
+  
+  <!-- 机器人状态发布器 -->
+  <node name="robot_state_publisher"
+        pkg="robot_state_publisher"
+        type="robot_state_publisher">
+    <param name="publish_frequency" type="double" value="50.0"/>
+    <param name="ignore_timestamp" value="true"/>
+  </node>
+  
+  <!-- 启动RViz -->
+  <node name="rviz"
+        pkg="rviz"
+        type="rviz"
+        args="-d $(find combined_robot_paddle)/rviz/combined_robot_paddle.rviz"
+        output="screen"/>
+        
+  <!-- TF变换（用于可视化） -->
+  <node pkg="tf" type="static_transform_publisher" name="world_to_rail"
+        args="0 0 0 0 0 0 world rail_base_left 100"/>
+        
+  <!-- 乒乓球拍末端TF标记 -->
+  <node pkg="tf" type="static_transform_publisher" name="paddle_tip_marker"
+        args="0 0 0 0 0 0 red_rubber_link paddle_tip 100"/>
+        
+  <!-- 可选：显示球拍坐标系 -->
+  <param name="display_paddle_frames" value="true"/>
+</launch>

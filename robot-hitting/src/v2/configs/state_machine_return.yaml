@@ -1,0 +1,57 @@
+# 回球任务状态机迁移表(论文 REF §3.2, 逐条枚举 (state,event) → next_state)
+# 未列出的任何 (state, event) 组合 → DONE_P1_LOSEPOINT("All other sequences lead to DONE P1 LOSEPOINT")
+# 事件: TABLE_ARM(球触本侧台 y<0) TABLE_OPP(触对方台 y>0) PADDLE_ARM(触拍) NET(触网) GROUND(触地)
+states:
+  - P1_LAUNCH
+  - P1_TABLE
+  - P1_PADDLE
+  - P1_NET
+  - P2_TABLE
+  - DONE_P1_WINPOINT
+  - DONE_P1_LOSEPOINT
+
+events:
+  - TABLE_ARM
+  - TABLE_OPP
+  - PADDLE_ARM
+  - NET
+  - GROUND
+
+terminal:
+  - DONE_P1_WINPOINT
+  - DONE_P1_LOSEPOINT
+
+transitions:
+  # 发球阶段: 首触本侧台为正常; 触对方台/网/地/拍均为坏球
+  P1_LAUNCH:
+    TABLE_ARM: P1_TABLE
+    TABLE_OPP: DONE_P1_LOSEPOINT
+    NET: DONE_P1_LOSEPOINT
+    GROUND: DONE_P1_LOSEPOINT
+    PADDLE_ARM: DONE_P1_LOSEPOINT
+  # 本侧台弹起后: 击到拍 → 主序列; 二次弹本侧(=漏接双弹)或球过网未击 → 输
+  P1_TABLE:
+    PADDLE_ARM: P1_PADDLE
+    TABLE_ARM: DONE_P1_LOSEPOINT
+    TABLE_OPP: DONE_P1_LOSEPOINT
+    NET: DONE_P1_LOSEPOINT
+    GROUND: DONE_P1_LOSEPOINT
+  # 击球后: 落对方台 → 赢; 先触网后落对方台 → 网变体; 回自身半台/落地 → 输
+  P1_PADDLE:
+    TABLE_OPP: P2_TABLE
+    NET: P1_NET
+    TABLE_ARM: DONE_P1_LOSEPOINT
+    GROUND: DONE_P1_LOSEPOINT
+  # 网变体: 触网后过网落对方台 → 赢; 否则输(二次触网 / 落本侧 / 落地)
+  P1_NET:
+    TABLE_OPP: P2_TABLE
+    TABLE_ARM: DONE_P1_LOSEPOINT
+    NET: DONE_P1_LOSEPOINT
+    GROUND: DONE_P1_LOSEPOINT
+  # 对方台落地即定胜负(WINPOINT 由环境收到该状态后终结)
+  P2_TABLE:
+    PADDLE_ARM: DONE_P1_WINPOINT
+    TABLE_ARM: DONE_P1_WINPOINT
+    TABLE_OPP: DONE_P1_WINPOINT
+    NET: DONE_P1_WINPOINT
+    GROUND: DONE_P1_WINPOINT

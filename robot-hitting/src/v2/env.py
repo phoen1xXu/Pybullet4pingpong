@@ -1,0 +1,115 @@
+# src/v2/env.py — GoogleV1Env (M0.5 骨架)
+"""论文口径回球任务环境骨架(REF §3 仿真器组件)。
+
+M0.5 范围: 场景(spawn) + 时钟(100Hz 策略 / 1ms 物理子步) + 发球(Table VII 分布)
++ 裁判(接触事件) + 状态机(胜负判定)。奖励/观测/动作规格后续里程碑接入。
+
+- 物理: 台面/机器人 URDF 来自档案区拷贝(见 spec §2 assets), pybullet 1/1000 子步,
+  球开 CCD 缓解穿网(REF 校准准则 3), 每子步施加 Cd=0.47 风阻(REF §3.5)。
+- 胜负: 状态机进入 DONE_* 即 done; P2_TABLE 后随下一事件落定 WINPOINT。
+"""
+import os
+
+import numpy as np
+import pybullet as p
+import pybullet_data
+
+from src.v2.ball import (TABLE_TOP_Z, BALL_DYNAMICS, DISTRIBUTIONS, sample_serve, step_aero)
+from src.v2.referee import Referee
+from src.v2.state_machine import StateMachine
+
+ENV_HZ = 100
+PHYSICS_DT = 1.0 / 1000.0
+SUBSTEPS = int(1.0 / ENV_HZ / PHYSICS_DT)          # 10
+MAX_EPISODE_STEPS = 200
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_DIR = os.path.join(_SRC_DIR, 'configs')
+ASSET_DIR = os.path.join(_SRC_DIR, 'assets')       # 档案区 URDF 拷贝(规格 §2, 不引用档案区路径)
+
+
+class GoogleV1Env:
+    def __init__(self, render=False, with_robot=False, dist='baseline', shape='gauss',
+                 state_machine_cfg=None, urdf_dir=None):
+        self._render = render
+        self._with_robot = with_robot
+        self._dist = DISTRIBUTIONS[dist]
+        self._shape = shape
+        self.urdf_dir = urdf_dir or ASSET_DIR
+        self.pb = p
+        self.cid = p.connect(p.GUI if render else p.DIRECT)
+        self._load_scene(self.urdf_dir)
+        p.setGravity(0, 0, -9.81, physicsClientId=self.cid)
+        p.setTimeStep(PHYSICS_DT, physicsClientId=self.cid)
+        self.state_machine = StateMachine.from_yaml(
+            state_machine_cfg or os.path.join(CONFIG_DIR, 'state_machine_return.yaml'))
+        self.referee = Referee(p, self.table_id, self.plane_id, self.robot_id, cid=self.cid)
+        self.ball_id = None
+        self.step_count = 0
+        self.sim_t = 0.0
+
+    # ---------- 场景 ----------
+    def _load_scene(self, urdf_dir):
+        p.setAdditionalSearchPath(pybullet_data.getDataPath(), physicsClientId=self.cid)
+        self.plane_id = p.loadURDF('plane.urdf', physicsClientId=self.cid)
+        self.table_id = p.loadURDF(
+            os.path.join(urdf_dir, 'table', 'pingpong_table5.urdf'),
+            basePosition=[0, 0, 0], physicsClientId=self.cid)
+        if self._with_robot:
+            self.robot_id = p.loadURDF(
+                os.path.join(urdf_dir, 'combined_robot_paddle', 'urdf', 'combined_robot_paddle.urdf'),
+                basePosition=[0, -2.5, 0], physicsClientId=self.cid)
+        else:
+            self.robot_id = None
+
+    # ---------- 发球 ----------
+    def _spawn_ball(self, start_rel, vel):
+        """start_rel: z 相对台面。按 Table VIII Tuned 应用动力学参数。"""
+        world_pos = [float(start_rel[0]), float(start_rel[1]), TABLE_TOP_Z + float(start_rel[2])]
+        bid = p.loadURDF(os.path.join(self.urdf_dir, 'ball', 'urdf', 'ball.urdf'),
+                         basePosition=world_pos, physicsClientId=self.cid)
+        p.resetBaseVelocity(bid, vel.tolist(), [0, 0, 0], physicsClientId=self.cid)
+        p.changeDynamics(bid, -1, **BALL_DYNAMICS, physicsClientId=self.cid)
+        p.changeDynamics(bid, -1, ccdSweptSphereRadius=0.02, physicsClientId=self.cid)
+        return bid
+
+    # ---------- Gym API ----------
+    def reset(self, seed=None, options=None):
+        if seed is not None:
+            np.random.seed(seed)
+        if self.ball_id is not None:
+            p.removeBody(self.ball_id, physicsClientId=self.cid)
+        start, vel = sample_serve(self._dist, shape=self._shape)
+        self.ball_id = self._spawn_ball(start, vel)
+        self.state_machine.reset()
+        self.referee.reset()
+        self.step_count = 0
+        self.sim_t = 0.0
+        return self._obs_placeholder(), {}
+
+    def step(self, action=None):
+        if self.state_machine.is_terminal:
+            raise RuntimeError(f'episode already done: {self.state_machine.state}')
+        events = []
+        for _ in range(SUBSTEPS):
+            if self.ball_id is not None:
+                step_aero(self.pb, [self.ball_id], cid=self.cid)
+            p.stepSimulation(physicsClientId=self.cid)
+            self.sim_t += PHYSICS_DT
+        if self.ball_id is not None:
+            events = self.referee.step(self.ball_id)
+        info = {'state': self.state_machine.state, 'events': events}
+        for ev in events:
+            self.state_machine.transition(ev)
+            info['state'] = self.state_machine.state
+        self.step_count += 1
+        done = self.state_machine.is_terminal or self.step_count >= MAX_EPISODE_STEPS
+        if done:
+            info['outcome'] = self.state_machine.outcome or (
+                'DONE_P1_LOSEPOINT' if self.step_count >= MAX_EPISODE_STEPS else None)
+        return self._obs_placeholder(), 0.0, done, False, info
+
+    def _obs_placeholder(self):
+        return np.zeros(1, dtype=np.float32)
+
+    def close(self):
+        p.disconnect(self.cid)

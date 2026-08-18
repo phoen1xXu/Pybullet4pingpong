@@ -1,0 +1,73 @@
+# src/v2/ball.py
+"""球模型与发球分布(论文 Table VII/VIII 数值, 见 docs/reference_deepmind_pingpong_rss2023.md §16)。
+
+数值与 tools/ 下的校准脚本一致; P1 落地时统一迁移为 src/v2/configs/ball_baseline.yaml(单一真相源)。
+坐标系: z 相对台面上表面; 台面高 0.76m 见 src/v2/env.py。
+"""
+import numpy as np
+
+# --- 球物理常量(Table VIII Tuned 列 + REF §3.5)---
+G = 9.81
+RHO, CD, RADIUS, MASS = 1.225, 0.47, 0.020, 0.0027
+A_CROSS = np.pi * RADIUS ** 2
+BALL_DYNAMICS = dict(         # Table VIII Tuned: changeDynamics 参数
+    restitution=0.9, lateralFriction=0.1, rollingFriction=0.1,
+    spinningFriction=0.1, linearDamping=0.0, angularDamping=0.0)
+
+# --- 表高 ---
+TABLE_TOP_Z = 0.76
+
+# --- Table VII 球分布(六档全文)---
+# 每档: 初速 xyz / 起点 xyz 的 [min, max]; 落点包络 xy 为校验/可视化用
+DISTRIBUTIONS = {
+    'baseline': dict(
+        vel_x=(-0.44, 0.44), vel_y=(-7.25, -6.47), vel_z=(-0.24, 0.46),
+        start_x=(0.30, 0.41), start_y=(1.47, 1.94), start_z=(0.55, 0.61),
+        land_x=(0.18, 0.42), land_y=(-0.73, -0.37)),
+    'medium': dict(
+        vel_x=(-0.55, 0.55), vel_y=(-7.45, -6.27), vel_z=(-0.42, 0.63),
+        start_x=(0.28, 0.43), start_y=(1.35, 2.05), start_z=(0.54, 0.63),
+        land_x=(0.12, 0.48), land_y=(-0.82, -0.28)),
+    'wide': dict(
+        vel_x=(-0.87, 0.87), vel_y=(-8.04, -5.68), vel_z=(-0.95, 1.16),
+        start_x=(0.20, 0.51), start_y=(1.00, 2.40), start_z=(0.50, 0.67),
+        land_x=(-0.26, 0.66), land_y=(-1.09, 0.0)),
+    'tiny': dict(
+        vel_x=(-0.05, 0.05), vel_y=(-6.90, -6.80), vel_z=(0.41, 0.42),
+        start_x=(0.30, 0.31), start_y=(1.78, 1.79), start_z=(0.57, 0.58),
+        land_x=(0.18, 0.42), land_y=(-0.73, -0.37)),
+    'thrower2': dict(
+        vel_x=(-0.90, 0.90), vel_y=(-9.40, -5.00), vel_z=(-1.20, 1.50),
+        start_x=(0.15, 0.55), start_y=(1.01, 1.57), start_z=(0.25, 0.64),
+        land_x=(0.18, 0.62), land_y=(-1.26, -0.33)),
+}
+
+
+def _sample(lo, hi, shape):
+    """shape='uniform': 区间内均匀; 'gauss': 截断高斯(σ=区间宽/5, 与真实抛球机更近)。"""
+    if shape == 'uniform':
+        return np.random.uniform(lo, hi)
+    sigma = (hi - lo) / 5.0
+    while True:
+        v = np.random.normal((lo + hi) / 2.0, sigma)
+        if lo <= v <= hi:
+            return v
+
+
+def sample_serve(d, shape='gauss'):
+    """返回 (起点3, 初速3); z 为相对台面高度。"""
+    start = np.array([_sample(*d[f'start_{c}'], shape) for c in 'xyz'])
+    vel = np.array([_sample(*d[f'vel_{c}'], shape) for c in 'xyz'])
+    return start, vel
+
+
+def step_aero(pb, ball_ids, cid=None):
+    """每物理子步施加风阻 F = 0.5·ρ·Cd·A·|v|·v(REF §3.5, 默认无 Magnus)。"""
+    kw = {'physicsClientId': cid} if cid is not None else {}
+    for bid in ball_ids:
+        pos, _ = pb.getBasePositionAndOrientation(bid, **kw)
+        vel, _ = pb.getBaseVelocity(bid, **kw)
+        speed = float(np.linalg.norm(vel))
+        if speed > 1e-6:
+            f = -(0.5 * RHO * CD * A_CROSS) * speed * np.array(vel)
+            pb.applyExternalForce(bid, -1, f, pos, pb.WORLD_FRAME, **kw)

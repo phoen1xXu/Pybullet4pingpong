@@ -1,0 +1,566 @@
+<?xml version="1.0"?>
+<robot name="combined_robot_paddle">
+
+  <!-- ======================================================== -->
+  <!--               滑轨部分：左/右侧基座导轨                   -->
+  <!-- ======================================================== -->
+  <link name="rail_base_left">
+    <visual>
+      <geometry>
+        <box size="0.1 2.2 0.22"/>
+      </geometry>
+      <origin xyz="-2.05 0 0.11" rpy="0 0 0"/>
+      <material name="gray">
+        <color rgba="0.7 0.7 0.7 1"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="0.1 2.2 0.22"/>
+      </geometry>
+      <origin xyz="-2.05 0 0.11" rpy="0 0 0"/>
+    </collision>
+    <inertial>
+      <mass value="27.0"/>
+      <origin xyz="-2.05 0 0.17" rpy="0 0 0"/>
+      <inertia ixx="10.91" ixy="0" ixz="0" iyy="0.045" iyz="0" izz="10.91"/>
+    </inertial>
+  </link>
+
+  <link name="rail_base_right">
+    <visual>
+      <geometry>
+        <box size="0.1 2.2 0.22"/>
+      </geometry>
+      <origin xyz="0 0 0.11" rpy="0 0 0"/>
+      <material name="gray">
+        <color rgba="0.7 0.7 0.7 1"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="0.1 2.2 0.22"/>
+      </geometry>
+      <origin xyz="0 0 0.11" rpy="0 0 0"/>
+    </collision>
+    <inertial>
+      <mass value="27.0"/>
+      <origin xyz="0 0 0.17" rpy="0 0 0"/>
+      <inertia ixx="10.91" ixy="0" ixz="0" iyy="0.045" iyz="0" izz="10.91"/>
+    </inertial>
+  </link>
+
+  <!-- ======================================================== -->
+  <!--                     滑轨部分：Y轴横梁                    -->
+  <!-- ======================================================== -->
+  <link name="y_slider">
+    <visual>
+      <geometry>
+        <box size="4.2 0.15 0.05"/>
+      </geometry>
+      <material name="blue">
+        <color rgba="0.2 0.2 0.8 1"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="4.2 0.15 0.05"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <mass value="10.0"/>
+      <inertia ixx="0.0208" ixy="0.0" ixz="0.0" iyy="14.702" iyz="0.0" izz="14.719"/>
+    </inertial>
+  </link>
+
+  <!-- ======================================================== -->
+  <!--                     滑轨部分：X轴滑块                    -->
+  <!-- ======================================================== -->
+  <link name="x_slider">
+    <visual>
+      <geometry>
+        <box size="0.2 0.15 0.5"/>
+      </geometry>
+      <material name="red">
+        <color rgba="0.8 0.2 0.2 1"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="0.2 0.15 0.5"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <mass value="20.0"/>
+      <inertia ixx="0.454" ixy="0" ixz="0" iyy="0.483" iyz="0" izz="0.104"/>
+    </inertial>
+  </link>
+
+  <!-- ======================================================== -->
+  <!--                   滑轨部分：倒L型平台                    -->
+  <!-- ======================================================== -->
+  <link name="inverted_l_platform">
+    <visual name="vertical_part">
+      <geometry>
+        <box size="0.4 0.05 0.5"/>
+      </geometry>
+      <origin xyz="0 0.025 0" rpy="0 0 0"/>
+      <material name="green">
+        <color rgba="0.2 0.8 0.2 1"/>
+      </material>
+    </visual>
+    <visual name="horizontal_part">
+      <geometry>
+        <box size="0.4 0.3 0.05"/>
+      </geometry>
+      <origin xyz="0 0.15 0.275" rpy="0 0 0"/>
+      <material name="dark_green">
+        <color rgba="0.15 0.6 0.15 1"/>
+      </material>
+    </visual>
+    <visual name="mounting_mark">
+      <geometry>
+        <cylinder radius="0.08" length="0.001"/>
+      </geometry>
+      <origin xyz="0 0.15 0.3005" rpy="0 0 0"/>
+      <material name="white">
+        <color rgba="1.0 1.0 1.0 1.0"/>
+      </material>
+    </visual>
+    <collision name="vertical_collision">
+      <geometry>
+        <box size="0.4 0.05 0.5"/>
+      </geometry>
+      <origin xyz="0 0.025 0" rpy="0 0 0"/>
+    </collision>
+    <collision name="horizontal_collision">
+      <geometry>
+        <box size="0.4 0.3 0.05"/>
+      </geometry>
+      <origin xyz="0 0.15 0.275" rpy="0 0 0"/>
+    </collision>
+    <inertial>
+      <mass value="6.0"/>
+      <origin xyz="0 0.1 0.125" rpy="0 0 0"/>
+      <inertia ixx="0.35" ixy="0" ixz="0" iyy="0.4" iyz="0" izz="0.25"/>
+    </inertial>
+  </link>
+
+  <!-- ======================================================== -->
+  <!--                   机械臂部分：链接定义                   -->
+  <!-- ======================================================== -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="-0.0202952475181929 -2.72389024561414E-05 0.0738831617102744" rpy="0 0 0"/>
+      <mass value="3.54775843243745"/>
+      <inertia ixx="0.0112647397512204" ixy="3.44597730291687E-06" ixz="-7.67892786948233E-05"
+               iyy="0.0174765005948421" iyz="2.19470272492435E-07" izz="0.0149456161577194"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/base_link.STL"/>
+      </geometry>
+      <material name="arm_white">
+        <color rgba="1 1 1 1"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/base_link.STL"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="link2">
+    <inertial>
+      <origin xyz="0.00622204011732317 0.000595989177001619 0.0765781296215688" rpy="0 0 0"/>
+      <mass value="3.17069480897823"/>
+      <inertia ixx="0.0188511095660674" ixy="1.90764130352679E-05" ixz="0.000153964806706016"
+               iyy="0.0139541300364078" iyz="-0.000218351893754037" izz="0.0135853265863273"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link2.STL"/>
+      </geometry>
+      <material name="arm_white">
+        <color rgba="1 1 1 1"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link2.STL"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="link3">
+    <inertial>
+      <origin xyz="-0.0087020700048713 0.122151901975392 -0.0532074170605989" rpy="0 0 0"/>
+      <mass value="2.51530861175765"/>
+      <inertia ixx="0.0313003261976771" ixy="0.000369192938171102" ixz="2.19100316724215E-05"
+               iyy="0.00700702795399728" iyz="0.000853854693797772" izz="0.026918996616172"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link3.STL"/>
+      </geometry>
+      <material name="arm_white">
+        <color rgba="1 1 1 1"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link3.STL"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="link4">
+    <inertial>
+      <origin xyz="-0.00529739118380588 -0.00240992710943611 -0.0593759309376396" rpy="0 0 0"/>
+      <mass value="1.22229678572477"/>
+      <inertia ixx="0.00199117488975528" ixy="-6.33629489496995E-05" ixz="-2.33900446409685E-05"
+               iyy="0.00245809594404594" iyz="-7.43488732835781E-06" izz="0.00256872526327832"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link4.STL"/>
+      </geometry>
+      <material name="arm_white">
+        <color rgba="1 1 1 1"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link4.STL"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="link5">
+    <inertial>
+      <origin xyz="0.00231395691337266 -0.000287515307670706 -0.134392206450952" rpy="0 0 0"/>
+      <mass value="1.55909827694044"/>
+      <inertia ixx="0.00874077541120529" ixy="-1.02670832226087E-06" ixz="-9.92171892267221E-06"
+               iyy="0.00831609972748956" iyz="-4.98580432098248E-05" izz="0.00202796757942963"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link5.STL"/>
+      </geometry>
+      <material name="arm_white">
+        <color rgba="1 1 1 1"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link5.STL"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="link6">
+    <inertial>
+      <origin xyz="0.0127013111631843 4.33088049445196E-06 0.000188080891582359" rpy="0 0 0"/>
+      <mass value="0.328923004269539"/>
+      <inertia ixx="0.0002063665339244" ixy="-3.84591635021218E-09" ixz="5.75471332906013E-07"
+               iyy="0.000313071269154004" iyz="-2.26094472285455E-09" izz="0.000346991433371638"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link6.STL"/>
+      </geometry>
+      <material name="arm_white">
+        <color rgba="1 1 1 1"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/link6.STL"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="ee_link">
+    <inertial>
+      <origin xyz="-3.67222361690178E-05 5.85267237773468E-05 0.00368326479826575" rpy="0 0 0"/>
+      <mass value="0.2"/>
+      <inertia ixx="8.4e-05" ixy="0" ixz="0"
+               iyy="8.4e-05" iyz="0" izz="1.6e-0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/ee_link.STL"/>
+      </geometry>
+      <material name="arm_gray">
+        <color rgba="0.501960784313725 0.501960784313725 0.501960784313725 1"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/ee_link.STL"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- ======================================================== -->
+  <!--                   乒乓球拍部分：链接定义                 -->
+  <!-- ======================================================== -->
+  
+  <!-- 乒乓球拍材质定义 -->
+  <material name="Red">
+    <color rgba="1 0 0 1"/>
+  </material>
+  
+  <material name="Black">
+    <color rgba="0 0 0 1"/>
+  </material>
+  
+  <material name="Wood">
+    <color rgba="0.8 0.5 0.2 1"/>
+  </material>
+
+  <!-- 连杆1: 拍柄 -->
+  <link name="handle_link">
+    <visual>
+      <geometry>
+        <box size="0.03 0.025 0.10"/>
+      </geometry>
+      <origin xyz="0 0 0.05" rpy="0 0 0"/>
+      <material name="Wood"/>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="0.03 0.025 0.10"/>
+      </geometry>
+      <origin xyz="0 0 0.05" rpy="0 0 0"/>
+    </collision>
+    <inertial>
+      <mass value="0.08"/>
+      <origin xyz="0 0 0.05" rpy="0 0 0"/>
+      <inertia ixx="7.33e-5" ixy="0" ixz="0" 
+               iyy="7.0e-5" iyz="0" 
+               izz="1.125e-5"/>
+    </inertial>
+  </link>
+  
+  <!-- 连杆2: 拍面木板 -->
+  <link name="face_link">
+    <visual>
+      <geometry>
+        <cylinder radius="0.077" length="0.006"/>
+      </geometry>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <material name="Wood"/>
+    </visual>
+    <collision>
+      <geometry>
+        <cylinder radius="0.077" length="0.006"/>
+      </geometry>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </collision>
+    <inertial>
+      <mass value="0.085"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="1.26e-4" ixy="0" ixz="0" 
+               iyy="1.26e-4" iyz="0" 
+               izz="2.52e-4"/>
+    </inertial>
+  </link>
+  
+  <!-- 连杆3: 红色胶皮 (贴在拍面正面) -->
+  <link name="red_rubber_link">
+    <visual>
+      <geometry>
+        <cylinder radius="0.078" length="0.002"/>
+      </geometry>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <material name="Red"/>
+    </visual>
+    <collision>
+      <geometry>
+        <cylinder radius="0.078" length="0.002"/>
+      </geometry>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </collision>
+    <inertial>
+      <mass value="0.02"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="3.04e-5" ixy="0" ixz="0" 
+               iyy="3.04e-5" iyz="0" 
+               izz="6.08e-5"/>
+    </inertial>
+  </link>
+  
+  <!-- 连杆4: 黑色胶皮 (贴在拍面背面) -->
+  <link name="black_rubber_link">
+    <visual>
+      <geometry>
+        <cylinder radius="0.078" length="0.002"/>
+      </geometry>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <material name="Black"/>
+    </visual>
+    <collision>
+      <geometry>
+        <cylinder radius="0.078" length="0.002"/>
+      </geometry>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </collision>
+    <inertial>
+      <mass value="0.02"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="3.04e-5" ixy="0" ixz="0" 
+               iyy="3.04e-5" iyz="0" 
+               izz="6.08e-5"/>
+    </inertial>
+  </link>
+
+  <!-- ======================================================== -->
+  <!--                     滑轨关节定义                         -->
+  <!-- ======================================================== -->
+  <joint name="rail_base_connection" type="fixed">
+    <parent link="rail_base_left"/>
+    <child link="rail_base_right"/>
+    <origin xyz="2.05 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <joint name="y_slide_joint" type="prismatic">
+    <parent link="rail_base_left"/>
+    <child link="y_slider"/>
+    <origin xyz="0 0 0.245" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.0" upper="1.0" effort="3000" velocity="2"/>
+    <dynamics damping="28.0" friction="18.0"/>
+  </joint>
+
+  <joint name="x_slide_joint" type="prismatic">
+    <parent link="y_slider"/>
+    <child link="x_slider"/>
+    <origin xyz="0 0 0.275" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-2.0" upper="2.0" effort="2500" velocity="4"/>
+    <dynamics damping="12.0" friction="5.0"/>
+  </joint>
+
+  <joint name="platform_joint" type="fixed">
+    <parent link="x_slider"/>
+    <child link="inverted_l_platform"/>
+    <origin xyz="0 0.075 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ======================================================== -->
+  <!--              滑轨到机械臂的连接关节                      -->
+  <!-- ======================================================== -->
+  <joint name="rail_to_arm_connection" type="fixed">
+    <parent link="inverted_l_platform"/>
+    <child link="base_link"/>
+    <origin xyz="0 0.15 0.3005" rpy="0 0 1.5708"/>
+  </joint>
+
+  <!-- ======================================================== -->
+  <!--                   机械臂关节定义                         -->
+  <!-- ======================================================== -->
+  <joint name="joint2" type="revolute">
+    <origin xyz="0.0075828 -3.3248E-05 0.1595" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="link2"/>
+    <axis xyz="0 0 1"/>
+     <limit lower="-4.014" upper="4.014" effort="10000" velocity="8.029"/>
+	<dynamics damping="5" friction="5"/>
+  </joint>
+
+  <joint name="joint3" type="revolute">
+    <origin xyz="0 -0.0525 0.1675" rpy="1.5708 0 0"/>
+    <parent link="link2"/>
+    <child link="link3"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="-2.007" upper="1.972" effort="10000" velocity="6.632"/>
+	<dynamics damping="5" friction="5"/>
+  </joint>
+
+  <joint name="joint4" type="revolute">
+    <origin xyz="0 0.28 0.0105" rpy="0 0 0"/>
+    <parent link="link3"/>
+    <child link="link4"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="-3.578" upper="0.960" effort="10000" velocity="4.887"/>
+	<dynamics damping="5" friction="5"/>
+  </joint>
+
+  <joint name="joint5" type="revolute">
+    <origin xyz="0.0455 0.01 -0.063" rpy="-1.5708 0 1.5708"/>
+    <parent link="link4"/>
+    <child link="link5"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="-4.014" upper="4.014" effort="10000" velocity="9.774"/>
+	<dynamics damping="5" friction="5"/>
+  </joint>
+
+  <joint name="joint6" type="revolute">
+    <origin xyz="0 0 -0.2545" rpy="1.5708 1.5708 0"/>
+    <parent link="link5"/>
+    <child link="link6"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="-2.182" upper="2.094" effort="10000" velocity="7.330"/>
+	<dynamics damping="5" friction="5"/>
+  </joint>
+
+  <joint name="joint7" type="revolute">
+    <origin xyz="0.056 0 0" rpy="-1.5708 0 -1.5708"/>
+    <parent link="link6"/>
+    <child link="ee_link"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-6.981" upper="6.981" effort="10000" velocity="13.090"/>
+	<dynamics damping="5" friction="5"/>
+  </joint>
+
+  <!-- ======================================================== -->
+  <!--              末端执行器到乒乓球拍连接关节                -->
+  <!--              球拍拍柄底面与ee_link末端连接                -->
+  <!-- ======================================================== -->
+  <joint name="ee_to_paddle_joint" type="fixed">
+    <parent link="ee_link"/>
+    <child link="handle_link"/>
+    <origin xyz="0 0 0.01" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ======================================================== -->
+  <!--                   乒乓球拍关节定义                       -->
+  <!-- ======================================================== -->
+  <!-- 关节1: 连接拍柄和拍面 -->
+  <joint name="handle_to_face_joint" type="fixed">
+    <parent link="handle_link"/>
+    <child link="face_link"/>
+    <origin xyz="0 0 0.16" rpy="1.5708 0 0"/>
+  </joint>
+  
+  <!-- 关节2: 连接拍面和红色胶皮 (正面，+Z方向) -->
+  <joint name="face_to_red_rubber_joint" type="fixed">
+    <parent link="face_link"/>
+    <child link="red_rubber_link"/>
+    <origin xyz="0 0 0.004" rpy="0 0 0"/>
+  </joint>
+  
+  <!-- 关节3: 连接拍面和黑色胶皮 (背面，-Z方向) -->
+  <joint name="face_to_black_rubber_joint" type="fixed">
+    <parent link="face_link"/>
+    <child link="black_rubber_link"/>
+    <origin xyz="0 0 -0.004" rpy="0 0 0"/>
+  </joint>
+
+</robot>
