@@ -28,7 +28,7 @@
   - `paddle_normal` 自动归一化
   - `swing_velocity` ∈ x,y,z[-3~3, 1~6, -1~3] m/s
 - **执行流程**:找球到达击球点时刻 → 计算 pre/post hit 位姿 → 四段运动(接近 → 加速击球 → 跟随 → 观察结果)
-- **命中结果(outcome)枚举**:`hit_and_land_opponent / hit_but_land_self / hit_but_net / hit_but_out / missed`
+- **命中结果(outcome)枚举**(单一真相源:`src/training/sb3_training.py::OUTCOME_KEYS`,8 类):`hit_and_land_opponent / hit_but_land_self / hit_but_net / hit_but_out / hit_but_no_land / missed / missed_far_from_traj / missed_insufficient_time`
 - **奖励系数(节选)**:命中对方半台 +50、精准落点 bonus(scale 30)、漏接 -50、下网/出界 -3、渐进 shaping(scale 10, decay 8)
 
 ### 1.2 双臂自对弈环境 `HittingEnvV4SelfPlay`(src/hitting_env_v4_selfplay.py)
@@ -149,7 +149,7 @@ sac_20260709_212941 (expert)
 ### 5.1 训练期指标(写入各 run 的 `SAC_*/events.out.tfevents.*`,TensorBoard)
 
 - `rollout/ep_rew_mean / ep_len_mean`
-- `outcome/hit_and_land_opponent` 等 5 类 outcome 分布(OutcomeLogger callback)
+- `outcome/hit_and_land_opponent` 等 8 类 outcome 分布(OutcomeLogger callback, 见 `src/training/sb3_training.py`)
 - `landing_dist_mean / median`,自对弈期 `land/corr_* / std_* / track_err`、`rally/mean / p90 / max`
 
 > 注意:早期多数 run 未落盘 Monitor CSV(仅 `stage4_selfplay_20260730` 有),训练期曲线只能从 TensorBoard 复盘。
