@@ -1,0 +1,26 @@
+# PyBullet 乒乓球机器人 —— 运行/训练/评估环境依赖
+# 2026-08-18 由拆机后台重建（原 .venv 基解释器 3.13 被卸载,不可用）
+# 目标解释器: Python 3.11
+#
+# 版本约束原因:
+# - 4 个 train 脚本都调用 SAC.learn(..., reset_num_timesteps=...),
+#   该参数在 stable-baselines3 2.4.0 中被移除 → 必须 <2.4 (锁 2.3.2)
+# - sb3 2.3.2 官方支持 gymnasium>=0.29.1
+# - numpy 必须 ≥2.0: 各 vec_normalize.pkl / SAC zip 内含 numpy 2.x 格式的
+#   RNG 状态(np.random._pcg64.PCG64),numpy 1.x 无法反序列化(实测 1.26.4 报错)
+# - pybullet 3.2.x 不再发布 Windows wheel(仅 manylinux + sdist),
+#   Windows 上必须源码编译(需 MSVC Build Tools): pip install pybullet
+# - pybullet 包内置 pybullet_data 子包(非独立 PyPI 项目)
+
+stable-baselines3==2.3.2
+gymnasium==0.29.1
+numpy>=2.0
+pytest
+tensorboard
+rich
+torch
+pybullet==3.2.7   # Windows 源码编译;内置 pybullet_data
+PySide6
+pyqtgraph==0.14.0   # GUI 数据曲线 tab（窗口构造即 import，缺了直接崩）
+matplotlib
+tqdm
