@@ -10,6 +10,7 @@ from src.scene_setup import TableLoader, PingPongServer, RobotLoader, BallisticB
 from src.trajectory_calculator import TrajectoryCalculator
 from src.robot_controller import RobotController
 from src.config import TABLE_GEOMETRY
+from src.training.launch_config import LaunchConfig
 
 
 class HittingEnvV3(gym.Env):
@@ -56,7 +57,7 @@ class HittingEnvV3(gym.Env):
 
     TABLE_HEIGHT = TABLE_GEOMETRY.height
 
-    def __init__(self, render_mode=None, verbose=False):
+    def __init__(self, render_mode=None, verbose=False, launch_config=None):
         super().__init__()
         self.return_target_2d = np.array([0.0, 1.0], dtype=np.float32)
         self.render_mode = render_mode
@@ -68,7 +69,15 @@ class HittingEnvV3(gym.Env):
         self.server = PingPongServer(self.physics_client_id)
         self.robot_loader = RobotLoader(self.physics_client_id)
         self.trajectory_calculator = TrajectoryCalculator()
-        self.launcher = BallisticBallLauncher(self.server)
+        cfg = launch_config if launch_config is not None else LaunchConfig()
+        # 落点精度整形实例级覆盖(None 沿用类默认)
+        if cfg.r_landing_precision_decay is not None:
+            self.R_LANDING_PRECISION_DECAY = cfg.r_landing_precision_decay
+        if cfg.r_landing_precision_scale is not None:
+            self.R_LANDING_PRECISION_SCALE = cfg.r_landing_precision_scale
+        self.launcher = BallisticBallLauncher(
+            self.server, serve_x_range=cfg.serve_x_range,
+            serve_y_range=cfg.serve_y_range, sampling_mode=cfg.sampling_mode)
 
         # ===== 动作空间 (9D) =====
         hit_pos_low  = np.array([-1.0, -1.8, 0.85], dtype=np.float32)

@@ -435,14 +435,19 @@ class BallisticBallLauncher:
     TIME_OF_FLIGHT = 0.55
     GRAVITY = 9.81
 
-    def __init__(self, ping_pong_server):
+    def __init__(self, ping_pong_server, serve_x_range=None, serve_y_range=None,
+                 sampling_mode=None):
         self.server = ping_pong_server
         self.serving_area = self.SERVING_AREA
         self.possible_targets = self.TARGET_POINTS_2D
-        print(f"[BallisticBallLauncher] Initialized (mode={self.SAMPLING_MODE}).")
-        if self.SAMPLING_MODE == 'continuous':
-            print(f"  TARGET_X_RANGE = {self.TARGET_X_RANGE}")
-            print(f"  TARGET_Y_RANGE = {self.TARGET_Y_RANGE}")
+        # 实例级覆盖(默认为类属性);动态改区间用实例赋值,不做类属性 patch
+        self.serve_x_range = serve_x_range if serve_x_range is not None else self.TARGET_X_RANGE
+        self.serve_y_range = serve_y_range if serve_y_range is not None else self.TARGET_Y_RANGE
+        self.sampling_mode = sampling_mode if sampling_mode is not None else self.SAMPLING_MODE
+        print(f"[BallisticBallLauncher] Initialized (mode={self.sampling_mode}).")
+        if self.sampling_mode == 'continuous':
+            print(f"  serve_x_range = {self.serve_x_range}")
+            print(f"  serve_y_range = {self.serve_y_range}")
 
     def launch_ball(self, serve_landing_point_2d: np.ndarray = None) -> int:
         # 1. 随机化发球起点
@@ -454,10 +459,10 @@ class BallisticBallLauncher:
 
         # 2. 目标点
         if serve_landing_point_2d is None:
-            if self.SAMPLING_MODE == 'continuous':
+            if self.sampling_mode == 'continuous':
                 serve_landing_point = np.array([
-                    np.random.uniform(*self.TARGET_X_RANGE),
-                    np.random.uniform(*self.TARGET_Y_RANGE),
+                    np.random.uniform(*self.serve_x_range),
+                    np.random.uniform(*self.serve_y_range),
                 ], dtype=np.float32)
             else:  # 'discrete'
                 idx = np.random.randint(0, len(self.possible_targets))

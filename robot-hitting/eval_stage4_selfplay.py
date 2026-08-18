@@ -15,7 +15,7 @@ from stable_baselines3 import SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from src.hitting_env_v4_selfplay import HittingEnvV4SelfPlay
-from src.scene_setup import BallisticBallLauncher
+from src.training.launch_config import LaunchConfig
 
 # ==================== CONFIG（与训练脚本对齐） ====================
 from src.config import TABLE_GEOMETRY
@@ -25,12 +25,12 @@ LAUNCH_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
 TARGET_X_RANGE = (-0.50, 0.50)
 TARGET_Y_RANGE = (0.45, 1.05)
 
-BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
-HittingEnvV4SelfPlay.TARGET_X_RANGE = TARGET_X_RANGE
-HittingEnvV4SelfPlay.TARGET_Y_RANGE = TARGET_Y_RANGE
-HittingEnvV4SelfPlay.R_LANDING_PRECISION_DECAY = 3.5
-HittingEnvV4SelfPlay.R_LANDING_PRECISION_SCALE = 35.0
+# 配置注入(替代类属性 monkey-patch), 与 train_stage4_selfplay.CFG 对齐
+CFG = LaunchConfig(
+    serve_x_range=LAUNCH_X_RANGE, serve_y_range=LAUNCH_Y_RANGE,
+    return_target_x_range=TARGET_X_RANGE, return_target_y_range=TARGET_Y_RANGE,
+    r_landing_precision_decay=3.5, r_landing_precision_scale=35.0,
+)
 
 RUN_DIR      = ("runs/sac_stage4b_spread")
 MODEL_PATH   = os.path.join(RUN_DIR, "final_model.zip")
@@ -47,7 +47,8 @@ def main():
             raise FileNotFoundError(pth)
 
     base = HittingEnvV4SelfPlay(
-        render_mode='human' if RENDER else None, verbose=True)
+        render_mode='human' if RENDER else None, verbose=True,
+        launch_config=CFG)
     venv = DummyVecEnv([lambda: base])
 
     # 套上训练时的归一化统计量并冻结

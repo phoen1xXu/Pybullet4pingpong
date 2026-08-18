@@ -25,7 +25,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import BallisticBallLauncher
+from src.training.launch_config import LaunchConfig
 
 
 # ==================== CONFIG ====================
@@ -42,6 +42,9 @@ N_PER_TARGET = 30  # 每个 target 打多少球
 LAUNCH_X_RANGE = (-5/12 * TABLE_W, 5/12 * TABLE_W)
 LAUNCH_Y_RANGE = (-1/3 * TABLE_L,  -1/3 * TABLE_L)
 
+# 配置注入(替代类属性 monkey-patch)
+CFG = LaunchConfig(serve_x_range=LAUNCH_X_RANGE, serve_y_range=LAUNCH_Y_RANGE)
+
 # 三个测试 target: 中心 / 左近网 / 右底线
 TARGETS = {
     'center      (0.0, 1.0)':  np.array([ 0.0, 1.0], dtype=np.float32),
@@ -52,7 +55,7 @@ TARGETS = {
 
 
 def make_env():
-    env = HittingEnvV3(render_mode=None, verbose=False)
+    env = HittingEnvV3(render_mode=None, verbose=False, launch_config=CFG)
     env = Monitor(env)
     return env
 
@@ -75,9 +78,6 @@ def reset_with_target(vec_env, target):
 
 
 def run_target(model, vec_env, target, n):
-    BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-    BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
-
     outcomes = []
     landings = []
     dists = []

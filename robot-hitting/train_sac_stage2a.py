@@ -17,7 +17,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import BallisticBallLauncher
+from src.training.launch_config import LaunchConfig
 
 # ==================== CURRICULUM ====================
 # Stage 2a: 一次到位扩到 D+E 评估区间
@@ -26,10 +26,10 @@ from src.scene_setup import BallisticBallLauncher
 from src.config import TABLE_GEOMETRY
 TABLE_W = TABLE_GEOMETRY.width
 TABLE_L = TABLE_GEOMETRY.length
-BallisticBallLauncher.TARGET_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)
-BallisticBallLauncher.TARGET_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
-print(f"[TRAIN] Stage 2a - X range = {BallisticBallLauncher.TARGET_X_RANGE}")
-print(f"[TRAIN] Stage 2a - Y range = {BallisticBallLauncher.TARGET_Y_RANGE}")
+CFG = LaunchConfig(serve_x_range=(-0.48 * TABLE_W,  0.48 * TABLE_W),
+                       serve_y_range=(-0.45 * TABLE_L, -0.20 * TABLE_L))
+print(f"[TRAIN] Stage 2a - serve X range = {CFG.serve_x_range}")
+print(f"[TRAIN] Stage 2a - serve Y range = {CFG.serve_y_range}")
 
 # ==================== CONFIG ====================
 TOTAL_TIMESTEPS = 35_000        # 补偿 replay buffer 冷启动的 ~5k 步热身
@@ -87,7 +87,8 @@ class OutcomeLogger(BaseCallback):
 
 def make_env(seed=0, render_mode=None):
     def _init():
-        env = HittingEnvV3(render_mode=render_mode, verbose=False)
+        env = HittingEnvV3(render_mode=render_mode, verbose=False,
+                           launch_config=CFG)
         env = Monitor(env)
         env.reset(seed=seed)
         return env

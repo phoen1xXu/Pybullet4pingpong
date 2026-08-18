@@ -24,7 +24,7 @@ from stable_baselines3.common.vec_env import (DummyVecEnv, SubprocVecEnv,
                                               VecNormalize)
 
 from src.hitting_env_v4_selfplay import HittingEnvV4SelfPlay
-from src.scene_setup import BallisticBallLauncher
+from src.training.launch_config import LaunchConfig
 
 # ==================== CONFIG ====================
 from src.config import TABLE_GEOMETRY
@@ -33,6 +33,13 @@ LAUNCH_X_RANGE = (-0.48 * TABLE_W,  0.48 * TABLE_W)
 LAUNCH_Y_RANGE = (-0.45 * TABLE_L, -0.20 * TABLE_L)
 TARGET_X_RANGE = (-0.50, 0.50)
 TARGET_Y_RANGE = (0.45, 1.05)
+
+# 配置注入(替代类属性 monkey-patch): 发球落点 + 回球目标 + 整形奖励
+CFG = LaunchConfig(
+    serve_x_range=LAUNCH_X_RANGE, serve_y_range=LAUNCH_Y_RANGE,
+    return_target_x_range=TARGET_X_RANGE, return_target_y_range=TARGET_Y_RANGE,
+    r_landing_precision_decay=3.5, r_landing_precision_scale=35.0,
+)
 
 RESUME_FROM    = 'runs/sac_stage4b_target/final_model.zip'
 RESUME_VECNORM = 'runs/sac_stage4b_target/vec_normalize.pkl'
@@ -117,15 +124,8 @@ class RallyLogger(BaseCallback):
 
 def make_env(seed=0, render_mode=None):
     def _init():
-        # spawn 子进程里必须重设类属性
-        BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-        BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
-        HittingEnvV4SelfPlay.TARGET_X_RANGE = TARGET_X_RANGE  # 新增
-        HittingEnvV4SelfPlay.TARGET_Y_RANGE = TARGET_Y_RANGE  # 新增
-        HittingEnvV4SelfPlay.R_LANDING_PRECISION_DECAY = 3.5  # 新增
-        HittingEnvV4SelfPlay.R_LANDING_PRECISION_SCALE = 35.0  # 新增
-
-        env = HittingEnvV4SelfPlay(render_mode=render_mode, verbose=False)
+        env = HittingEnvV4SelfPlay(render_mode=render_mode, verbose=False,
+                                   launch_config=CFG)
         env = Monitor(env)
         env.reset(seed=seed)
         return env

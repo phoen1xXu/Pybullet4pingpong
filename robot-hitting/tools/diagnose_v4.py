@@ -12,7 +12,7 @@ from stable_baselines3 import SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from src.hitting_env_v4_selfplay import HittingEnvV4SelfPlay
-from src.scene_setup import BallisticBallLauncher
+from src.training.launch_config import LaunchConfig
 
 MODEL   = os.path.join(PROJECT_ROOT, 'runs/sac_stage3_target_random/final_model.zip')
 VECNORM = os.path.join(PROJECT_ROOT, 'runs/sac_stage3_target_random/vec_normalize.pkl')
@@ -101,10 +101,8 @@ def main():
         if not os.path.exists(pth):
             raise FileNotFoundError(f'找不到 {pth}')
 
-    BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-    BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
-
-    base = HittingEnvV4SelfPlay(render_mode=None, verbose=False)
+    cfg = LaunchConfig(serve_x_range=LAUNCH_X_RANGE, serve_y_range=LAUNCH_Y_RANGE)
+    base = HittingEnvV4SelfPlay(render_mode=None, verbose=False, launch_config=cfg)
     box_low = base._hit_box_low.copy()
     box_high = base._hit_box_high.copy()
     obs_low = base._obs_low.copy()

@@ -26,7 +26,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import BallisticBallLauncher
+from src.training.launch_config import LaunchConfig
 
 
 # ==================== CONFIG ====================
@@ -45,6 +45,13 @@ TARGET_Y_RANGE = ( 0.30, 1.30)   # 对方半台深度 (0 = 网, 1.37 = 底线)
 # --- 奖励调整 ---
 PRECISION_DECAY = 5.0   # was 3.0
 PRECISION_SCALE = 30.0  # 保持不变
+
+# 配置注入(替代类属性 monkey-patch)
+CFG = LaunchConfig(
+    serve_x_range=LAUNCH_X_RANGE, serve_y_range=LAUNCH_Y_RANGE,
+    r_landing_precision_decay=PRECISION_DECAY,
+    r_landing_precision_scale=PRECISION_SCALE,
+)
 
 # --- 训练超参 ---
 TOTAL_TIMESTEPS = 80_000
@@ -127,14 +134,8 @@ class OutcomeLogger(BaseCallback):
 
 def make_env(seed=0, render_mode=None):
     def _init():
-        # 关键: precision decay 改动必须在子进程里生效 (spawn 模式)
-        HittingEnvV3.R_LANDING_PRECISION_DECAY = PRECISION_DECAY
-        HittingEnvV3.R_LANDING_PRECISION_SCALE = PRECISION_SCALE
-        # 来球分布也是类属性
-        BallisticBallLauncher.TARGET_X_RANGE = LAUNCH_X_RANGE
-        BallisticBallLauncher.TARGET_Y_RANGE = LAUNCH_Y_RANGE
-
-        env = HittingEnvV3(render_mode=render_mode, verbose=False)
+        env = HittingEnvV3(render_mode=render_mode, verbose=False,
+                           launch_config=CFG)
         env = TargetRandomizeWrapper(
             env, x_range=TARGET_X_RANGE, y_range=TARGET_Y_RANGE, seed=seed
         )

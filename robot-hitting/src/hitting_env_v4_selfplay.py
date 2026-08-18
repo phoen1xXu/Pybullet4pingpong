@@ -47,6 +47,7 @@ from src.scene_setup import TableLoader, PingPongServer, RobotLoader, BallisticB
 from src.trajectory_calculator import TrajectoryCalculator
 from src.robot_controller import RobotController
 from src.config import TABLE_GEOMETRY
+from src.training.launch_config import LaunchConfig
 
 
 def mirror_pos(pos):
@@ -114,12 +115,24 @@ class HittingEnvV4SelfPlay(gym.Env):
     TARGET_Y_RANGE = ( 0.55, 1.25)   # 下界 0.55 而非 0.30,见下方说明
     RANDOMIZE_TARGET = True
 
-    def __init__(self, render_mode=None, verbose=False):
+    def __init__(self, render_mode=None, verbose=False, launch_config=None):
         super().__init__()
         self.render_mode = render_mode
         self.verbose = verbose
         self.physics_client_id = p.connect(p.GUI if render_mode == 'human' else p.DIRECT)
         p.setAdditionalSearchPath(pybullet_data.getDataPath())
+
+        cfg = launch_config if launch_config is not None else LaunchConfig()
+
+        # 回球目标/整形奖励实例级覆盖(None 时沿用类默认)——替代原 monkey-patch
+        if cfg.return_target_x_range is not None:
+            self.TARGET_X_RANGE = cfg.return_target_x_range
+        if cfg.return_target_y_range is not None:
+            self.TARGET_Y_RANGE = cfg.return_target_y_range
+        if cfg.r_landing_precision_decay is not None:
+            self.R_LANDING_PRECISION_DECAY = cfg.r_landing_precision_decay
+        if cfg.r_landing_precision_scale is not None:
+            self.R_LANDING_PRECISION_SCALE = cfg.r_landing_precision_scale
 
         # === 场景模块 ===
         self.table_loader = TableLoader(self.physics_client_id,
@@ -128,7 +141,9 @@ class HittingEnvV4SelfPlay(gym.Env):
         self.robot_loader_a = RobotLoader(self.physics_client_id)
         self.robot_loader_b = RobotLoader(self.physics_client_id)
         self.trajectory_calculator = TrajectoryCalculator()
-        self.launcher = BallisticBallLauncher(self.server)
+        self.launcher = BallisticBallLauncher(
+            self.server, serve_x_range=cfg.serve_x_range,
+            serve_y_range=cfg.serve_y_range, sampling_mode=cfg.sampling_mode)
 
         # === 动作空间（与 V3 一致，9D，"局部"视角）===
         hit_pos_low = np.array([-1.0, -1.8, 0.85], dtype=np.float32)

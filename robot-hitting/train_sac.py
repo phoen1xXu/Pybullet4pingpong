@@ -14,16 +14,16 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from src.hitting_env_v3 import HittingEnvV3
-from src.scene_setup import BallisticBallLauncher
+from src.training.launch_config import LaunchConfig
 
 # ==================== CURRICULUM ====================
 # Stage 1: 保持 X 不变, 把 Y 从固定值 -0.913 扩展到 (-1.04, -0.77)
 from src.config import TABLE_GEOMETRY
 TABLE_W = TABLE_GEOMETRY.width
 TABLE_L = TABLE_GEOMETRY.length
-BallisticBallLauncher.TARGET_X_RANGE = (-5/12 * TABLE_W,  5/12 * TABLE_W)
-BallisticBallLauncher.TARGET_Y_RANGE = (-0.38 * TABLE_L, -0.28 * TABLE_L)
-print(f"[TRAIN] Stage 1 - Y range = {BallisticBallLauncher.TARGET_Y_RANGE}")
+CFG = LaunchConfig(serve_x_range=(-5/12 * TABLE_W,  5/12 * TABLE_W),
+                       serve_y_range=(-0.38 * TABLE_L, -0.28 * TABLE_L))
+print(f"[TRAIN] Stage 1 - serve Y range = {CFG.serve_y_range}")
 
 # ==================== CONFIG ====================
 TOTAL_TIMESTEPS = 80_000       # Stage 1 微调, 不用 300k
@@ -82,7 +82,8 @@ class OutcomeLogger(BaseCallback):
 
 def make_env(seed=0, render_mode=None):
     def _init():
-        env = HittingEnvV3(render_mode=render_mode, verbose=False)
+        env = HittingEnvV3(render_mode=render_mode, verbose=False,
+                           launch_config=CFG)
         env = Monitor(env)
         env.reset(seed=seed)
         return env
