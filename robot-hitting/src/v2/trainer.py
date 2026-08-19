@@ -16,7 +16,7 @@ import time
 import numpy as np
 
 from src.v2.bgs import BGS, RunningNormalizer
-from src.v2.policy_net import PolicyNet
+from src.v2.policy_np import PolicyNp
 from src.v2.rollout import OBS_DIM, RolloutWorker
 
 _WORKER = None                       # 每个 worker 进程的常驻实例
@@ -26,6 +26,13 @@ _WORKER_ENV_KWARGS = {}
 def _init_worker(seed, env_kwargs):
     global _WORKER, _WORKER_ENV_KWARGS
     _WORKER_ENV_KWARGS = env_kwargs
+    # 每 worker 单 BLAS 线程: 物理步是串行小矩阵, 多线程只超订抢核(bench 标定 16+ worker 反而变慢)
+    try:
+        import os
+        os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+        os.environ.setdefault('OMP_NUM_THREADS', '1')
+    except Exception:
+        pass
     _WORKER = RolloutWorker(seed=seed, **_WORKER_ENV_KWARGS)
 
 
@@ -59,7 +66,7 @@ class BGSTrainer:
                  pool_factory=None):
         self.cfg = dict(config)
         seed = self.cfg.get('seed', 0) if seed is None else seed
-        dim = PolicyNet().flat_size
+        dim = PolicyNp().flat_size
         self.bgs = BGS(dim=dim,
                        n_directions=self.cfg['n_directions'],
                        m_repeats=self.cfg['m_repeats'],
@@ -80,6 +87,9 @@ class BGSTrainer:
         else:
             n_workers = workers or self.cfg.get('workers', 1)
             env_kwargs = dict(self.cfg.get('env', {}))
+            # worker 进程强制 numpy 前向: 免每进程 import torch(~1GB) 内存爆炸
+            # (bench_throughput 标定 24+ worker 崩溃 / 16 worker 页文件抖动), 见 policy_np.py
+            env_kwargs.setdefault('net_backend', 'np')
             self._pool = (pool_factory or _default_pool)(n_workers, seed, env_kwargs)
             self._evaluate_batch = PoolBatchEvaluator(self._pool).evaluate_batch
 

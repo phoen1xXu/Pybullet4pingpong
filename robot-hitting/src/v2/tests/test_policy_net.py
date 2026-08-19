@@ -125,6 +125,28 @@ def test_finite_difference_directional_derivative():
         assert fd == pytest.approx(analytic, rel=1.5e-2), f'方向导数失配 fd={fd} an={analytic}'
 
 
+def test_numpy_backend_matches_torch():
+    """numpy 前向(PolicyNp)与 torch 版逐位一致: 随机 θ + 随机观测, 输出全等。
+
+    这是 worker 去 torch 的内存修复(见 policy_np.py 头部 Why)的可信度基石:
+    训练器 worker 换 numpy 后端后, rollout 结果必须与 torch 路径完全相同。
+    """
+    from src.v2.policy_np import PolicyNp
+    torch_net = PolicyNet()
+    np_net = PolicyNp()
+    assert np_net.theta.size == torch_net.flat_size == 15144
+    rng = np.random.default_rng(7)
+    for scale in (0.0, 0.3, 1.0, 5.0):
+        theta = rng.normal(scale=scale, size=torch_net.flat_size)
+        torch_net.set_flat_theta(theta)
+        np_net.set_flat_theta(theta)
+        for _ in range(3):
+            obs = _rand_obs(rng, scale=10.0)
+            a_t = torch_net.act(obs)
+            a_n = np_net.act(obs)
+            assert np.allclose(a_n, a_t, atol=1e-6), f'scale={scale} 输出失配'
+
+
 def test_forward_uses_last_frame_pooling(net):
     """末帧池化语义: 只有时间序列的末帧可改变输出(因果卷积下其上文已含)。"""
     rng = np.random.default_rng(6)

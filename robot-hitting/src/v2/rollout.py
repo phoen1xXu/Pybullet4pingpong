@@ -10,7 +10,7 @@
 import numpy as np
 
 from src.v2.env import GoogleV1Env
-from src.v2.policy_net import IN_CH, N_HISTORY, PolicyNet
+from src.v2.policy_np import IN_CH, N_HISTORY, PolicyNp
 
 OBS_DIM = N_HISTORY * IN_CH                       # 176
 
@@ -25,10 +25,38 @@ def obs_vec(obs):
     return frame.astype(np.float32).reshape(OBS_DIM)
 
 
+class _TorchNetAdapter:
+    """torch 后端兼容壳: 与 PolicyNp 同 API(懒导入, 主进程/测试路径用)。"""
+
+    @property
+    def flat_size(self):
+        return self._net.flat_size if self._net is not None else _torch_flat_size()
+
+    def set_flat_theta(self, theta):
+        if self._net is None:
+            from src.v2.policy_net import PolicyNet
+            self._net = PolicyNet()
+        self._net.set_flat_theta(theta)
+
+    def act(self, obs):
+        return self._net.act(obs)
+
+    def __init__(self):
+        self._net = None
+
+
+def _torch_flat_size():
+    from src.v2.policy_net import PolicyNet
+    return PolicyNet().flat_size
+
+
 class RolloutWorker:
-    def __init__(self, seed=0, **env_kwargs):
+    def __init__(self, seed=0, net_backend='np', **env_kwargs):
         self.env = GoogleV1Env(render=False, with_robot=True, **env_kwargs)
-        self.net = PolicyNet()
+        # 前向后端: 'np' 纯 numpy(worker 进程免 torch, ~1GB/进程 → ~50MB,
+        # bench_throughput 标定 24+ worker 内存崩溃的修复); 'torch' 与原版一致
+        self._net_backend = net_backend
+        self.net = PolicyNp() if net_backend == 'np' else _TorchNetAdapter()
         self._seed = int(seed)
         self._n_run = 0                            # 已跑集数(种子偏移)
         # 观测统计收集(并行训练器: worker 端累加原始观测, 主进程 merge, §8.1.6)
