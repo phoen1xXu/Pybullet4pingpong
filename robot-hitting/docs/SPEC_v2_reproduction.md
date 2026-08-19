@@ -100,6 +100,7 @@ robot-hitting/
 
 - ✅ 奖励合计上限 4.0(仿真口径)/2.0(评估口径, 只用 hit+land)。
 - ⚙ **附加奖励开关**(REF 附录 I): `toward_opponent_bonus`(朝对方台击球且越近网越高)——M4 才启用, 默认关。
+- ⚠ **限值型惩罚在 20Hz 下的口径漂移(2026-08-19 决议降频后)**: 限值型按"超限步数占比"结算(与步长无关), 但每步代表的**实际时长**变了——20Hz 每步 50ms, 是 100Hz(10ms)的 5 倍。同样的速度/加速度摆动, 超限**步数**不变, 但物理上超限的**实际时间**放大了 5 倍 → `frac = 超限步数/总步数` 口径下惩罚反而**更宽容**(每步超限"少扣")。论文限值语义基于 100Hz 结算, 20Hz 下该组件不能忠实复现论文数值; 若要严格对齐, 需按时间加权(超限时长/回合时长)。已记录, 暂不处理。
 
 ## 6. 观测与动作空间
 
@@ -144,9 +145,9 @@ robot-hitting/
   - `viz_ball_distribution.py`: 解析估算(风阻积分) + Fig.15 风格图(直方图×3 + 起点/落点散点 + 包络框); `--sigma-div` 覆盖 σ(校准用);
   - `measure_serve_validity.py`: pybullet 实测首触事件分布(坏球率验收口径, `--sigma-div` 校准用, `serve_check=False` 关拒绝采样);
 - ✅ **域随机化已落地(2026-08-18, P2, rest 组合补偿 P3e)**: `domain_random.py::DomainRandomizer` + `configs/physics_default.yaml`(REF **§16.2 Table VIII "Tuned" 列**入库)——台面/拍面 **rest 1.0±0.15 有效 e≈0.84**(pybullet 组合补偿: 两体 0.9×0.9 实测仅 0.59、≤0.55 消零, 1.0×1.0→0.842≈论文 0.9 语义, 见 `docs/probe_cold_start_report.md` §2)每 episode 高斯采样、整集固定(clamp [0,1], 防能量增益); 固定项(台面摩擦 0.2、拍面 80g)一并 changeDynamics 落地; `randomize=False` = 应用随机项**均值**(保留论文基线物理; 2026-08-18 前为"URDF 原值"=台 rest 0 零反弹, 语义已纠正)。⚠ **连带修复(2026-08-18)**: 恢复系数 0.9 使球触台成为锐利冲击(contact lifespan 可短于 10ms), 10ms 聚合的裁判检测漏掉 TABLE_ARM 上升沿 → 接触判定下沉到 **1ms 物理子步**(referee.step 幂等, 上升沿锁存语义不变; 20Hz 策略节拍下 50ms 聚合更会漏, 该下沉成为必需)。
-- ✅ 观测噪声: 球位置加零均值高斯(默认 σ 从"±4cm 基线"语义对齐 → 初始 σ=0.02m, 每组件可独立配)。
+- ❌ **观测噪声: 未实现(2026-08-19 决议暂不做)**。论文口径 = 球位置加零均值高斯(REF §4, 论文消融含 ±4cm 基线; 原计划默认 σ=0.02m, 每组件可独立配)。当前训练/评估均为**真值观测**(关延迟后即 P1 真值语义); 论文"噪声零均值鲁棒"等结论(§12 noise 消融档)无法复现, **noise 消融档一并挂起**。若后续要开, 位置在 `env._build_obs` 球位置加噪 + config 配 σ。
 - ✅ 球动力学: 风阻 0.47 固定; **Magnus 默认关闭**(REF §3.5); `config.magnus_on: false` 预留附录 I 实验开关。⚠ **2026-08-18 物理对标发现**: 归档 URDF 球质量 3.31g ≠ 论文 2.7g(V1 遗留) → `BALL_DYNAMICS` 含 `mass=0.0027` 于 spawn 时覆盖, 测试锁死。
-- ✅ 机器人初始位姿小扰动(REF 附录 H 提到的"small perturbations to the robot's initial starting position")。
+- ⚠ **机器人初始位姿小扰动: 未实现**。REF 附录 H 提到的 "small perturbations to the robot's initial starting position" 目前未落地——`env.reset` 仅按 `robot_return.yaml initial_joint_pos` 固定回位(2026-08-19 标定姿态), 无每 episode 随机扰动; 论文口径的位姿扰动是鲁棒性来源之一, 当前训练对该扰动敏感度未知。
 
 ## 8. BGS 训练器
 
@@ -235,7 +236,7 @@ configs/
 `eval_v5_studies.py --study {latency|ball_dist|noise|physics}` 每档 10 种子:
 - **latency**: 0% / 20% / 50% / **100%(基线)** / 150%(含训练质量对比, 论文: 0-20% 训练质量 40%);
 - **ball_dist**: tiny / baseline / medium(+25%) / wide(+100%) / velocity_offset(与基线某维脱节);
-- **noise**: 0cm / ±4cm(基线) / ±8cm / 非零均值[0,8]cm(论文: 4cm 偏置 → -36%);
+- **noise**: ⏸ **挂起(2026-08-19 决议暂不做观测噪声)**: 0cm / ±4cm(基线) / ±8cm / 非零均值[0,8]cm(论文: 4cm 偏置 → -36%);
 - **physics**: tuned(基线) / 台面不随机化 / 球R+2% / 台R+8% / measured。
 - 产出: 每档 `runs/googlev1_study_<名>/` 下 10 模型轨迹 + 汇总表(训练质量 % + 达标模型 50 集均分)。⚠ 无真机, **零迁移轴不成立**, 报表列"训练质量 + 仿真内评估"两项, 对应论文 Fig.12 而非 Fig.5。
 
