@@ -31,7 +31,7 @@ def bench(workers, n_dirs, m):
         mean_std = (np.zeros(176, dtype=np.float64), np.ones(176, dtype=np.float64))
         ev = PoolBatchEvaluator(pool)
         t0 = time.time()
-        ev.evaluate_batch(points, m, mean_std)
+        ev.evaluate_batch(points, m, mean_std)   # 4 元返回(rp, rm, event_best, stats), 这里只测速
         wall = time.time() - t0
         return 2 * n_dirs * m / wall, wall
     finally:

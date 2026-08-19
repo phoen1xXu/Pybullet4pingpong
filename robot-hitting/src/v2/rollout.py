@@ -76,7 +76,10 @@ class RolloutWorker:
         return stat
 
     def evaluate(self, theta, n_episodes=1, normalizer=None, apply_stat=None):
-        """设定 θ → n 集 rollout; 返回 (rewards array, infos list[dict])。
+        """设定 θ → n 集 rollout; 返回 (rewards, event_rewards, infos list[dict])。
+
+        event_rewards: 每集只计 hit_ball+land_ball 事件奖励(评估口径 2.0,
+        排除限值结算常数; solve 判定用此口径, 见 trainer.py §8.2 决议)。
 
         归一化二选一:
         - normalizer:  训练器侧 RunningNormalizer, 每步先 update 再 normalize(P3c 路径);
@@ -85,16 +88,18 @@ class RolloutWorker:
         """
         self.net.set_flat_theta(theta)
         rewards = np.empty(n_episodes, dtype=np.float32)
+        event_rewards = np.empty(n_episodes, dtype=np.float32)
         infos = []
         for k in range(n_episodes):
-            rewards[k], info = self._run_episode(normalizer, apply_stat)
+            rewards[k], event_rewards[k], info = self._run_episode(normalizer, apply_stat)
             infos.append(info)
-        return rewards, infos
+        return rewards, event_rewards, infos
 
     def _run_episode(self, normalizer, apply_stat):
         obs, _ = self.env.reset(seed=self._seed + self._n_run)
         self._n_run += 1
-        total, info = 0.0, {}
+        total, event_total = 0.0, 0.0
+        info = {}
         terminated = False
         while not terminated:
             v = obs_vec(obs)
@@ -110,6 +115,13 @@ class RolloutWorker:
             action = self.net.act(v.reshape(N_HISTORY, IN_CH))
             obs, reward, terminated, _, info = self.env.step(action)
             total += reward
+            # 事件奖励口径: 限 hit+land(评估 §1; 触拍/落台事件每集至多一次)。
+            # 注意事件名 != 状态名: 事件 'PADDLE_ARM' 触发 hit_ball(+1), 事件
+            # 'TABLE_OPP' 进入 P2_TABLE 触发 land_ball(+1)。
+            evs = info.get('events') or []
+            if 'PADDLE_ARM' in evs or 'TABLE_OPP' in evs:
+                event_total += reward
         info = dict(info)
         info['episode_reward'] = float(total)
-        return total, info
+        info['event_reward'] = float(event_total)
+        return total, event_total, info

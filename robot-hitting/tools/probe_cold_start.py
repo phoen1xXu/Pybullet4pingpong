@@ -33,7 +33,7 @@ def measure_random_policy_hit_rate(env_kwargs, n_episodes=100, theta_scale=0.5, 
     rewards = []
     try:
         for _ in range(n_episodes):
-            rew, infos = w.evaluate(theta, n_episodes=1)
+            rew, _, infos = w.evaluate(theta, n_episodes=1)
             rewards.append(rew[0])
             info = infos[0]
             if info['episode_reward'] > 2.0 + 1e-6:
@@ -80,7 +80,7 @@ def main():
     for it in range(1, args.iters + 1):
         dirs = bgs.sample_directions()
         points = bgs.perturbation_points(dirs)
-        rp, rm, stats = ev.evaluate_batch(points, bgs.m_repeats, normalizer.mean_std())
+        rp, rm, _, stats = ev.evaluate_batch(points, bgs.m_repeats, normalizer.mean_std())
         for s in stats:
             normalizer.merge(*s)
         info = bgs.update_from_diffs(dirs, rp, rm)

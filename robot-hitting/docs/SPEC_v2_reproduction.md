@@ -15,6 +15,7 @@
   - 单模型评估 = **50 集平均奖励**(回球任务, 最大 2.0);
   - 训练质量 = **10 个独立种子中≥97.5% 达标的比例**(论文基线 ≈70%);
   - 消融可用性 = 复现 §III-A 的"延迟/分布/噪声/物理参数"四组对比(可作为零迁移研究的仿真侧镜像)。
+- ⚙ **solve 阈值决议(2026-08-19)**: 训练内 solve 判定与评估统一口径 —— `solve_threshold = 1.95`(**2.0 评估满分 × 97.5%, 只算 hit+land**)。原 3.9 为 4.0 满分 × 97.5%(含限值/负项组件), 与"50 集评估只看 hit+land"错位: 限值满分但没击球 → 训练内高评估低; 击球好但挥拍野 → 永远够不到 3.9。评估钩子(§8.2)与 solve checkpoint 均按 1.95 判定。
 - **里程碑**:
   - M0 环境骨架: 状态机 + 奖励 + 20Hz step, 随机策略可跑, 物理一致性测试通过。
   - M1 单步学击打: BGS 达到"接触率>95%"的局部最优(论文提到的两个卡点之一)。
@@ -167,10 +168,10 @@ robot-hitting/
   - BGS 拆出并行构件: `sample_directions()` + `perturbation_points()`(2N 扰动点批) + `update_from_diffs()`(差分/精英/更新, 公式 2), `step()` 与之等价(测试锁死);
   - 并行: multiprocessing.Pool + spawn 兼容(`_init_worker` 每进程常驻 RolloutWorker), 任务=单扰动点 m 集, 返回值=(奖励均值, 观测统计), 主进程 `RunningNormalizer.merge` 合并(§8.1.6); 求值器可注入(测试/toy 无池路径);
   - **环境口径决议(2026-08-19)**: `train_bgs_default.yaml` 新增 `env:` 段(透传 RolloutWorker → `GoogleV1Env`), **默认关延迟注入(`latency: false`) + 关域随机化(`randomize: false`)**——简化先行降机器要求; 论文口径(开/开)保留为消融台对比(§12), env 构造默认值本身不改(测试/工具仍走论文口径)。
-  - 检查点每迭代 `ckpt_{iter}.npz`(θ+归一化统计+solve 标记), solve=首达采样奖励峰值 ≥3.9(§1 口径, `ckpt_solve.npz`), `train.jsonl` 逐迭代; CLI 支持 `--config/--workers/--n-iterations/--resume/--name`。
+  - 检查点每迭代 `ckpt_{iter}.npz`(θ+归一化统计+solve 标记), solve=首达采样奖励峰值 ≥1.95(§1 口径, `ckpt_solve.npz`), `train.jsonl` 逐迭代; CLI 支持 `--config/--workers/--n-iterations/--resume/--name`。
   - **冒烟实测(2026-08-18)**: workers=2 真实 env 2 迭代跑通(2.0 奖励=静止策略限值结算, 方向差分=0 → 无梯度信号, 即 P3e 的 cold-start 量化起点)。
 - ✅ 并行: 3000 集/迭代, 用 multiprocessing 池(每 worker 一个独立 pybullet DIRECT 实例 + 种子); worker 数进 config(GPU 无关, CPU 并行)。
-- ✅ 检查点: 每迭代保存 `ckpt_{iter}.npz`(含 θ、归一化统计); **"solve checkpoint"**: 首次训练回报 ≥ 3.9(97.5%×4.0)时打标记——供评估口径用(REF §11: solve checkpoint 平均略优于 10k 末)。
+- ✅ 检查点: 每迭代保存 `ckpt_{iter}.npz`(含 θ、归一化统计); **"solve checkpoint"**: 首次训练回报 ≥ 1.95(§1 评估口径)时打标记——供评估口径用(REF §11: solve checkpoint 平均略优于 10k 末)。
 - ✅ 日志: 每迭代记录 mean/median/elite 奖励、solve 状态 → `runs/googlev1_bgs_<日期>/train.jsonl`。
 - ✅ 评估钩子: 每 500 迭代跑 1 次"50 集/模型"纯评估(不引入 rollout 噪声)。
 - ⚙ **termination 每秒**: 论文"训练 10k 迭代"≈ 60M episode — 纯仿真本地按机器预算折算: config `n_iterations=10000` 但允许 `--steps-budget 手停`; 里程碑以训练质量口径(§1)而非绝对步数验收。**吞吐(2026-08-19, commit 5c198b3)**: worker 去 torch(PolicyNp numpy 前向)+ 单 BLAS 线程后 24 worker 实测 ~29 集/s, 全配 6000 集/迭代 ~3.5 分钟(此前 21 分钟, 瓶颈=每进程 torch ~1GB + BLAS 超订)。

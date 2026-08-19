@@ -29,12 +29,16 @@ def test_obs_vec_flatten_order():
 def test_zero_theta_accounting_and_outcome():
     w = RolloutWorker(seed=0)
     try:
-        rewards, infos = w.evaluate(np.zeros(PolicyNet().flat_size), n_episodes=3)
+        rewards, event_rewards, infos = w.evaluate(np.zeros(PolicyNet().flat_size), n_episodes=3)
         assert rewards.shape == (3,)
-        for r, info in zip(rewards, infos):
+        for r, er, info in zip(rewards, event_rewards, infos):
             assert np.isfinite(r)
             assert info['episode_reward'] == pytest.approx(r)
+            assert info['event_reward'] == pytest.approx(er)
             assert info['outcome'] in ('DONE_P1_WINPOINT', 'DONE_P1_LOSEPOINT')
+        # 静止零 θ: 被动触球可 hit, 但事件奖励 ≤ 2.0(上限口径), 全组件奖励 ≥ 事件奖励
+        assert np.all(event_rewards >= 0.0) and np.all(event_rewards <= 2.0)
+        assert np.all(rewards >= event_rewards - 1e-6)
     finally:
         w.close()
 
@@ -43,8 +47,8 @@ def test_same_seed_same_rewards():
     theta = np.random.default_rng(1).normal(size=PolicyNet().flat_size) * 0.05
     w1, w2 = RolloutWorker(seed=42), RolloutWorker(seed=42)
     try:
-        r1, _ = w1.evaluate(theta, n_episodes=3)
-        r2, _ = w2.evaluate(theta, n_episodes=3)
+        r1, _, _ = w1.evaluate(theta, n_episodes=3)
+        r2, _, _ = w2.evaluate(theta, n_episodes=3)
         assert np.allclose(r1, r2)
     finally:
         w1.close()
@@ -119,7 +123,7 @@ def test_twenty_episode_smoke_shapes_and_stability():
     theta = rng.normal(size=PolicyNet().flat_size) * 0.05
     w = RolloutWorker(seed=1)
     try:
-        rewards, infos = w.evaluate(theta, n_episodes=20)
+        rewards, _, infos = w.evaluate(theta, n_episodes=20)
         assert len(rewards) == len(infos) == 20
         assert np.all(np.isfinite(rewards))
         for info in infos:

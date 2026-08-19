@@ -37,10 +37,14 @@ def _init_worker(seed, env_kwargs):
 
 
 def _eval_task(task):
-    """task = (point, n_episodes, mean, std); 返回 (平均奖励, 观测统计)。"""
+    """task = (point, n_episodes, mean, std); 返回 (平均奖励, 事件奖励峰值, 观测统计)。
+
+    事件奖励峰值 = m 集里 hit+land 事件奖励的最大值(评估口径 §1):
+    solve 判定用"扰动点曾达成的最好事件结果"(不受限值常数 2.0 干扰)。
+    """
     point, n_ep, mean, std = task
-    rew, _ = _WORKER.evaluate(point, n_episodes=n_ep, apply_stat=(mean, std))
-    return float(rew.mean()), _WORKER.drain_obs_stat()
+    rew, event_rew, _ = _WORKER.evaluate(point, n_episodes=n_ep, apply_stat=(mean, std))
+    return float(rew.mean()), float(event_rew.max()), _WORKER.drain_obs_stat()
 
 
 class PoolBatchEvaluator:
@@ -50,15 +54,20 @@ class PoolBatchEvaluator:
         self._pool = pool
 
     def evaluate_batch(self, points, m_repeats, mean_std):
-        """points (2N, d) → r_plus (N,), r_minus (N,): 行序 [pos..., neg...]。"""
+        """points (2N, d) → r_plus, r_minus, event_best, stats。
+
+        r_plus/r_minus: 差分更新用(全组件平均奖励); event_best (2N,):
+        每扰动点的事件奖励峰值(§8.2 solve 口径), 行序 [pos..., neg...]。
+        """
         mean, std = mean_std
         tasks = [(p.astype(np.float32), m_repeats, mean, std) for p in points]
         results = self._pool.map(_eval_task, tasks)
         n = points.shape[0] // 2
-        r_plus = np.array([r for r, _ in results[:n]], dtype=np.float64)
-        r_minus = np.array([r for r, _ in results[n:]], dtype=np.float64)
-        stats = [s for _, s in results]
-        return r_plus, r_minus, stats
+        r_plus = np.array([r for r, _, _ in results[:n]], dtype=np.float64)
+        r_minus = np.array([r for r, _, _ in results[n:]], dtype=np.float64)
+        event_best = np.array([e for _, e, _ in results], dtype=np.float64)
+        stats = [s for _, _, s in results]
+        return r_plus, r_minus, event_best, stats
 
 
 class BGSTrainer:
@@ -103,16 +112,17 @@ class BGSTrainer:
     def iterate(self):
         dirs = self.bgs.sample_directions()
         points = self.bgs.perturbation_points(dirs)
-        r_plus, r_minus, stats = self._evaluate_batch(
+        r_plus, r_minus, event_best, stats = self._evaluate_batch(
             points, self.bgs.m_repeats, self.normalizer.mean_std())
         for s in stats:
             self.normalizer.merge(*s)
         info = self.bgs.update_from_diffs(dirs, r_plus, r_minus)
+        info['event_best'] = float(event_best.max())
         self._iter += 1
         row = dict(iter=self._iter, mean_reward=float(np.mean(np.concatenate([r_plus, r_minus]))),
                    median_reward=float(np.median(np.concatenate([r_plus, r_minus]))),
-                   best_reward=info['best_reward'], diff_std=info['diff_std'],
-                   theta_norm=info['theta_norm'])
+                   best_reward=info['best_reward'], event_best=info['event_best'],
+                   diff_std=info['diff_std'], theta_norm=info['theta_norm'])
         self._log_f.write(json.dumps(row) + '\n')
         self._log_f.flush()
         return row, info
@@ -120,13 +130,14 @@ class BGSTrainer:
     def train(self, n_iterations=None, callback=None):
         """连跑 n_iterations(默认取 config); callback(info, row) 每迭代后调用。
 
-        内嵌 solve 判定: 采样奖励峰值 ≥ 阈值即标记并保存 solve checkpoint。
+        内嵌 solve 判定: 事件奖励峰值 ≥ 阈值即标记并保存 solve checkpoint
+        (2026-08-19 决议: 用 hit+land 评估口径, 见 §1/§8.2)。
         """
         n = n_iterations if n_iterations is not None else self.cfg.get('n_iterations', 10000)
         for _ in range(n):
             row, info = self.iterate()
             self.save_checkpoint()                       # 每迭代落盘(§8.2)
-            if not self.solved and info['best_reward'] >= self.solve_threshold:
+            if not self.solved and info['event_best'] >= self.solve_threshold:
                 self.solved = True
                 row['solved'] = True
                 self._log_f.write(json.dumps({'iter': row['iter'], 'solved': True}) + '\n')

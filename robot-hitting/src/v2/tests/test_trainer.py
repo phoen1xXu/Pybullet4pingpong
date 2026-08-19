@@ -31,7 +31,8 @@ def toy_batch_factory(f):
         rewards = np.array([f(p) for p in points], dtype=np.float64)
         n = len(points) // 2
         stats = [(np.zeros(OBS_DIM), np.zeros(OBS_DIM), 0) for _ in range(len(points))]
-        return rewards[:n], rewards[n:], stats
+        # event_best = 该点奖励(全组件=toy 无事件/限值区分; solve 判定用)
+        return rewards[:n], rewards[n:], rewards, stats
     return eval_batch
 
 
@@ -87,7 +88,7 @@ def test_trainer_solve_flag_and_checkpoint(tmp_path):
     # 常数奖励: 任何 θ 都达标 → 测 solve 标记机制本身(不依赖收敛)
     t = BGSTrainer(toy_config(solve_threshold=9.5), str(tmp_path),
                    evaluate_batch=lambda pts, m, ms: (
-                       np.full(6, 10.0), np.full(6, 10.0),
+                       np.full(6, 10.0), np.full(6, 10.0), np.full(6, 10.0),
                        [(np.zeros(OBS_DIM), np.zeros(OBS_DIM), 0)] * 6))
     try:
         t.train(n_iterations=2)
@@ -107,7 +108,7 @@ def test_normalizer_stats_merged_from_batch(tmp_path):
     fake = [(np.full(OBS, 8.0), np.full(OBS, 20.0), 4) for _ in range(6)]   # 样本{1,3}×2: μ=2 σ=1
     t = BGSTrainer(toy_config(), str(tmp_path),
                    evaluate_batch=lambda pts, m, ms: (
-                       np.full(6, 1.0), np.full(6, 0.5), fake))
+                       np.full(6, 1.0), np.full(6, 0.5), np.full(6, 0.0), fake))
     try:
         t.iterate()
         assert t.normalizer.count == 24             # 6 任务 × 4 样本
