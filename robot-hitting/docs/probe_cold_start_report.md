@@ -72,6 +72,11 @@ base 前移超过 ~0.5m 时 rail 平台压台面)。
 
 ## 6. 待办
 
+- [x] 底座未固定回归修复(2026-08-19): V1 有 `useFixedBase=True`, V2 漏 → 全 5 个加载点(env/两个 tools/referee 测试)补齐(commit 310fbaf)
+- [x] 网物理显式配置(2026-08-19): `net_link` 补 0.2/0.5/0.1(V1 口径; 不配置吃 pybullet 默认 rest=0, 行为差实测仅 ~5mm 属卫生补齐, 同上 commit)
+- [x] 关节调试 GUI 落地(2026-08-19, commit b29e20c):
+  - `tools/manual_joint_pose.py` — 8 滑条摆姿 + 发球轨迹可视化(同源采样/风阻重力积分/**含台面反弹后弧线**), 黄点=首触本侧台落点, 红点+PADDLE=**拍面中心(红/黑胶皮中点, V1 get_end_effector_pose 口径)**; 单行 `\r` 输出关节值数组; R 重采样
+  - `tools/manual_joint_vel.py` — 8 滑条速度控制(a×velocity_limit, spec §6.2)
 - [ ] 路线决断(I/II/III)
 - [ ] 弹跳恢复后的发球有效性/落点分布再校验(§2 连带影响)
 - [ ] 落定后 SPEC §13 P3e 行收口
