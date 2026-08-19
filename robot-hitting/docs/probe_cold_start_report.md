@@ -77,6 +77,13 @@ base 前移超过 ~0.5m 时 rail 平台压台面)。
 - [x] 关节调试 GUI 落地(2026-08-19, commit b29e20c):
   - `tools/manual_joint_pose.py` — 8 滑条摆姿 + 发球轨迹可视化(同源采样/风阻重力积分/**含台面反弹后弧线**), 黄点=首触本侧台落点, 红点+PADDLE=**拍面中心(红/黑胶皮中点, V1 get_end_effector_pose 口径)**; 单行 `\r` 输出关节值数组; R 重采样
   - `tools/manual_joint_vel.py` — 8 滑条速度控制(a×velocity_limit, spec §6.2)
+- [x] 初始位姿固化(2026-08-19, commit 85e441e): 手动标定姿态落 `robot_return.yaml`
+  `initial_joint_pos`(拍心(0.331, −1.691, 1.018) 落一发后弧线内), env reset 按此回位
+  (每 episode 非零起点), test_env_robot 判据改相对初始位位移。静止被动触球率
+  18%@40 集(全零 pose 0%@40 集)。
+- [x] BGS 梯度信号验证(2026-08-19, 临时脚本已清理): 用户姿态下 3 迭代
+  diff_std=0.267→0.303(非零), theta_norm 0.007→0.018, best 2.5→2.75;
+  对照全零 pose: diff=0、θ 冻结(触球不可达) —— **路线 II 前提成立**(信号稀薄但存在)。
 - [ ] 路线决断(I/II/III)
 - [ ] 弹跳恢复后的发球有效性/落点分布再校验(§2 连带影响)
 - [ ] 落定后 SPEC §13 P3e 行收口
