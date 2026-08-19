@@ -1,7 +1,7 @@
 # src/v2/env.py — GoogleV1Env (M0.5 骨架)
 """论文口径回球任务环境骨架(REF §3 仿真器组件)。
 
-M0.5 范围: 场景(spawn) + 时钟(100Hz 策略 / 1ms 物理子步) + 发球(Table VII 分布)
+M0.5 范围: 场景(spawn) + 时钟(20Hz 策略 / 1ms 物理子步) + 发球(Table VII 分布)
 + 裁判(接触事件) + 状态机(胜负判定)。奖励/观测/动作规格后续里程碑接入。
 
 - 物理: 台面/机器人 URDF 来自档案区拷贝(见 spec §2 assets), pybullet 1/1000 子步,
@@ -24,9 +24,9 @@ from src.v2.referee import Referee
 from src.v2.rewards import RewardManager
 from src.v2.state_machine import StateMachine
 
-ENV_HZ = 100
+ENV_HZ = 20
 PHYSICS_DT = 1.0 / 1000.0
-SUBSTEPS = int(1.0 / ENV_HZ / PHYSICS_DT)          # 10
+SUBSTEPS = int(1.0 / ENV_HZ / PHYSICS_DT)          # 50
 MAX_EPISODE_STEPS = 200
 N_JOINTS = 8
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -135,7 +135,7 @@ class GoogleV1Env:
         return False
 
     def _apply_action(self, action):
-        """8 维速度指令(100Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。
+        """8 维速度指令(20Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。
 
         P2: 指令不入队下发, 而是按 τ_action 到期时刻排队, 由子步循环在到期时执行。
         """
@@ -230,7 +230,7 @@ class GoogleV1Env:
             if self.ball_id is not None:
                 step_aero(self.pb, [self.ball_id], cid=self.cid)
                 # 接触检测下沉到 1ms 子步: 恢复系数 0.9 的锐利冲击 contact lifespan
-                # 可短于 10ms 采样间隔, 10ms 聚合会漏掉 TABLE_ARM 上升沿(域随机化实测)
+                # 可短于 50ms 采样间隔, 50ms 聚合会漏掉 TABLE_ARM 上升沿(域随机化实测)
                 events += self.referee.step(self.ball_id)
             due = self.latency_delay.due_action(self.sim_t)
             if due is not None:

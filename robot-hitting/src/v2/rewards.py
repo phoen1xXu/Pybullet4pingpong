@@ -12,8 +12,8 @@
 import numpy as np
 import yaml
 
-ENV_HZ = 100
-DT_STEP = 1.0 / ENV_HZ            # env.step 间 10ms: acc/jerk 差分时基
+ENV_HZ = 20
+DT_STEP = 1.0 / ENV_HZ            # env.step 间 50ms: acc/jerk 差分时基
 _LIMIT_KEYS = ('velocity', 'acceleration', 'jerk', 'angle')
 _LIMIT_COMPONENT = {'velocity': 'velocity_penalty', 'acceleration': 'acceleration_penalty',
                     'jerk': 'jerk_penalty', 'angle': 'joint_angle_penalty'}

@@ -64,7 +64,10 @@ def test_random_policy_moves_robot_joints():
         start = np.array([env.pb.getJointState(env.robot_id, i, physicsClientId=env.cid)[0]
                           for i in env._joint_idx])
         for _ in range(50):
-            env.step(np.random.uniform(-1.0, 1.0, size=8))
+            try:
+                env.step(np.random.uniform(-1.0, 1.0, size=8))
+            except RuntimeError:
+                break                    # 回合提前终局(20Hz 下球飞行 ~0.5-1s 即落定), 位移判据已在终局前验证
         moved = [abs(env.pb.getJointState(env.robot_id, i, physicsClientId=env.cid)[0] - s) > 1e-3
                  for i, s in zip(env._joint_idx, start)]
         assert any(moved), '随机策略 50 步后无关节离开初始位姿, 控制链路未生效'

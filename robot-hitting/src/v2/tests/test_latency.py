@@ -78,7 +78,7 @@ def test_joint_obs_delay_independent_from_ball():
 
 
 def test_action_scheduled_at_tau_and_queued():
-    """τ_action=50ms: 动作在 t=0.050 首个子步下发, 队列按 10ms 节拍出队。"""
+    """τ_action=50ms: 动作在 t=0.050 首个子步下发, 后续动作仍在队列(节拍=20Hz/50ms)。"""
     e = GoogleV1Env(render=False, with_robot=True)
     try:
         e.reset(seed=3)
@@ -86,12 +86,12 @@ def test_action_scheduled_at_tau_and_queued():
         sent = []
         orig = e._send_action_now
         e._send_action_now = lambda vel: sent.append(e.sim_t)
-        for _ in range(10):
+        for _ in range(4):
             e.step(np.zeros(8))
             if sent:
                 break
         assert sent[0] == pytest.approx(0.050, abs=0.002)
-        assert len(e.latency_delay._action_queue) >= 3   # 后续动作仍在排队(7 步内)
+        assert len(e.latency_delay._action_queue) >= 1   # 后续动作仍在排队(0.2s 内已入队 4 条, 到期 1 条)
     finally:
         e.close()
 

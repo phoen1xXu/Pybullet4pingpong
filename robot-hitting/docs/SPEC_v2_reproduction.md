@@ -1,7 +1,7 @@
 # V2 复现规格书 — DeepMind 乒乓球 RL 系统(纯仿真)
 
 > **依据**: [reference_deepmind_pingpong_rss2023.md](reference_deepmind_pingpong_rss2023.md)(论文技术事实 + 参数表, 下称 **REF**), 本文只写"怎么在本地 pybullet 里忠实复现", 不复述事实。
-> **范围**: 仅 **[仿真]** 部分 —— 100Hz 流式决策 Gym 环境 + BGS 训练器 + 消融实验台。感知/真机/抛球机/安全模拟器(硬件)全部排除(REF §4/§5/§2)。
+> **范围**: 仅 **[仿真]** 部分 —— 20Hz 流式决策 Gym 环境 + BGS 训练器 + 消融实验台。感知/真机/抛球机/安全模拟器(硬件)全部排除(REF §4/§5/§2)。
 > **状态标记**: 🔶 待定(需拍板) / ✅ 已定 / ⚙ 实现细节。
 >
 > 配套: 源文档 `Robotic_Table_Tennis_RSS2023.pdf`(同目录); V1 参照系 `archives/arch_v1_single_arm/`。
@@ -16,7 +16,7 @@
   - 训练质量 = **10 个独立种子中≥97.5% 达标的比例**(论文基线 ≈70%);
   - 消融可用性 = 复现 §III-A 的"延迟/分布/噪声/物理参数"四组对比(可作为零迁移研究的仿真侧镜像)。
 - **里程碑**:
-  - M0 环境骨架: 状态机 + 奖励 + 100Hz step, 随机策略可跑, 物理一致性测试通过。
+  - M0 环境骨架: 状态机 + 奖励 + 20Hz step, 随机策略可跑, 物理一致性测试通过。
   - M1 单步学击打: BGS 达到"接触率>95%"的局部最优(论文提到的两个卡点之一)。
   - M2 回球任务 solve: ≥97.5% 达标种子 ≥7/10(BGS 超参 Table IV 直达, 不做花哨调参)。
   - M3 消融台: 延迟/分布/噪声/物理参数四组可一键重跑。
@@ -34,7 +34,7 @@ robot-hitting/
 │  ├─ observation.py            # obs 格式化(8 帧历史窗口, dict 空间)
 │  ├─ latency.py                # 三组件延迟采样 + 插值缓冲
 │  ├─ referee.py                # 仿真内"裁判": 接触事件判定、高置信过滤
-│  ├─ env.py                    # GoogleV1Env(gym.Env, 100Hz 流式决策)
+│  ├─ env.py                    # GoogleV1Env(gym.Env, 20Hz 流式决策)
 │  ├─ bgs.py                    # BGS 训练器(公式 1/2 全实现)
 │  ├─ configs/                  # yaml: 任务/状态机/奖励/终止/球分布/延迟
 │  └─ assets/                   # 从档案区复用的 URDF(拷贝, 不引用档案区路径)
@@ -55,8 +55,8 @@ robot-hitting/
 
 ## 3. 仿真时钟与 step 结构
 
-- ✅ **策略 tick = 100Hz**(env.step 每 10ms 一次, REF §6.1)。
-- ⚙ 物理子步: pybullet `setTimeStep` 取 **1/1000s**, env.step 内推进 10 个子步; 若接触稳定性不足(拍-球穿透), 降到 1/2000。V1 用 1/240 单步, **不复用**(V1 是 240Hz 结算, V2 需要子步内稳定接触)。
+- ✅ **策略 tick = 20Hz**(env.step 每 50ms 一次; 论文探索 20–100Hz 效果差别不大, 2026-08-19 决议取最低档降算力)。
+- ⚙ 物理子步: pybullet `setTimeStep` 取 **1/1000s**, env.step 内推进 50 个子步; 若接触稳定性不足(拍-球穿透), 降到 1/2000。V1 用 1/240 单步, **不复用**(V1 是 240Hz 结算, V2 需要子步内稳定接触)。
 - ✅ **episode 上限 200 steps**(2.0s, REF Table IV)。
 - ⚙ 每 episode: 采样球初始条件(分布见 §7) → StateMachine 进入 P1_LAUNCH; reset 时机器人回默认位姿。
 - ⚙ 实机"step 节流/多进程"概念(REF §5)纯仿真不需要; 但 **Referee 接触事件独立判定节奏**保留——下沉到 1ms 物理子步检测、按 env.step 聚合上报(§7 域随机化修复注)。
@@ -125,7 +125,7 @@ robot-hitting/
   - **τ 采样**: 每 episode 开头按高斯采样一次、clamp ≥0、整集固定(同 seed 可复现); `latency=False` 环境参数保留 P1 真值语义(观测=最新帧, 动作下一子步下发)。
 
 ### 6.2 动作
-- ✅ **默认: 关节空间 velocity 控制**, 8 维, 每 10ms 一个目标速度。
+- ✅ **默认: 关节空间 velocity 控制**, 8 维, 每 50ms 一个目标速度。
 - ⚙ 执行: `setJointMotorControlArray(..., controlMode=VELOCITY_CONTROL)`(位速控制对应论文 EGM 语义); ⚠ V1 的 PD 位置式 `set_joint_positions` **不复用**(V2 是速度指令语义)。
 - ✅ **任务空间变体(M4)**: 5D(pos3 + 法向2)位置式动作 → IK → 关节速度; 加上限 bounding cube 安全约束(REF §6.1)。
 - ✅ **动作缩放决议(2026-08-18)**: 策略输出 a ∈ [-1, 1]^8 → 目标速度 `vel_j = a_j × vel_limit_j`(vel_limit 取 §5 限值数组); 满量程即关节限速, 归一化与奖励限值自洽。配置项 `action_scale_mode: per-joint-limit`。
@@ -143,7 +143,7 @@ robot-hitting/
 - ⚙ 校准工具链(Table VII 数值单一来源 = `tools/viz_ball_distribution.py::DISTRIBUTIONS`):
   - `viz_ball_distribution.py`: 解析估算(风阻积分) + Fig.15 风格图(直方图×3 + 起点/落点散点 + 包络框); `--sigma-div` 覆盖 σ(校准用);
   - `measure_serve_validity.py`: pybullet 实测首触事件分布(坏球率验收口径, `--sigma-div` 校准用, `serve_check=False` 关拒绝采样);
-- ✅ **域随机化已落地(2026-08-18, P2, rest 组合补偿 P3e)**: `domain_random.py::DomainRandomizer` + `configs/physics_default.yaml`(REF **§16.2 Table VIII "Tuned" 列**入库)——台面/拍面 **rest 1.0±0.15 有效 e≈0.84**(pybullet 组合补偿: 两体 0.9×0.9 实测仅 0.59、≤0.55 消零, 1.0×1.0→0.842≈论文 0.9 语义, 见 `docs/probe_cold_start_report.md` §2)每 episode 高斯采样、整集固定(clamp [0,1], 防能量增益); 固定项(台面摩擦 0.2、拍面 80g)一并 changeDynamics 落地; `randomize=False` = 应用随机项**均值**(保留论文基线物理; 2026-08-18 前为"URDF 原值"=台 rest 0 零反弹, 语义已纠正)。⚠ **连带修复(2026-08-18)**: 恢复系数 0.9 使球触台成为锐利冲击(contact lifespan 可短于 10ms), 10ms 聚合的裁判检测漏掉 TABLE_ARM 上升沿 → 接触判定下沉到 **1ms 物理子步**(referee.step 幂等, 上升沿锁存语义不变)。
+- ✅ **域随机化已落地(2026-08-18, P2, rest 组合补偿 P3e)**: `domain_random.py::DomainRandomizer` + `configs/physics_default.yaml`(REF **§16.2 Table VIII "Tuned" 列**入库)——台面/拍面 **rest 1.0±0.15 有效 e≈0.84**(pybullet 组合补偿: 两体 0.9×0.9 实测仅 0.59、≤0.55 消零, 1.0×1.0→0.842≈论文 0.9 语义, 见 `docs/probe_cold_start_report.md` §2)每 episode 高斯采样、整集固定(clamp [0,1], 防能量增益); 固定项(台面摩擦 0.2、拍面 80g)一并 changeDynamics 落地; `randomize=False` = 应用随机项**均值**(保留论文基线物理; 2026-08-18 前为"URDF 原值"=台 rest 0 零反弹, 语义已纠正)。⚠ **连带修复(2026-08-18)**: 恢复系数 0.9 使球触台成为锐利冲击(contact lifespan 可短于 10ms), 10ms 聚合的裁判检测漏掉 TABLE_ARM 上升沿 → 接触判定下沉到 **1ms 物理子步**(referee.step 幂等, 上升沿锁存语义不变; 20Hz 策略节拍下 50ms 聚合更会漏, 该下沉成为必需)。
 - ✅ 观测噪声: 球位置加零均值高斯(默认 σ 从"±4cm 基线"语义对齐 → 初始 σ=0.02m, 每组件可独立配)。
 - ✅ 球动力学: 风阻 0.47 固定; **Magnus 默认关闭**(REF §3.5); `config.magnus_on: false` 预留附录 I 实验开关。⚠ **2026-08-18 物理对标发现**: 归档 URDF 球质量 3.31g ≠ 论文 2.7g(V1 遗留) → `BALL_DYNAMICS` 含 `mass=0.0027` 于 spawn 时覆盖, 测试锁死。
 - ✅ 机器人初始位姿小扰动(REF 附录 H 提到的"small perturbations to the robot's initial starting position")。
@@ -165,6 +165,7 @@ robot-hitting/
 - ✅ **训练循环已落地(2026-08-18, P3d)**: `trainer.py::BGSTrainer` + 顶层 `train_bgs_v5.py` CLI + `configs/train_bgs_default.yaml`(Table IV 默认/N/k/σ/α)——
   - BGS 拆出并行构件: `sample_directions()` + `perturbation_points()`(2N 扰动点批) + `update_from_diffs()`(差分/精英/更新, 公式 2), `step()` 与之等价(测试锁死);
   - 并行: multiprocessing.Pool + spawn 兼容(`_init_worker` 每进程常驻 RolloutWorker), 任务=单扰动点 m 集, 返回值=(奖励均值, 观测统计), 主进程 `RunningNormalizer.merge` 合并(§8.1.6); 求值器可注入(测试/toy 无池路径);
+  - **环境口径决议(2026-08-19)**: `train_bgs_default.yaml` 新增 `env:` 段(透传 RolloutWorker → `GoogleV1Env`), **默认关延迟注入(`latency: false`) + 关域随机化(`randomize: false`)**——简化先行降机器要求; 论文口径(开/开)保留为消融台对比(§12), env 构造默认值本身不改(测试/工具仍走论文口径)。
   - 检查点每迭代 `ckpt_{iter}.npz`(θ+归一化统计+solve 标记), solve=首达采样奖励峰值 ≥3.9(§1 口径, `ckpt_solve.npz`), `train.jsonl` 逐迭代; CLI 支持 `--config/--workers/--n-iterations/--resume/--name`。
   - **冒烟实测(2026-08-18)**: workers=2 真实 env 2 迭代跑通(2.0 奖励=静止策略限值结算, 方向差分=0 → 无梯度信号, 即 P3e 的 cold-start 量化起点)。
 - ✅ 并行: 3000 集/迭代, 用 multiprocessing 池(每 worker 一个独立 pybullet DIRECT 实例 + 种子); worker 数进 config(GPU 无关, CPU 并行)。
@@ -178,7 +179,7 @@ robot-hitting/
 
 ## 9. 策略网络
 
-> 先回答一个定位问题: **CNN 就是策略本体**——在"8 帧历史 → 100Hz 关节速度指令"这条唯一的感知-决策通路上, 它就是唯一函数(感知 CNN 是另一回事, 已随硬件排除)。BGS 优化的一维参数向量 θ 就是这个 CNN 的权重摊开。
+> 先回答一个定位问题: **CNN 就是策略本体**——在"8 帧历史 → 20Hz 关节速度指令"这条唯一的感知-决策通路上, 它就是唯一函数(感知 CNN 是另一回事, 已随硬件排除)。BGS 优化的一维参数向量 θ 就是这个 CNN 的权重摊开。
 
 - ✅ **关节空间主策略**: 因果门控膨胀 CNN(gated dilated CNN), 3 层 1D 卷积, 参数预算 ≤5k(论文原文 ~1k; torch 实现留余量)。
 - ⚙ **具体结构(方案, 待你确认后定稿)**:
