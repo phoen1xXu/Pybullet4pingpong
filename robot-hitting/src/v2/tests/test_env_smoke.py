@@ -28,7 +28,7 @@ def run_episode(seed):
 @pytest.mark.parametrize('seed', [7, 42, 20260818])
 def test_episode_terminates_with_semantic_outcome(seed):
     final, events, state = run_episode(seed)
-    assert final is not None, f"seed={seed} 200 步内未终结"
+    assert final is not None, f"seed={seed} {MAX_EPISODE_STEPS} 步内未终结"
     assert final['outcome'] in ('DONE_P1_LOSEPOINT', 'DONE_P1_WINPOINT'), final
     assert events, f"seed={seed} 全程无任何接触事件, 物理通路应已失效"
     # 发球至少发生一次本体侧弹起(正常起手), 或已判输(坏球)

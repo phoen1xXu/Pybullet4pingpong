@@ -36,7 +36,7 @@ def run_episode(seed):
 def test_random_policy_with_robot_runs_to_end(seed):
     # 命中率/终局统计交给 tools/smoke_random_policy.py (200 集口径), 这里只验链路闭合
     final, n_steps, _hit = run_episode(seed)
-    assert final is not None, f'seed={seed} 200 步内未终结'
+    assert final is not None, f'seed={seed} {MAX_EPISODE_STEPS} 步内未终结'
     assert final['outcome'] in ('DONE_P1_WINPOINT', 'DONE_P1_LOSEPOINT'), final
     assert 1 <= n_steps <= MAX_EPISODE_STEPS
 

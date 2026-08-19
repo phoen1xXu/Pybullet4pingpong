@@ -57,7 +57,7 @@ robot-hitting/
 
 - ✅ **策略 tick = 20Hz**(env.step 每 50ms 一次; 论文探索 20–100Hz 效果差别不大, 2026-08-19 决议取最低档降算力)。
 - ⚙ 物理子步: pybullet `setTimeStep` 取 **1/1000s**, env.step 内推进 50 个子步; 若接触稳定性不足(拍-球穿透), 降到 1/2000。V1 用 1/240 单步, **不复用**(V1 是 240Hz 结算, V2 需要子步内稳定接触)。
-- ✅ **episode 上限 200 steps**(2.0s, REF Table IV)。
+- ✅ **episode 上限 40 steps**(2.0s; 20Hz 下与论文 100Hz×200 步 = 2.0s 语义对齐; 随机策略实测平均 22.5 步即终结, 上限不截断合法回合)。
 - ⚙ 每 episode: 采样球初始条件(分布见 §7) → StateMachine 进入 P1_LAUNCH; reset 时机器人回默认位姿。
 - ⚙ 实机"step 节流/多进程"概念(REF §5)纯仿真不需要; 但 **Referee 接触事件独立判定节奏**保留——下沉到 1ms 物理子步检测、按 env.step 聚合上报(§7 域随机化修复注)。
 
@@ -70,7 +70,7 @@ robot-hitting/
   - 过滤: 同事件**连续多步被触发才确认**(参照论文"简单启发式+最近点阈值", 防 1000Hz 子步抖动); 阈值参数进 config。
   - `P1_NET`: 球在拍击之后与网接触(先网后台的 WINPOINT 序列靠此事件区分)。
 - ✅ 终点判定: `DONE_P1_*` 后 env 返回 done=True; 所有未达 WINPOINT 的路径 → LOSEPOINT。
-- ⚙ **done 不等同于 state_machine 终止**: DoneManager 单独持有"球出界/机器人碰撞/超时(200 步)"等条件(REF §3.1), 与状态机并列生效。
+- ⚙ **done 不等同于 state_machine 终止**: DoneManager 单独持有"球出界/机器人碰撞/超时(40 步)"等条件(REF §3.1), 与状态机并列生效。
 
 ## 5. 奖励(RewardManager, 忠实 Table V)
 

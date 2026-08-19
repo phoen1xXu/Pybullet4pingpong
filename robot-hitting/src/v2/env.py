@@ -27,7 +27,7 @@ from src.v2.state_machine import StateMachine
 ENV_HZ = 20
 PHYSICS_DT = 1.0 / 1000.0
 SUBSTEPS = int(1.0 / ENV_HZ / PHYSICS_DT)          # 50
-MAX_EPISODE_STEPS = 200
+MAX_EPISODE_STEPS = 40                             # 20Hz 下 40 步 = 2.0s(REF §3.1 超时语义, 100Hz 时 200 步)
 N_JOINTS = 8
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.join(_SRC_DIR, 'configs')
