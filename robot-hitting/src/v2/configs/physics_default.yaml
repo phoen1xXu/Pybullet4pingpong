@@ -12,6 +12,10 @@ fixed:
     lateralFriction: 0.1
     rollingFriction: 0.1
     spinningFriction: 0.1
+  net:
+    restitution: 0.2        # 网低反弹(V1 口径: 0.2/0.5/0.1); 不配置则吃 pybullet 默认 rest=0
+    lateralFriction: 0.5
+    spinningFriction: 0.1
   paddle:
     mass: 0.08
     lateralFriction: 0.2

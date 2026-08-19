@@ -72,11 +72,11 @@ class GoogleV1Env:
         self.plane_id = p.loadURDF('plane.urdf', physicsClientId=self.cid)
         self.table_id = p.loadURDF(
             os.path.join(urdf_dir, 'table', 'pingpong_table5.urdf'),
-            basePosition=[0, 0, 0], physicsClientId=self.cid)
+            basePosition=[0, 0, 0], useFixedBase=True, physicsClientId=self.cid)
         if self._with_robot:
             self.robot_id = p.loadURDF(
                 os.path.join(urdf_dir, 'combined_robot_paddle', 'urdf', 'combined_robot_paddle.urdf'),
-                basePosition=[0, -2.5, 0], physicsClientId=self.cid)
+                basePosition=[0, -2.5, 0], useFixedBase=True, physicsClientId=self.cid)
             self._setup_robot_control()
         else:
             self.robot_id = None

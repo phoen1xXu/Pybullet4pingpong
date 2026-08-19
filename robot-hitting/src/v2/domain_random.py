@@ -23,6 +23,8 @@ class DomainRandomizer:
         self._robot_id = robot_id
         self._table_links = self._find_links(table_id, lambda n: n.startswith('table_link'))
         assert len(self._table_links) == 2, f'台面链必须恰 2 个: {self._table_links}'
+        self._net_links = self._find_links(table_id, lambda n: n == 'net_link')
+        assert len(self._net_links) == 1, f'网链必须恰 1 个: {self._net_links}'
         # 拍面 = 双面胶(red/black rubber_link); ee_link 是拍骨架不算胶面
         self._paddle_links = (self._find_links(robot_id, lambda n: 'rubber_link' in n)
                               if robot_id is not None else [])
@@ -57,6 +59,7 @@ class DomainRandomizer:
     def apply(self):
         """把当前 params 写进物理体(disabled 时亦应用: params=随机项均值, 保持论文基线物理)。"""
         self._apply_to(self._table_id, self._table_links, 'table')
+        self._apply_to(self._table_id, self._net_links, 'net')
         if self._robot_id is not None:
             self._apply_to(self._robot_id, self._paddle_links, 'paddle')
 

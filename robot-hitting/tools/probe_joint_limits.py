@@ -117,7 +117,8 @@ def measure(render=False):
     try:
         p.setAdditionalSearchPath(pybullet_data.getDataPath(), physicsClientId=cid)
         p.setGravity(0, 0, -9.81, physicsClientId=cid)
-        rid = p.loadURDF(ROBOT_URDF, basePosition=[0, -2.5, 0], physicsClientId=cid)
+        rid = p.loadURDF(ROBOT_URDF, basePosition=[0, -2.5, 0], useFixedBase=True,
+                         physicsClientId=cid)
         joints = joint_info(p, cid, rid)
         assert len(joints) == 8, f'期望 8 可动关节, 实际 {len(joints)}'
         print(f"{'joint':<20}{'type':<5}{'URDF limit[low,up]':<24}{'URDF vel':<10}"

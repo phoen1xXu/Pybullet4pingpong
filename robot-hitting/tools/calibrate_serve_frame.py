@@ -48,12 +48,12 @@ def load_scene(pb, urdf_dir, with_robot):
     pb.setTimeStep(SIM_DT)
     pb.loadURDF('plane.urdf')
     table_id = pb.loadURDF(os.path.join(urdf_dir, 'table', 'pingpong_table5.urdf'),
-                           basePosition=[0, 0, 0])
+                           basePosition=[0, 0, 0], useFixedBase=True)
     robot_id = None
     if with_robot:
         robot_id = pb.loadURDF(
             os.path.join(urdf_dir, 'combined_robot_paddle', 'urdf', 'combined_robot_paddle.urdf'),
-            basePosition=[0, -2.5, 0])
+            basePosition=[0, -2.5, 0], useFixedBase=True)
     return table_id, robot_id
 
 

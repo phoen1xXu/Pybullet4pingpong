@@ -24,7 +24,7 @@ def env():
     p.setTimeStep(1 / 240, physicsClientId=cid)
     plane = p.loadURDF('plane.urdf', physicsClientId=cid)
     table = p.loadURDF(os.path.join(ASSET_DIR, 'table', 'pingpong_table5.urdf'),
-                       basePosition=[0, 0, 0], physicsClientId=cid)
+                       basePosition=[0, 0, 0], useFixedBase=True, physicsClientId=cid)
     yield pb, cid, plane, table
     p.disconnect(cid)
 
@@ -137,7 +137,7 @@ def test_paddle_event(env):
     pb, cid, plane, table = env
     robot = p.loadURDF(os.path.join(ASSET_DIR, 'combined_robot_paddle', 'urdf',
                                     'combined_robot_paddle.urdf'),
-                       basePosition=[0, -2.5, 0], physicsClientId=cid)
+                       basePosition=[0, -2.5, 0], useFixedBase=True, physicsClientId=cid)
     assert robot >= 0, '机器人 URDF 加载失败'
     ref = Referee(pb, table, plane, robot_id=robot, cid=cid)
     rubber = next(i for i in range(p.getNumJoints(robot, physicsClientId=cid))
@@ -161,7 +161,7 @@ def test_robot_body_event(env):
     pb, cid, plane, table = env
     robot = p.loadURDF(os.path.join(ASSET_DIR, 'combined_robot_paddle', 'urdf',
                                     'combined_robot_paddle.urdf'),
-                       basePosition=[0, -2.5, 0], physicsClientId=cid)
+                       basePosition=[0, -2.5, 0], useFixedBase=True, physicsClientId=cid)
     ref = Referee(pb, table, plane, robot_id=robot, cid=cid)
     body = next(i for i in range(p.getNumJoints(robot, physicsClientId=cid))
                 if 'ee_link' not in p.getJointInfo(robot, i, physicsClientId=cid)[12].decode().lower()
