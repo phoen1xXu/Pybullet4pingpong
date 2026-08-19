@@ -171,7 +171,7 @@ robot-hitting/
 - ✅ 检查点: 每迭代保存 `ckpt_{iter}.npz`(含 θ、归一化统计); **"solve checkpoint"**: 首次训练回报 ≥ 3.9(97.5%×4.0)时打标记——供评估口径用(REF §11: solve checkpoint 平均略优于 10k 末)。
 - ✅ 日志: 每迭代记录 mean/median/elite 奖励、solve 状态 → `runs/googlev1_bgs_<日期>/train.jsonl`。
 - ✅ 评估钩子: 每 500 迭代跑 1 次"50 集/模型"纯评估(不引入 rollout 噪声)。
-- ⚙ **termination 每秒**: 论文"训练 10k 迭代"≈ 60M episode — 纯仿真本地按机器预算折算: config `n_iterations=10000` 但允许 `--steps-budget 手停`; 里程碑以训练质量口径(§1)而非绝对步数验收。
+- ⚙ **termination 每秒**: 论文"训练 10k 迭代"≈ 60M episode — 纯仿真本地按机器预算折算: config `n_iterations=10000` 但允许 `--steps-budget 手停`; 里程碑以训练质量口径(§1)而非绝对步数验收。**吞吐(2026-08-19, commit 5c198b3)**: worker 去 torch(PolicyNp numpy 前向)+ 单 BLAS 线程后 24 worker 实测 ~29 集/s, 全配 6000 集/迭代 ~3.5 分钟(此前 21 分钟, 瓶颈=每进程 torch ~1GB + BLAS 超订)。
 
 ### 8.3 与 SAC 对照
 - ✅ `train_sac_v5.py`: 用 sb3 SAC + 同一 env(obs 摊平为 Box), 参数对齐 V1 的 `launch_config` 风格——论文结论支持 SAC 也能学, 对照用于验证"训练质量 70% 达标"的结论是否算法无关(REF §7 说明支持 PPO/SAC)。
@@ -245,7 +245,7 @@ configs/
 | M0.5 | ✅ 已完成(2026-08-18): `src/v2/` 骨架 + 裁判(接触事件三分类+上升沿锁存)+ 状态机(config 驱动)+ 全套测试 | 29 测试全绿: 2 条胜利序列/11 条失利序列/回退规则/终态保持/config 完整性 + 裁判五类事件物理测试 + env 冒烟(发球→事件→终局闭环) |
 | P1 | ✅ 已完成(2026-08-18): `src/v2/` 骨架——时钟/状态机/裁判/拒绝采样/奖励/观测/球物理, 真值无延迟 | 随机策略冒烟 + **69 测试全绿** = M0 达成(剩 §11 之 P2 期延迟/分布测试) |
 | P2 | ✅ 已完成(2026-08-18): 延迟三组件 + 域随机化(Table VIII Tuned 全文)+ episode 分布档(velocity_offset, 决议含 z 随动) | 延迟/域随机化/分布测试绿, **88 测试全绿** |
-| P3 | ⏳ 进行中(2026-08-19): bgs/网络/rollout/训练循环落地(**118 测全绿**); P3e 探路完成(**路线决断中**: 感知拦截起步/课程发球/随机起步, 见 `docs/probe_cold_start_report.md`); **P3e 收尾已落**(2026-08-19): 底座 useFixedBase 回归修复(全 5 加载点) + 网物理显式配置 + 关节调试 GUI 双版(位置/速度)+ 发球轨迹可视化; **初始位姿固化 + BGS 信号验证**(2026-08-19, commit 85e441e): 手动标定姿态入 `robot_return.yaml initial_joint_pos`(静止被动触球率 18%@40 集 vs 全零 0%), env reset 每 episode 回位; BGS 3 迭代 diff_std=0.27→0.30 非零/θ 解冻 —— **课程发球前提成立** | toy 任务收敛; 回球任务 M1; |
+| P3 | ⏳ 进行中(2026-08-19): bgs/网络/rollout/训练循环落地(**118 测全绿**); P3e 探路完成(**路线决断中**: 感知拦截起步/课程发球/随机起步, 见 `docs/probe_cold_start_report.md`); **P3e 收尾已落**(2026-08-19): 底座 useFixedBase 回归修复(全 5 加载点) + 网物理显式配置 + 关节调试 GUI 双版(位置/速度)+ 发球轨迹可视化; **初始位姿固化 + BGS 信号验证**(2026-08-19, commit 85e441e): 手动标定姿态入 `robot_return.yaml initial_joint_pos`(静止被动触球率 18%@40 集 vs 全零 0%), env reset 每 episode 回位; BGS 3 迭代 diff_std=0.27→0.30 非零/θ 解冻 —— **课程发球前提成立**; **吞吐标定 + worker 去 torch**(2026-08-19, commit 5c198b3, **119 测全绿**): 标定 24+ worker 内存崩溃 → PolicyNp numpy 前向 + 单 BLAS 线程 → 26-29 集/s(4.2-4.7×), 6000 集/迭代 ~3.5min | toy 任务收敛; 回球任务 M1; |
 | P4 | 主训练跑 10 种子 + 检查点/eval 钩子 | M2(≥7/10 达标) |
 | P5 | `eval_v5_studies.py` 四组消融 | M3: 复现论文"延迟最重要/噪声零均值鲁棒"等定性结论 |
 | P6 | (可选)任务空间动作 + targeting + SAC 对照 | M4 |
