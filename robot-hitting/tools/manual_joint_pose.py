@@ -7,7 +7,9 @@
       每条含**弹跳后的弧线**(台面反弹按有效恢复系数 + 切向保留继续积分),
       黄点 = 每条在本侧台(P1)的首触落点; 红点+`PADDLE` 标签 = 实时拍面中心
       (红/黑胶皮中点, V1 get_end_effector_pose 口径, 非拍柄/ee 原点)。
-      配合轨迹判断"一开始就能触球"的较优初始姿态。按 R 重新采样轨迹(清旧线, 滑条不受影响)。
+      配合轨迹判断"一开始就能触球"的较优初始姿态。
+- 轨迹数量可运行时调节: 默认 40 条, `+`/`=` 每次 +10, `-`/`_` 每次 −10(下限 1),
+  `R` 重新采样(换一批, 用当前数量), 均原地重画, 滑条不受影响。
 
 - 8 根滑条 = 8 个可动关节(URDF 顺次, 与 configs/robot_return.yaml 一致):
     前两根为滑轨平动 y_slide/x_slide(单位 m), 后六根为转臂 joint2..joint7(单位 rad)。
@@ -16,7 +18,7 @@
 - 关闭窗口或按 ESC/`q` 退出。
 
 用法(从 robot-hitting/ 下):
-  .venv311/Scripts/python.exe tools/manual_joint_pose.py [--dist baseline] [--n 24]
+  .venv311/Scripts/python.exe tools/manual_joint_pose.py [--dist baseline] [--n 40]
 """
 import argparse
 import colorsys
@@ -178,6 +180,14 @@ def remove_items(cid, items):
         p.removeUserDebugItem(uid, physicsClientId=cid)
 
 
+def redraw(cid, dist, n, prev_items):
+    """清掉旧轨迹线, 按当前 n 重画一批(数量调整或 R 重采样共用)。"""
+    remove_items(cid, prev_items)
+    items, drawn = draw_trajectories(cid, dist, n)
+    print(f'\n已画 {drawn}/{n} 条有效发球轨迹 (当前数量 N={n})', flush=True)
+    return items, drawn
+
+
 def loop(cid, rid, joints, dist, n_traj):
     sliders = []
     for j in joints:
@@ -188,8 +198,9 @@ def loop(cid, rid, joints, dist, n_traj):
     force = [j['force'] for j in joints]
     red_rubber, black_rubber = rubber_links(cid, rid)
 
-    item_ids, drawn = draw_trajectories(cid, dist, n_traj)
-    print(f'已画 {drawn}/{n_traj} 条有效发球轨迹(R 键重新采样)')
+    n = n_traj
+    item_ids, drawn = draw_trajectories(cid, dist, n)
+    print(f'已画 {drawn}/{n} 条有效发球轨迹  [+]增 [−]减 [R]重采样')
     paddle_uid = -1
     paddle_text_uid = -1
 
@@ -211,16 +222,21 @@ def loop(cid, rid, joints, dist, n_traj):
             cur = [s[0] for s in state]
             print('\r[' + ', '.join(f'{v:+.3f}' for v in cur) + ']   ',
                   end='', flush=True)
-            for ev in p.getKeyboardEvents(physicsClientId=cid):
-                if ev == ord('r') and 27 not in (ev,):
-                    remove_items(cid, item_ids)
-                    item_ids, drawn = draw_trajectories(cid, dist, n_traj)
-                    print(f'\n已重画 {drawn}/{n_traj} 条有效发球轨迹', flush=True)
-                    break
             keys = p.getKeyboardEvents(physicsClientId=cid)
-            if 27 in keys or ord('q') in keys:       # ESC 或 q 退出
+            if 27 in keys or 113 in keys or 81 in keys:      # ESC / q / Q 退出
                 break
-            time.sleep(1 / 60.0)                     # GUI 轮询节流, 避免空转
+            for ev in keys:
+                if ev in (61, 43):          # = / +: 增加 10 条
+                    n = min(n + 10, 200)
+                    item_ids, _ = redraw(cid, dist, n, item_ids)
+                elif ev in (45, 95):        # - / _: 减少 10 条(下限 1)
+                    new_n = max(n - 10, 1)
+                    if new_n != n:
+                        n = new_n
+                        item_ids, _ = redraw(cid, dist, n, item_ids)
+                elif ev in (114, 82):       # r / R: 用当前数量重新采样
+                    item_ids, _ = redraw(cid, dist, n, item_ids)
+            time.sleep(1 / 60.0)            # GUI 轮询节流, 避免空转
     finally:
         p.setRealTimeSimulation(0, physicsClientId=cid)
     print()
@@ -230,8 +246,8 @@ def main():
     ap = argparse.ArgumentParser(description='关节摆姿 + 发球轨迹可视化')
     ap.add_argument('--dist', default='baseline', choices=list(DISTRIBUTIONS),
                     help='发球分布档(默认 baseline)')
-    ap.add_argument('--n', type=int, default=24,
-                    help='采样发球条数, 画出其中首触本侧台的有效条(默认 24)')
+    ap.add_argument('--n', type=int, default=40,
+                    help='采样发球条数, 画出其中首触本侧台的有效条(默认 40, 运行中 +/− 可调)')
     args = ap.parse_args()
 
     cid = p.connect(p.GUI)

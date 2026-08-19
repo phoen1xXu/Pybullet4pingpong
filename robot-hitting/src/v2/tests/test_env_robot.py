@@ -54,14 +54,19 @@ def test_robot_control_caches():
 
 
 def test_random_policy_moves_robot_joints():
-    """随机策略 50 步后关节必须离开初始位姿(防控制链路静默失效)。"""
+    """随机策略 50 步后关节必须离开初始位姿(防控制链路静默失效)。
+
+    初始位姿取 env._initial_joint_pos(可非零, configs/robot_return.yaml), 判据为
+    相对初始位的位移而非绝对离 0 距离(否则非零初始姿态会让本测试恒真失真)。"""
     env = GoogleV1Env(render=False, with_robot=True)
     try:
         env.reset(seed=7)
+        start = np.array([env.pb.getJointState(env.robot_id, i, physicsClientId=env.cid)[0]
+                          for i in env._joint_idx])
         for _ in range(50):
             env.step(np.random.uniform(-1.0, 1.0, size=8))
-        moved = [abs(env.pb.getJointState(env.robot_id, i, physicsClientId=env.cid)[0]) > 1e-3
-                 for i in env._joint_idx]
+        moved = [abs(env.pb.getJointState(env.robot_id, i, physicsClientId=env.cid)[0] - s) > 1e-3
+                 for i, s in zip(env._joint_idx, start)]
         assert any(moved), '随机策略 50 步后无关节离开初始位姿, 控制链路未生效'
     finally:
         env.close()

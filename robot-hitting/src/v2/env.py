@@ -93,6 +93,9 @@ class GoogleV1Env:
         assert len(self._joint_idx) == N_JOINTS, f'关节名未全部匹配: {cfg["joints"]}'
         self._vel_limits = np.asarray(cfg['velocity_limits'], dtype=float)
         assert self._vel_limits.shape == (N_JOINTS,), 'velocity_limits 须为 8 维'
+        self._initial_joint_pos = np.asarray(cfg.get('initial_joint_pos',
+                                                     [0.0] * N_JOINTS), dtype=float)
+        assert self._initial_joint_pos.shape == (N_JOINTS,), 'initial_joint_pos 须为 8 维'
         self._joint_force = [p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[10]
                              for i in self._joint_idx]
         # 奖励探针: 关节角范围(越限判定扣 buffer)、拍心 link、base 关节、邻接对(自碰撞过滤)
@@ -192,8 +195,9 @@ class GoogleV1Env:
         self.domain.resample()                 # 每 episode 重采台面/拍面恢复系数
         self.domain.apply()
         if self.robot_id is not None:
-            for i in self._joint_idx:               # 回默认位姿(URDF 初始全 0, spec §4)
-                p.resetJointState(self.robot_id, i, 0.0, physicsClientId=self.cid)
+            for i, j in enumerate(self._joint_idx):   # 回初始位姿(configs/robot_return.yaml, spec §4)
+                p.resetJointState(self.robot_id, j, self._initial_joint_pos[i],
+                                  physicsClientId=self.cid)
         # 拒绝采样(SPEC §7 准则 1): 隐式校验"过网 + 首触本侧台", 坏球重采
         serve_check = (options or {}).get('serve_check', self._serve_check)
         if serve_check:
