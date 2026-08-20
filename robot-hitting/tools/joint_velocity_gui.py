@@ -72,9 +72,11 @@ def main():
                 target = np.array([p.readUserDebugParameter(s, physicsClientId=cid)
                                    for s in sliders], dtype=float)
                 cmd = np.clip(target, -SLIDER_HALF, SLIDER_HALF) * lim
-                p.setJointMotorControlArray(env.robot_id, idx, p.VELOCITY_CONTROL,
-                                            targetVelocities=cmd.tolist(),
-                                            forces=[FORCE] * N_JOINTS, physicsClientId=cid)
+                # 走 env 受控下发(与训练同链路): _send_action_now 应用软限位速度过滤
+                # (推向物理限位时该轴置零, 避免撞硬限位经串联臂耦合放大成末端扭动)
+                # + 用训练一致的马达力 _joint_force。直接 setJointMotorControlArray 会
+                # 绕过软限位 → 拉满后持续推硬限位, 其他关节被反作用力扭动。
+                env._send_action_now(cmd)
 
                 # ---- 碰撞检测(与 env._robot_collision 同口径) ----
                 rr_pairs, rt = [], []
