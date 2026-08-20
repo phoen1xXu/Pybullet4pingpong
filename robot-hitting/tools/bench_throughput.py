@@ -2,7 +2,7 @@
 """用法: python tools/bench_throughput.py [--workers "8,12,16,20,24,28,32"] [--n-dirs 20] [--m 2]
 
 逐 worker 数建 Pool → PoolBatchEvaluator 评估 2×n_dirs 个零 θ 小扰动点(每点 m 集;
-零 θ = 静止策略 = 每集足 40 步(2.0s 上限, 静止无事件必跑满), 工作量确定且与训练一致) → 墙钟集速 + 峰值 RSS。
+零 θ = 静止策略 = 每集足 80 步(2.0s 上限 @40Hz, 静止无事件必跑满), 工作量确定且与训练一致) → 墙钟集速 + 峰值 RSS。
 输出一行/配置: workers | 集/s | 相对 8 worker 加速比 | RSS。
 """
 import argparse

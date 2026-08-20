@@ -7,7 +7,7 @@
 import numpy as np
 import pytest
 
-from src.v2.env import GoogleV1Env, MAX_EPISODE_STEPS
+from src.v2.env import GoogleV1Env
 
 SEEDS = [0, 1, 42]
 
@@ -19,7 +19,7 @@ def run_episode(seed):
     hit_paddle = False
     final = None
     try:
-        for _ in range(MAX_EPISODE_STEPS):
+        for _ in range(env.max_episode_steps):
             a = np.random.uniform(-1.0, 1.0, size=8)
             _, _, done, _, info = env.step(a)
             n_steps += 1
@@ -36,9 +36,9 @@ def run_episode(seed):
 def test_random_policy_with_robot_runs_to_end(seed):
     # 命中率/终局统计交给 tools/smoke_random_policy.py (200 集口径), 这里只验链路闭合
     final, n_steps, _hit = run_episode(seed)
-    assert final is not None, f'seed={seed} {MAX_EPISODE_STEPS} 步内未终结'
+    assert final is not None, f'seed={seed} 上限步数(2.0s)内未终结'
     assert final['outcome'] in ('DONE_P1_WINPOINT', 'DONE_P1_LOSEPOINT'), final
-    assert 1 <= n_steps <= MAX_EPISODE_STEPS
+    assert 1 <= n_steps <= 80
 
 
 def test_robot_control_caches():

@@ -56,9 +56,9 @@ robot-hitting/
 
 ## 3. 仿真时钟与 step 结构
 
-- ✅ **策略 tick = 20Hz**(env.step 每 50ms 一次; 论文探索 20–100Hz 效果差别不大, 2026-08-19 决议取最低档降算力)。
+- ✅ **策略 tick = 40Hz**(env.step 每 25ms 一次; 论文探索 20–100Hz 效果差别不大, 2026-08-19 决议取 20Hz 降算力, **2026-08-20 决议提升至 40Hz**——控制频率提高, 更贴近论文中高位, 代价是决策算力 ×2)。
 - ⚙ 物理子步: pybullet `setTimeStep` 取 **1/1000s**, env.step 内推进 50 个子步; 若接触稳定性不足(拍-球穿透), 降到 1/2000。V1 用 1/240 单步, **不复用**(V1 是 240Hz 结算, V2 需要子步内稳定接触)。
-- ✅ **episode 上限 40 steps**(2.0s; 20Hz 下与论文 100Hz×200 步 = 2.0s 语义对齐; 随机策略实测平均 22.5 步即终结, 上限不截断合法回合)。
+- ✅ **episode 上限 80 steps**(2.0s; 40Hz 下与论文 100Hz×200 步 = 2.0s 语义对齐; 随机策略实测平均 ~45 步即终结, 上限不截断合法回合)。
 - ⚙ 每 episode: 采样球初始条件(分布见 §7) → StateMachine 进入 P1_LAUNCH; reset 时机器人回默认位姿。
 - ⚙ 实机"step 节流/多进程"概念(REF §5)纯仿真不需要; 但 **Referee 接触事件独立判定节奏**保留——下沉到 1ms 物理子步检测、按 env.step 聚合上报(§7 域随机化修复注)。
 
@@ -102,7 +102,7 @@ robot-hitting/
 
 - ✅ 奖励合计上限 4.0(仿真口径)/2.0(评估口径, 只用 hit+land)。
 - ⚙ **附加奖励开关**(REF 附录 I): `toward_opponent_bonus`(朝对方台击球且越近网越高)——M4 才启用, 默认关。
-- ⚠ **限值型惩罚在 20Hz 下的口径漂移(2026-08-19 决议降频后)**: 限值型按"超限步数占比"结算(与步长无关), 但每步代表的**实际时长**变了——20Hz 每步 50ms, 是 100Hz(10ms)的 5 倍。同样的速度/加速度摆动, 超限**步数**不变, 但物理上超限的**实际时间**放大了 5 倍 → `frac = 超限步数/总步数` 口径下惩罚反而**更宽容**(每步超限"少扣")。论文限值语义基于 100Hz 结算, 20Hz 下该组件不能忠实复现论文数值; 若要严格对齐, 需按时间加权(超限时长/回合时长)。已记录, 暂不处理。
+- ⚠ **限值型惩罚在降频下的口径漂移**: 限值型按"超限步数占比"结算(与步长无关), 但每步代表的**实际时长**变了——40Hz 每步 25ms, 是 100Hz(10ms)的 2.5 倍。同样的速度/加速度摆动, 超限**步数**不变, 但物理上超限的**实际时间**放大了 2.5 倍 → `frac = 超限步数/总步数` 口径下惩罚反而**更宽容**(每步超限"少扣")。2026-08-19 曾以 20Hz(5×)记录, **2026-08-20 决议提升至 40Hz 后漂移减半但仍非 100Hz 语义**; 若要严格对齐, 需按时间加权(超限时长/回合时长)。已记录, 暂不处理。
 
 ## 6. 观测与动作空间
 
@@ -128,7 +128,7 @@ robot-hitting/
   - **τ 采样**: 每 episode 开头按高斯采样一次、clamp ≥0、整集固定(同 seed 可复现); `latency=False` 环境参数保留 P1 真值语义(观测=最新帧, 动作下一子步下发)。
 
 ### 6.2 动作
-- ✅ **默认: 关节空间 velocity 控制**, 8 维, 每 50ms 一个目标速度。
+- ✅ **默认: 关节空间 velocity 控制**, 8 维, 每 25ms 一个目标速度(40Hz)。
 - ⚙ 执行(2026-08-20 改): `GravityCompensatedServo` 混合实现——每子步 vc 马达(target=软限位过滤后目标速度, F=URDF effort) + `calculateInverseDynamics(q,v,0)` 重力补偿扭矩叠加, 取代纯 `VELOCITY_CONTROL`。速度指令语义不变(对应论文 EGM 语义; V1 的 PD 位置式 `set_joint_positions` 不复用)。**改因**: 纯 vc 零目标时臂重力下坠(j4-j7 0.8s 坠 0.024-0.035 rad); 纯 `TORQUE_CONTROL` 不切断 vc 马达会被默认马达钉住、且纯扭矩速度环无阻尼发散。⚠ 控制物理口径与旧版不同, 训练/评估对比旧结果时注意。
 - ✅ **任务空间变体(M4)**: 5D(pos3 + 法向2)位置式动作 → IK → 关节速度; 加上限 bounding cube 安全约束(REF §6.1)。
 - ✅ **动作缩放决议(2026-08-18)**: 策略输出 a ∈ [-1, 1]^8 → 目标速度 `vel_j = a_j × vel_limit_j`(vel_limit 取 §5 限值数组); 满量程即关节限速, 归一化与奖励限值自洽。配置项 `action_scale_mode: per-joint-limit`。
@@ -171,6 +171,7 @@ robot-hitting/
   - **环境口径决议(2026-08-19)**: `train_bgs_default.yaml` 新增 `env:` 段(透传 RolloutWorker → `GoogleV1Env`), **默认关延迟注入(`latency: false`) + 关域随机化(`randomize: false`)**——简化先行降机器要求; 论文口径(开/开)保留为消融台对比(§12), env 构造默认值本身不改(测试/工具仍走论文口径)。
   - 检查点每迭代 `ckpt_{iter}.npz`(θ+归一化统计+solve 标记), solve=**纯 θ 评估钩子事件奖励均值** ≥1.95(`ckpt_solve.npz`, 见 §1 语义决议), `train.jsonl` 逐迭代; CLI 支持 `--config/--workers/--n-iterations/--resume/--name`。
   - **冒烟实测(2026-08-18)**: workers=2 真实 env 2 迭代跑通(2.0 奖励=静止策略限值结算, 方向差分=0 → 无梯度信号, 即 P3e 的 cold-start 量化起点)。
+- ✅ **PPO 训练入口(对照算法, 2026-08-20 落地)**: `src/v2/gym_env.py`(sb3 PPO MlpPolicy, n_steps=256 batch=128 n_epochs=8 lr 3e-4) + 监管启动器 `train_ppo_supervised.py`——内置 **Windows 双 OpenMP 单线程防御**(round2/2b 40-70k 步概率原生崩溃 exit 139 的根因: torch libiomp5md 与 numpy OpenBLAS 互踩内存; round2c 单线程化 80k 步完整跑通, 已在 gym_env 顶部 `os.environ.setdefault` 固化); `--save-every` 周期存盘 `checkpoints/ppo_{steps}.zip` + `latest.zip`(SIGSEGV 进程内捕不到, 由监管父进程检测非零退出且无 `DONE.txt` 后自动 `--resume latest.zip` 重启, run 目录/TensorBoard 不变); runs 目录统一 `googlev1_ppo_{hz}hz_{ts}_{name}` **标注决策频率**(权重频率错配 = 直接失效)。
 - ✅ 并行: 3000 集/迭代, 用 multiprocessing 池(每 worker 一个独立 pybullet DIRECT 实例 + 种子); worker 数进 config(GPU 无关, CPU 并行)。
 - ✅ 检查点: 每迭代保存 `ckpt_{iter}.npz`(含 θ、归一化统计); **"solve checkpoint"**: 纯 θ 评估钩子事件奖励均值 ≥ 1.95(§1 评估口径)时打标记——供评估口径用(REF §11: solve checkpoint 平均略优于 10k 末)。
 - ✅ 日志: 每迭代记录 mean/median/elite 奖励、solve 状态 → `runs/googlev1_bgs_<日期>/train.jsonl`。

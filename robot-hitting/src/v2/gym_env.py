@@ -19,10 +19,16 @@ _SRC = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-from src.v2.env import DISTRIBUTIONS, GoogleV1Env  # noqa: E402
+# Windows 双 OpenMP 冲突防御(实测 round2/2b 在 40-70k 步概率原生崩溃 exit 139):
+# torch libiomp5md 与 numpy OpenBLAS 各拉一个 OpenMP 运行时互踩内存; 单线程化后
+# round2c 80k 步完整跑通。必须在 import numpy/torch 之前设置; setdefault 保留命令
+# 行显式覆盖。
+os.environ.setdefault('OMP_NUM_THREADS', '1')
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+os.environ.setdefault('MKL_NUM_THREADS', '1')
 
-ENV_HZ = 20
-DT_STEP = 1.0 / ENV_HZ
+from src.v2.clock import ENV_HZ
+from src.v2.env import DISTRIBUTIONS, GoogleV1Env  # noqa: E402
 
 
 class TaskMetricsCallback(BaseCallback):
@@ -76,6 +82,28 @@ class TaskMetricsCallback(BaseCallback):
         return True
 
 
+class PeriodicSaveCallback(BaseCallback):
+    """每 every_n_steps 存盘到 checkpoints/: ppo_{steps}.zip + latest.zip(覆盖)。
+
+    崩溃恢复/续跑用: 原生崩溃(SIGSEGV)进程直接死掉, 本回调保证最多损失
+    every_n_steps 步的进度; 监管启动器(train_ppo_supervised.py)用 latest.zip 续跑。
+    """
+
+    def __init__(self, ckpt_dir, every_n_steps=10000):
+        super().__init__()
+        self.ckpt_dir = ckpt_dir
+        self.every = max(int(every_n_steps), 500)
+        self._last = 0
+
+    def _on_step(self):
+        if self.num_timesteps - self._last >= self.every:
+            self._last = self.num_timesteps
+            path = os.path.join(self.ckpt_dir, f'ppo_{self.num_timesteps}.zip')
+            self.model.save(path)
+            self.model.save(os.path.join(self.ckpt_dir, 'latest.zip'))
+        return True
+
+
 def make_env(dist='baseline', latency=True, randomize=True, with_robot=True, **kw):
     """返回一个可用的 GoogleV1Env(已 native, 无需包装)。
 
@@ -94,18 +122,32 @@ def main():
     ap.add_argument('--name', default=None, help='runs 目录名后缀')
     ap.add_argument('--no-latency', action='store_true', help='关延迟注入(训练简化)')
     ap.add_argument('--no-randomize', action='store_true', help='关域随机化(训练简化)')
+    ap.add_argument('--hz', type=int, default=None,
+                    help='决策频率(缺省=clock.ENV_HZ 40; 非缺省权重为 {hz}hz, 目录名会标注)')
+    ap.add_argument('--save-every', type=int, default=10000,
+                    help='周期存盘步数间隔(崩溃恢复粒度; 0=只存最终权重)')
+    ap.add_argument('--run-dir', default=None,
+                    help='固定 run 目录(监管续跑时覆盖时间戳命名, 保持目录/TB 一致)')
     ap.add_argument('--seed', type=int, default=0)
     args = ap.parse_args()
 
+    hz = args.hz or ENV_HZ
     env = make_env(dist=args.dist, latency=not args.no_latency,
-                   randomize=not args.no_randomize)
+                   randomize=not args.no_randomize, hz=hz)
     env.reset(seed=args.seed)
+    print(f'[train] hz={hz} substeps={env.substeps} max_episode_steps={env.max_episode_steps}',
+          flush=True)
 
     tag = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     suffix = f'_{args.name}' if args.name else ''
-    run_dir = os.path.join('runs', f'googlev1_ppo_{tag}{suffix}')
+    run_dir = (args.run_dir if args.run_dir
+               else os.path.join('runs', f'googlev1_ppo_{hz}hz_{tag}{suffix}'))
     os.makedirs(run_dir, exist_ok=True)
     save_path = os.path.join(run_dir, 'ppo')
+    ckpt_dir = os.path.join(run_dir, 'checkpoints')
+    done_marker = os.path.join(run_dir, 'DONE.txt')
+    if args.resume and os.path.exists(done_marker):
+        os.remove(done_marker)                   # 续跑重新开始, 旧完成标记作废
     # TensorBoard 日志根: 统一落在 run_dir/tensorboard, 无论 tb_log_name 如何
     # (SB3 会写成 tensorboard/<tb_log_name>/events...), 用 --logdir run_dir/tensorboard 即看。
     tb_log_root = os.path.join(run_dir, 'tensorboard')
@@ -124,13 +166,23 @@ def main():
                     seed=args.seed, verbose=1)
 
     tb_name = f'ppo_{args.dist}_seed{args.seed}'
+    callbacks = [TaskMetricsCallback()]
+    if args.save_every > 0:
+        os.makedirs(ckpt_dir, exist_ok=True)
+        callbacks.append(PeriodicSaveCallback(ckpt_dir, args.save_every))
     try:
         model.learn(total_timesteps=args.timesteps,
                     reset_num_timesteps=(args.resume is None),
                     tb_log_name=tb_name,
-                    callback=TaskMetricsCallback())
+                    callback=callbacks)
         model.save(save_path)
-        print(f'saved → {save_path}.zip', flush=True)
+        open(done_marker, 'w', encoding='utf-8').write('ok')
+        print(f'saved → {save_path}.zip  (DONE)', flush=True)
+    except KeyboardInterrupt:
+        # 手动中断也落盘, 保证可 --resume 续跑(监管循环会把中断当普通重启)
+        model.save(save_path)
+        print(f'手动中断, 已存 → {save_path}.zip (可续跑)', flush=True)
+        raise
     finally:
         env.close()
 

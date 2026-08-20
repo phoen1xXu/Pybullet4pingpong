@@ -5,7 +5,7 @@
 """
 import pytest
 
-from src.v2.env import GoogleV1Env, MAX_EPISODE_STEPS, CONFIG_DIR
+from src.v2.env import GoogleV1Env, CONFIG_DIR
 
 
 def run_episode(seed):
@@ -14,7 +14,7 @@ def run_episode(seed):
     events_seen = []
     final = None
     try:
-        for _ in range(MAX_EPISODE_STEPS):
+        for _ in range(env.max_episode_steps):
             _, _, done, _, info = env.step()
             events_seen.extend(info.get('events') or [])
             if done:
@@ -28,7 +28,7 @@ def run_episode(seed):
 @pytest.mark.parametrize('seed', [7, 42, 20260818])
 def test_episode_terminates_with_semantic_outcome(seed):
     final, events, state = run_episode(seed)
-    assert final is not None, f"seed={seed} {MAX_EPISODE_STEPS} 步内未终结"
+    assert final is not None, f"seed={seed} 上限步数(2.0s)内未终结"
     assert final['outcome'] in ('DONE_P1_LOSEPOINT', 'DONE_P1_WINPOINT'), final
     assert events, f"seed={seed} 全程无任何接触事件, 物理通路应已失效"
     # 发球至少发生一次本体侧弹起(正常起手), 或已判输(坏球)
@@ -50,7 +50,7 @@ def test_timeout_after_p2_table_is_win():
         for ev in ('TABLE_ARM', 'PADDLE_ARM', 'TABLE_OPP'):
             env.state_machine.transition(ev)
         assert env.state_machine.state == 'P2_TABLE'
-        env.step_count = MAX_EPISODE_STEPS - 1
+        env.step_count = env.max_episode_steps - 1
         env.pb.removeBody(env.ball_id, physicsClientId=env.cid)
         env.ball_id = None                       # 此后不再有任何接触事件
         _, _, done, _, info = env.step()
@@ -68,3 +68,45 @@ def test_reset_starts_clean():
         assert not env.state_machine.is_terminal
     finally:
         env.close()
+
+
+# ---------- 决策频率(hz)参数化 ----------
+
+def test_hz_derives_clock_quantities():
+    """hz 是单一旋钮: 改一处, 子步数/超时步数/步长全联动(2.0s 超时语义不变)。"""
+    from src.v2 import clock
+    cases = {20: (0.05, 50, 40), 40: (0.025, 25, 80), 100: (0.01, 10, 200)}
+    for hz, (dt, sub, mes) in cases.items():
+        env = GoogleV1Env(render=False, with_robot=False, hz=hz)
+        try:
+            assert env.dt_step == pytest.approx(dt)
+            assert env.substeps == sub, f'hz={hz} substeps'
+            assert env.max_episode_steps == mes, f'hz={hz} max_episode_steps'
+            assert env.hz == hz
+        finally:
+            env.close()
+    env = GoogleV1Env(render=False, with_robot=False)
+    try:
+        assert env.hz == clock.ENV_HZ, '缺省 hz 必须跟随 clock.ENV_HZ'
+    finally:
+        env.close()
+
+
+def test_hz_changes_timeout_semantics_kept_2s():
+    """实际步进: hz=20 与 hz=40 在相同仿真时长里, 步数按比例翻倍(超时语义 2.0s)。"""
+    envs = []
+    try:
+        for hz in (20, 40):
+            env = GoogleV1Env(render=False, with_robot=False, hz=hz)
+            envs.append(env)
+            env.reset(seed=3, options={'serve_check': False})
+            for _ in range(env.max_episode_steps):
+                _, _, done, _, _ = env.step()
+                if done:
+                    break
+            # 无机器人且无效发球会离线坠地 → 终局在球事件而非超时; 这里只验时钟量纲
+            assert abs(env.sim_t - env.step_count * env.dt_step) < 1e-9
+        assert envs[1].step_count >= envs[0].step_count * 2 - 2   # 同物理流程, 40Hz 步数 ≈ 2 倍
+    finally:
+        for env in envs:
+            env.close()

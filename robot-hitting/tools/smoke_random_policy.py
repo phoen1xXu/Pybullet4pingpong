@@ -24,7 +24,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from src.v2.env import GoogleV1Env, MAX_EPISODE_STEPS
+from src.v2.env import GoogleV1Env
 
 
 def main():
@@ -36,13 +36,15 @@ def main():
     win = lose = timeout = paddle_hit = body_hit = 0
     events = Counter()
     steps_sum = 0.0
+    mes = None                       # 最近一次 env 的超时步数(缺省 40Hz = 80)
     t0 = time.time()
 
     for ep in range(args.n):
         env = GoogleV1Env(render=False, with_robot=True)
         try:
+            mes = env.max_episode_steps
             env.reset(seed=args.seed_base + ep)
-            for _ in range(MAX_EPISODE_STEPS):
+            for _ in range(env.max_episode_steps):
                 a = np.random.uniform(-1.0, 1.0, size=8)
                 _, _, done, _, info = env.step(a)
                 evs = [e for e in (info.get('events') or [])]
@@ -58,7 +60,7 @@ def main():
                         lose += 1
                     break
             steps_sum += env.step_count
-            if env.step_count >= MAX_EPISODE_STEPS:
+            if env.step_count >= env.max_episode_steps:
                 timeout += 1
         finally:
             env.close()
@@ -73,7 +75,7 @@ def main():
     print(f'超时   : {timeout:4d} ({timeout / n * 100:5.1f}%)   [P2_TABLE 超时应计为 WIN]')
     print(f'命中拍 : {paddle_hit:4d} 集 ({paddle_hit / n * 100:5.1f}%)   [PADDLE_ARM 事件出现]')
     print(f'打身体 : {body_hit:4d} 集 ({body_hit / n * 100:5.1f}%)   [ROBOT_BODY 事件出现]')
-    print(f'平均步数: {steps_sum / n:.1f} / {MAX_EPISODE_STEPS}')
+    print(f'平均步数: {steps_sum / n:.1f} / {mes}')
     print(f'事件直方: ' + ', '.join(f'{k}={v}' for k, v in events.most_common()))
 
 

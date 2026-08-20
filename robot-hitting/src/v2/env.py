@@ -1,7 +1,7 @@
 # src/v2/env.py — GoogleV1Env (M0.5 骨架)
 """论文口径回球任务环境骨架(REF §3 仿真器组件)。
 
-M0.5 范围: 场景(spawn) + 时钟(20Hz 策略 / 1ms 物理子步) + 发球(Table VII 分布)
+M0.5 范围: 场景(spawn) + 时钟(40Hz 策略 / 1ms 物理子步) + 发球(Table VII 分布)
 + 裁判(接触事件) + 状态机(胜负判定)。奖励/观测/动作规格后续里程碑接入。
 
 - 物理: 台面/机器人 URDF 来自档案区拷贝(见 spec §2 assets), pybullet 1/1000 子步,
@@ -19,6 +19,7 @@ import yaml
 from gymnasium import spaces
 
 from src.v2.ball import (TABLE_TOP_Z, BALL_DYNAMICS, DISTRIBUTIONS, sample_serve, step_aero)
+from src.v2.clock import ENV_HZ, PHYSICS_DT
 from src.v2.domain_random import DomainRandomizer
 from src.v2.latency import DelayService
 from src.v2.observation import BALL_DIM, N_HISTORY, ObservationBuilder
@@ -26,10 +27,6 @@ from src.v2.referee import Referee
 from src.v2.rewards import RewardManager
 from src.v2.state_machine import StateMachine
 
-ENV_HZ = 20
-PHYSICS_DT = 1.0 / 1000.0
-SUBSTEPS = int(1.0 / ENV_HZ / PHYSICS_DT)          # 50
-MAX_EPISODE_STEPS = 40                             # 20Hz 下 40 步 = 2.0s(REF §3.1 超时语义, 100Hz 时 200 步)
 N_JOINTS = 8
 OBS_DIM = N_HISTORY * (BALL_DIM + 2 * N_JOINTS)    # 8 帧 × 22 = 176 平铺观测
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -51,8 +48,15 @@ class GoogleV1Env(gym.Env):
 
     def __init__(self, render=False, with_robot=False, dist='baseline', shape='gauss',
                  state_machine_cfg=None, urdf_dir=None, serve_check=True,
-                 serve_max_attempts=10, latency=True, randomize=True):
+                 serve_max_attempts=10, latency=True, randomize=True, hz=ENV_HZ):
         super().__init__()
+        # 决策频率单一旋钮: 改 hz 一处, 子步数/超时步数/步长/奖励时基全部联动
+        # (时钟派生量统一走 clock.py 的缺省, 此处允许实例级覆盖)
+        self.hz = hz
+        self.physics_dt = PHYSICS_DT
+        self.substeps = int(round(1.0 / hz / PHYSICS_DT))
+        self.max_episode_steps = int(round(2.0 * hz))   # 2.0s 超时语义(REF §3.1)
+        self.dt_step = 1.0 / hz
         self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(N_JOINTS,), dtype=np.float32)
         self.observation_space = spaces.Box(low=-np.inf, high=np.inf, shape=(OBS_DIM,),
                                             dtype=np.float32)
@@ -68,7 +72,7 @@ class GoogleV1Env(gym.Env):
         self.cid = p.connect(p.GUI if render else p.DIRECT)
         self._load_scene(self.urdf_dir)
         p.setGravity(0, 0, -9.81, physicsClientId=self.cid)
-        p.setTimeStep(PHYSICS_DT, physicsClientId=self.cid)
+        p.setTimeStep(self.physics_dt, physicsClientId=self.cid)
         self.state_machine = StateMachine.from_yaml(
             state_machine_cfg or os.path.join(CONFIG_DIR, 'state_machine_return.yaml'))
         self.latency_delay = DelayService(LATENCY_CFG, enabled=latency)
@@ -134,7 +138,8 @@ class GoogleV1Env(gym.Env):
             parent = p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[16]
             if parent >= 0:
                 self._adjacent.add(frozenset((i, parent)))
-        self.reward_mgr = RewardManager(REWARD_CFG, self._vel_limits, self._joint_ranges)
+        self.reward_mgr = RewardManager(REWARD_CFG, self._vel_limits, self._joint_ranges,
+                                        dt_step=self.dt_step)
         # 软限位速度过滤(控制层, 默认开): 拦截同向推向限位的速度指令, 防硬限位冲击耦合抖动
         from src.v2.control import GravityCompensatedServo, SoftLimitVelocity
         self._softlimit = SoftLimitVelocity(self._joint_ranges)
@@ -209,7 +214,7 @@ class GoogleV1Env(gym.Env):
         return bool(new_pairs)
 
     def _apply_action(self, action):
-        """8 维速度指令(20Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。
+        """8 维速度指令(40Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。
 
         P2: 指令不入队下发, 而是按 τ_action 到期时刻排队, 由子步循环在到期时执行。
         """
@@ -252,7 +257,7 @@ class GoogleV1Env(gym.Env):
             while t < max_preflight:
                 step_aero(self.pb, [bid], cid=self.cid)
                 p.stepSimulation(physicsClientId=self.cid)
-                t += PHYSICS_DT
+                t += self.physics_dt
                 evs = self.referee.step(bid)
                 if evs:
                     return evs[0] == 'TABLE_ARM'
@@ -323,7 +328,7 @@ class GoogleV1Env(gym.Env):
             raise RuntimeError(f'episode already done: {self.state_machine.state}')
         self._apply_action(action)
         events = []
-        for _ in range(SUBSTEPS):
+        for _ in range(self.substeps):
             if self.ball_id is not None:
                 step_aero(self.pb, [self.ball_id], cid=self.cid)
                 # 接触检测下沉到 1ms 子步: 恢复系数 0.9 的锐利冲击 contact lifespan
@@ -336,7 +341,7 @@ class GoogleV1Env(gym.Env):
                 # 无新动作也每子步刷新重力补偿(补偿量随姿态实时变化, 防运动中坠/抖)
                 self._apply_control()
             p.stepSimulation(physicsClientId=self.cid)
-            self.sim_t += PHYSICS_DT
+            self.sim_t += self.physics_dt
         info = {'state': self.state_machine.state, 'events': events}
         pre_state = self.state_machine.state
         entered = set()
@@ -361,7 +366,7 @@ class GoogleV1Env(gym.Env):
             # 纯事件奖励(本集累计 hit+land, 评估口径 2.0): 与含限值/负项的 reward 区分
             info['event_reward'] = self.reward_mgr.event_spikes()
         self.step_count += 1
-        done = (self.state_machine.is_terminal or self.step_count >= MAX_EPISODE_STEPS
+        done = (self.state_machine.is_terminal or self.step_count >= self.max_episode_steps
                 or collided)
         if done:
             if self.robot_id is not None:

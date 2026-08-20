@@ -12,8 +12,7 @@
 import numpy as np
 import yaml
 
-ENV_HZ = 20
-DT_STEP = 1.0 / ENV_HZ            # env.step 间 50ms: acc/jerk 差分时基
+from src.v2.clock import DT_STEP    # 缺省时基(env 会按实例 hz 传入 dt_step)
 _LIMIT_KEYS = ('velocity', 'acceleration', 'jerk', 'angle')
 _LIMIT_COMPONENT = {'velocity': 'velocity_penalty', 'acceleration': 'acceleration_penalty',
                     'jerk': 'jerk_penalty', 'angle': 'joint_angle_penalty'}
@@ -22,9 +21,11 @@ MAX_EVENT = 2.0
 
 
 class RewardManager:
-    def __init__(self, cfg_path, joint_vel_limits, joint_ranges=None, n_joints=8):
+    def __init__(self, cfg_path, joint_vel_limits, joint_ranges=None, dt_step=DT_STEP,
+                 n_joints=8):
         with open(cfg_path, encoding='utf-8') as f:
             cfg = yaml.safe_load(f)
+        self.dt_step = dt_step      # acc/jerk 差分时基 = env 的 1/hz(实例级, 防降/升频漂移)
         self.weights = cfg['components']
         self.limits = {k: np.asarray(v, dtype=float) for k, v in cfg['limits'].items()}
         self.angle_buffer = cfg['angle_buffer']
@@ -112,10 +113,10 @@ class RewardManager:
         v = np.abs(np.asarray(joint_vel, dtype=float))
         self._viol['velocity'] += int((v > self.joint_vel_limits).sum())
         if self._prev_v is not None:
-            a = np.abs(v - self._prev_v) / DT_STEP
+            a = np.abs(v - self._prev_v) / self.dt_step
             self._viol['acceleration'] += int((a > self.limits['acceleration']).sum())
             if self._prev_a is not None:
-                self._viol['jerk'] += int((np.abs(a - self._prev_a) / DT_STEP
+                self._viol['jerk'] += int((np.abs(a - self._prev_a) / self.dt_step
                                           > self.limits['jerk']).sum())
             self._prev_a = a
         if joint_pos is not None:

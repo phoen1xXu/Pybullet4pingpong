@@ -22,7 +22,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from src.v2.env import GoogleV1Env, MAX_EPISODE_STEPS  # noqa: E402
+from src.v2.env import GoogleV1Env  # noqa: E402
 
 
 def main():
@@ -54,7 +54,7 @@ def main():
         env = GoogleV1Env(render=False, with_robot=False)
         try:
             env.reset(seed=ep, options={'serve_check': False})
-            for _ in range(MAX_EPISODE_STEPS):
+            for _ in range(env.max_episode_steps):
                 _, _, done, _, info = env.step(np.zeros(8))
                 if info['events']:
                     first[info['events'][0]] += 1

@@ -37,14 +37,11 @@ if _SRC not in sys.path:
 from stable_baselines3 import PPO          # noqa: E402
 from src.v2.env import GoogleV1Env         # noqa: E402
 
-ENV_HZ = 20
-DT = 1.0 / ENV_HZ
-
 
 def run_episode(env, model, collect_plot=False, slow=0.0):
     """跑一集, 返回 (总奖励, 步数, 命中, 落台, outcome, 轨迹dict)。
 
-    slow>0 时按 20Hz 真实时长(除以 slow)节流, 用于 GUI 实时回放;
+    slow>0 时按 env.dt_step(实例决策周期)真实时长(除以 slow)节流, 用于 GUI 实时回放;
     slow<=0(默认)不节流, 供 plot 模式快速离屏出图。
     """
     obs, _ = env.reset()
@@ -55,7 +52,7 @@ def run_episode(env, model, collect_plot=False, slow=0.0):
         a, _ = model.predict(obs, deterministic=True)
         obs, r, done, trunc, info = env.step(a)
         if slow > 0:
-            time.sleep(DT / slow)
+            time.sleep(env.dt_step / slow)
         ep_r += r
         steps += 1
         evs = info.get('events') or []

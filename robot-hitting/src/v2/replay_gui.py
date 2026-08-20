@@ -23,9 +23,6 @@ if _SRC not in sys.path:
 from stable_baselines3 import PPO          # noqa: E402
 from src.v2.env import GoogleV1Env         # noqa: E402
 
-ENV_HZ = 20
-DT = 1.0 / ENV_HZ
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -33,14 +30,16 @@ def main():
     ap.add_argument('--dist', default='fixed_reachable')
     ap.add_argument('--episodes', type=int, default=5)
     ap.add_argument('--slow', type=float, default=1.0, help='放慢倍数(>1 更慢看得清)')
+    ap.add_argument('--hz', type=int, default=None,
+                    help='决策频率(缺省=clock.ENV_HZ 40; 必须与权重训练时一致!)')
     ap.add_argument('--seed', type=int, default=0)
     args = ap.parse_args()
 
     env = GoogleV1Env(render=True, with_robot=True, latency=False,
-                      randomize=False, dist=args.dist)
+                      randomize=False, dist=args.dist, hz=args.hz)
     try:
         model = PPO.load(args.ckpt)
-        print(f'[replay] loaded {args.ckpt}  dist={args.dist}  episodes={args.episodes}  slow={args.slow}x', flush=True)
+        print(f'[replay] loaded {args.ckpt}  dist={args.dist}  hz={env.hz}  episodes={args.episodes}  slow={args.slow}x', flush=True)
         print('[replay] 注意: pybullet GUI 窗口即视口; 关窗口/结束即退出(会自动 close 释放)', flush=True)
 
         for ep in range(1, args.episodes + 1):
@@ -62,7 +61,7 @@ def main():
                 ev_r = info.get('event_reward', 0.0)
                 tag = '  <== HIT' if 'PADDLE_ARM' in evs else ('  <== LAND' if 'TABLE_OPP' in evs else '')
                 print(f'  step={steps:3d} act={a_mean:+.3f} r={r:+6.3f} ev={ev_r:.2f}{tag}', flush=True)
-                time.sleep(DT / max(args.slow, 0.1))
+                time.sleep(env.dt_step / max(args.slow, 0.1))
             outcome = info.get('outcome', '?')
             print(f'--- EP {ep} done: steps={steps} r={ep_r:+.3f} hit={hit} land={land} outcome={outcome}', flush=True)
     finally:
