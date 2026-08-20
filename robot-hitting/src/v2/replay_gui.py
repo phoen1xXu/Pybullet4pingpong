@@ -3,8 +3,8 @@
 """加载保存的 PPO 权重在 pybullet GUI 窗口实时回放, 供玩家观察失败模式。
 
 用法:
-  python src/v2/replay_gui.py --ckpt /tmp/ppo_ckpts/ppo_final.zip
-  python src/v2/replay_gui.py --ckpt X --episodes 8 --slow 2 --dist fixed_reachable
+  python src/v2/replay_gui.py                    # 缺省自动选最新 runs/*/ppo.zip(PyCharm 直接运行)
+  python src/v2/replay_gui.py --ckpt X --episodes 8 --slow 2 --dist baseline
 
 GUI 窗口阻塞运行, 用 ESC/关闭窗口退出(需要手动关 pybullet GUI 窗口)。
 实时打印每步: 关节速度指令均值 / reward / 事件(hit=触拍, land=落台)。
@@ -24,22 +24,38 @@ from stable_baselines3 import PPO          # noqa: E402
 from src.v2.env import GoogleV1Env         # noqa: E402
 
 
+def _latest_ckpt():
+    """最新 runs 目录的 ppo.zip(按 mtime): PyCharm/直接运行无需传 --ckpt。"""
+    runs_dir = os.path.join(_SRC, 'runs')
+    cands = []
+    if os.path.isdir(runs_dir):
+        for d in os.listdir(runs_dir):
+            pth = os.path.join(runs_dir, d, 'ppo.zip')
+            if os.path.exists(pth):
+                cands.append(pth)
+    return max(cands, key=os.path.getmtime) if cands else None
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--ckpt', required=True, help='PPO zip 权重路径')
-    ap.add_argument('--dist', default='fixed_reachable')
+    ap.add_argument('--ckpt', default=None,
+                    help='PPO zip 权重路径(缺省=自动选最新 runs 目录的 ppo.zip)')
+    ap.add_argument('--dist', default='baseline')
     ap.add_argument('--episodes', type=int, default=5)
     ap.add_argument('--slow', type=float, default=1.0, help='放慢倍数(>1 更慢看得清)')
     ap.add_argument('--hz', type=int, default=None,
                     help='决策频率(缺省=clock.ENV_HZ 40; 必须与权重训练时一致!)')
     ap.add_argument('--seed', type=int, default=0)
     args = ap.parse_args()
+    ckpt = args.ckpt or _latest_ckpt()
+    if ckpt is None:
+        sys.exit('[replay] 未找到任何 runs/*/ppo.zip, 请用 --ckpt 显式指定权重路径')
 
     env = GoogleV1Env(render=True, with_robot=True, latency=False,
                       randomize=False, dist=args.dist, hz=args.hz)
     try:
-        model = PPO.load(args.ckpt)
-        print(f'[replay] loaded {args.ckpt}  dist={args.dist}  hz={env.hz}  episodes={args.episodes}  slow={args.slow}x', flush=True)
+        model = PPO.load(ckpt)
+        print(f'[replay] loaded {ckpt}  dist={args.dist}  hz={env.hz}  episodes={args.episodes}  slow={args.slow}x', flush=True)
         print('[replay] 注意: pybullet GUI 窗口即视口; 关窗口/结束即退出(会自动 close 释放)', flush=True)
 
         for ep in range(1, args.episodes + 1):

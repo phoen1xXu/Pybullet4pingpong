@@ -71,7 +71,7 @@ robot-hitting/
   - 过滤: 同事件**连续多步被触发才确认**(参照论文"简单启发式+最近点阈值", 防 1000Hz 子步抖动); 阈值参数进 config。
   - `P1_NET`: 球在拍击之后与网接触(先网后台的 WINPOINT 序列靠此事件区分)。
 - ✅ 终点判定: `DONE_P1_*` 后 env 返回 done=True; 所有未达 WINPOINT 的路径 → LOSEPOINT。
-- ⚙ **done 不等同于 state_machine 终止**: DoneManager 单独持有"球出界/机器人碰撞/超时(40 步)"等条件(REF §3.1), 与状态机并列生效。
+- ⚙ **done 不等同于 state_machine 终止**: DoneManager 单独持有"球出界/机器人碰撞/超时"等条件(REF §3.1), 与状态机并列生效。**碰撞软惩罚决议(2026-08-20, round3 塌缩实证)**: 碰撞触发步仅 -1、**不即刻 done**(硬 done 会拦腰截断挥拍轨迹使正例不可达, round1-3 皆因此冻结在"零触球静止"); 只保留"持续碰撞 ≥ 20 连续步(0.5s, `collision_grace_steps`)的兜底终结 + 固判负"(防无自碰 flag 物理下永久互穿)。
 
 ## 5. 奖励(RewardManager, 忠实 Table V)
 
@@ -87,7 +87,7 @@ robot-hitting/
 | acceleration_penalty | 同上, acc 限 | 0..0.3 |
 | jerk_penalty | 同上, jerk 限 | 0..0.3 |
 | joint_angle_penalty | 关节角越限(减去小缓冲)占比 | 0..1 |
-| bad_collision | 机器人自碰撞或与台面碰撞: -1, 并触发 done | -1..0 |
+| bad_collision | 机器人自碰撞或与台面碰撞: 触发步 -1(**软惩罚, 2026-08-20**: 不即刻 done; 持续 ≥20 连续步才兜底终结并固判负) | -1×步..0 |
 | base_rotate_backwards | base 关节位置 < -2.0 每步 -1 | -1×步..0 |
 | paddle_height | 拍心 < 台面+12.5cm 每步 -1 | -1×步..0 |
 | multi_joint_penalty | 多关节协同乱动(附加, 默认开 w=0.02): 归一化速度 u=|v|/vel_lim 降序, 免罚前 3 个, 剩余第 4..8 名的 u 求和 ×w, 每步 | -w×Σ..0 |

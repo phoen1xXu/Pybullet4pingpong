@@ -146,7 +146,9 @@ def test_twenty_episode_smoke_shapes_and_stability():
         assert np.all(np.isfinite(rewards))
         for info in infos:
             assert 'outcome' in info and 'state' in info
-        # 随机策略几乎必然全程 0 正奖励(未接触拍系幂), 但不得 NaN/异常
-        assert float(np.sum(rewards)) >= 0.0 - 1e-6
+        # 随机策略下软碰撞+姿态税可让单集为负(每步最坏 -1碰撞-1拍高-1base-0.85朝向
+        # -~0.2mj ≈ -4, 80 步上限 ≈ -320); 判据改为"不出现 NaN/账目级异常"(< -400)。
+        assert np.all(np.isfinite(rewards))
+        assert float(np.sum(rewards)) >= -400.0
     finally:
         w.close()

@@ -48,8 +48,10 @@ class GoogleV1Env(gym.Env):
 
     def __init__(self, render=False, with_robot=False, dist='baseline', shape='gauss',
                  state_machine_cfg=None, urdf_dir=None, serve_check=True,
-                 serve_max_attempts=10, latency=True, randomize=True, hz=ENV_HZ):
+                 serve_max_attempts=10, latency=True, randomize=True, hz=ENV_HZ,
+                 collision_grace_steps=20):
         super().__init__()
+        hz = ENV_HZ if hz is None else hz      # CLI/上层缺省常传 None, 在此归一
         # 决策频率单一旋钮: 改 hz 一处, 子步数/超时步数/步长/奖励时基全部联动
         # (时钟派生量统一走 clock.py 的缺省, 此处允许实例级覆盖)
         self.hz = hz
@@ -57,6 +59,7 @@ class GoogleV1Env(gym.Env):
         self.substeps = int(round(1.0 / hz / PHYSICS_DT))
         self.max_episode_steps = int(round(2.0 * hz))   # 2.0s 超时语义(REF §3.1)
         self.dt_step = 1.0 / hz
+        self.collision_grace_steps = collision_grace_steps   # 持续碰撞兜底终结阈值(40Hz 下 20 步=0.5s)
         self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(N_JOINTS,), dtype=np.float32)
         self.observation_space = spaces.Box(low=-np.inf, high=np.inf, shape=(OBS_DIM,),
                                             dtype=np.float32)
@@ -83,6 +86,7 @@ class GoogleV1Env(gym.Env):
         self.ball_id = None
         self.step_count = 0
         self.sim_t = 0.0
+        self._collide_streak = 0             # 连续碰撞步数(软惩罚兜底, reset 置零)
         self._resting_pairs = set()             # 复位时既有自碰撞对快照(reset 刷新)
         self._ctrl_target = None                # 当前速度目标(重力补偿伺服, reset 置零)
 
@@ -326,6 +330,7 @@ class GoogleV1Env(gym.Env):
         obs = self._build_obs(joint_pos, joint_vel)      # 首帧 = 发球瞬时 + 默认位姿
         self.step_count = 0
         self.sim_t = 0.0
+        self._collide_streak = 0
         return obs, {}
 
     def step(self, action=None):
@@ -375,15 +380,22 @@ class GoogleV1Env(gym.Env):
             # 纯事件奖励(本集累计 hit+land, 评估口径 2.0): 与含限值/负项的 reward 区分
             info['event_reward'] = self.reward_mgr.event_spikes()
         self.step_count += 1
+        # 碰撞软惩罚(2026-08-20 决议, round3 塌缩实证): 触发步 -1 但不再即刻终结——
+        # 硬 done 会拦腰截断挥拍轨迹, 正例(触拍)永久不可达, 策略只能学"冻结"。
+        # 只保留"持续碰撞 ≥ collision_grace_steps 连续步"的兜底终结(约 0.5s 嵌在
+        # 自身几何里即视为不可恢复, 防无 flag 物理下永久互穿)。
+        self._collide_streak = self._collide_streak + 1 if collided else 0
+        sustain_abort = self._collide_streak >= self.collision_grace_steps
         done = (self.state_machine.is_terminal or self.step_count >= self.max_episode_steps
-                or collided)
+                or sustain_abort)
         if done:
             if self.robot_id is not None:
                 reward += self.reward_mgr.finish_episode()   # 限值型结算计入 done 步
             outcome = self.state_machine.outcome
-            if collided or outcome is None:
-                # 坏碰撞=固判负; 超时兜底: 球已合法落对方台(P2_TABLE) → 胜, 其余挂起 → 负
-                outcome = ('DONE_P1_LOSEPOINT' if (collided or self.state_machine.state != 'P2_TABLE')
+            if sustain_abort or outcome is None:
+                # 持续碰撞=固判负; 超时兜底: 球已合法落对方台(P2_TABLE) → 胜, 其余挂起 → 负
+                outcome = ('DONE_P1_LOSEPOINT'
+                           if (sustain_abort or self.state_machine.state != 'P2_TABLE')
                            else 'DONE_P1_WINPOINT')
             info['outcome'] = outcome
         return self._build_obs(joint_pos, joint_vel), reward, done, False, info

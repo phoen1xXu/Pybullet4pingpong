@@ -147,6 +147,53 @@ def test_self_collision_folded_j3j4_tolerated():
         env.close()
 
 
+# ---------- 碰撞软惩罚(2026-08-20 决议): 不再即刻终结, 持续碰撞兜底 ----------
+
+def test_collision_no_longer_terminates_immediately():
+    """软碰撞: 触发自碰的回合在 grace 内不 done, 每步仍扣 -1(惩罚梯度可穿透碰撞区)。"""
+    env = GoogleV1Env(render=False, with_robot=True, latency=False, randomize=False)
+    try:
+        env.reset(seed=0)
+        pb, cid = env.pb, env.cid
+        for j, x in ((env._joint_idx[6], -3.0), (env._joint_idx[7], -3.0)):
+            pb.resetJointState(env.robot_id, j, x, physicsClientId=cid)
+        for _ in range(5):
+            pb.stepSimulation(physicsClientId=cid)
+        assert env._robot_collision() is True      # 探针预置重叠
+        r0 = env.reward_mgr.totals['bad_collision']
+        for k in range(10):                        # 10 步 < grace 20
+            _, _r, done, _, _ = env.step(np.zeros(8))
+            assert done is False, f'软碰撞不应在 grace 内终结 (step {k})'
+        assert env.reward_mgr.totals['bad_collision'] < r0 - 1.5   # 每步 -1 累计
+    finally:
+        env.close()
+
+
+def test_sustained_collision_aborts_after_grace():
+    """持续碰撞 ≥ collision_grace_steps 连续步 → 兜底终结并固判负(防永久互穿)。"""
+    env = GoogleV1Env(render=False, with_robot=True, latency=False, randomize=False,
+                      collision_grace_steps=5)
+    try:
+        env.reset(seed=0)
+        pb, cid = env.pb, env.cid
+        for j, x in ((env._joint_idx[6], -3.0), (env._joint_idx[7], -3.0)):
+            pb.resetJointState(env.robot_id, j, x, physicsClientId=cid)
+        for _ in range(5):
+            pb.stepSimulation(physicsClientId=cid)
+        done, steps, info = False, 0, {}
+        for _ in range(30):
+            _, _, d, _, info = env.step(np.zeros(8))
+            steps += 1
+            if d:
+                done = True
+                break
+        assert done is True, '持续碰撞必须在 grace 后终结'
+        assert steps >= 5
+        assert info['outcome'] == 'DONE_P1_LOSEPOINT'
+    finally:
+        env.close()
+
+
 # ---------- 重力补偿伺服(GravityCompensatedServo, 速度动作语义) ----------
 
 def test_servo_zero_target_no_gravity_droop():
