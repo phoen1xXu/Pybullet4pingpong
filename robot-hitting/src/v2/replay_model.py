@@ -25,7 +25,7 @@ import time
 import numpy as np
 
 # ──────────────── 改这里(相对 repo 根 robot-hitting/ 的路径即可) ────────────────
-CKPT = r"runs\googlev1_ppo_20260820_153127_relabel_ppo\ppo.zip"
+CKPT = r"runs\googlev1_ppo_20260820_163617_ppo_round1\ppo.zip"
 # 说明: 相对路径会自动接到 repo 根(含子目录 robot-hitting/)下, 与当前工作目录(cwd)无关,
 # 因此在 PyCharm/终端里跑都有效。也支持绝对路径。
 # ─────────────────────────────────────────
