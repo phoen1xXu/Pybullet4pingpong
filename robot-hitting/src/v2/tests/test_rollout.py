@@ -11,17 +11,18 @@ from src.v2.rollout import OBS_DIM, RolloutWorker, obs_vec
 
 
 def test_obs_vec_flatten_order():
+    """env 平铺 obs 与 obs_vec 的布局逐位一致(帧序 [ball6 | joint16] → reshape 176)。"""
     e = GoogleV1Env(render=False, with_robot=True, latency=False)
     try:
-        obs, _ = e.reset(seed=0)
-        v = obs_vec(obs)
-        assert v.shape == (OBS_DIM,)
-        assert v.dtype == np.float32
-        # 帧序: 逐帧 [ball6 | joint16] 拼接(与 PolicyNet 的 (T, 22) 输入语义一致)
-        frame = v.reshape(N_HISTORY, IN_CH)
-        assert np.allclose(frame[:, :6], obs['ball'])
-        assert np.allclose(frame[:, 6:], obs['joint_state'])
-        assert np.allclose(v[: IN_CH], np.concatenate([obs['ball'][0], obs['joint_state'][0]]))
+        obs, _ = e.reset(seed=0)                     # env 已返回平铺 176
+        assert obs.shape == (OBS_DIM,)
+        assert obs.dtype == np.float32
+        frame = obs.reshape(N_HISTORY, IN_CH)
+        # 从平铺重建 dict → obs_vec 应回到同一平铺(env flatten == obs_vec 布局)
+        ball, joint = frame[:, :6], frame[:, 6:]
+        assert np.allclose(obs_vec({'ball': ball, 'joint_state': joint}), obs)
+        # 首帧语义: 前 22 维 = 首帧 [ball6 | joint16]
+        assert np.allclose(obs[: IN_CH], np.concatenate([ball[0], joint[0]]))
     finally:
         e.close()
 
@@ -96,8 +97,8 @@ def test_normalizer_plumbing_feeds_net(monkeypatch):
         w.evaluate(theta, n_episodes=1, normalizer=norm)
         sent, (mean, std) = captured['x']          # 首步输入 + 该时刻统计(后续步会漂移)
         assert sent.shape == (N_HISTORY, IN_CH)
-        # 首步输入 = (原始观测 − 当时均值)/当时 std(统计取首步时刻, 精确对账)
-        expected = (obs_vec(first_obs['obs']) - mean) / (std + norm.eps)
+        # 首步输入 = (原始观测 − 当时均值)/当时 std(统计取首步时刻, 精确对账); obs 已平铺 176
+        expected = (first_obs['obs'] - mean) / (std + norm.eps)
         assert np.allclose(sent, expected.reshape(N_HISTORY, IN_CH), atol=1e-3)
     finally:
         w.close()

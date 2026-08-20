@@ -65,17 +65,18 @@ def test_env_obs_shapes_and_stability():
     e = GoogleV1Env(render=False, with_robot=True, latency=False)
     try:
         obs, _ = e.reset(seed=0)
-        assert obs['ball'].shape == (N_HISTORY, 6)
-        assert obs['joint_state'].shape == (N_HISTORY, 16)
-        prev = obs['ball'][-1].copy()
+        assert obs.shape == (176,)                  # env 返回平铺 176(见 env.py OBS_DIM)
+        assert obs.dtype == np.float32
+        # 平铺布局 = 逐帧 [ball6 | joint16] 展平(与 obs_vec 一致)
+        assert obs.reshape(N_HISTORY, 22).shape == (N_HISTORY, 22)
+        prev = obs.reshape(N_HISTORY, 22)[-1, :6].copy()   # 末帧 ball 段(布局 [ball6|joint16])
         for _ in range(3):
             obs, _, done, _, _ = e.step(np.zeros(8))
-            assert obs['ball'].shape == (N_HISTORY, 6)
-            assert np.all(np.isfinite(obs['ball']))
-            assert np.all(np.isfinite(obs['joint_state']))
+            assert obs.shape == (176,)
+            assert np.all(np.isfinite(obs))
             if done:
                 break
         else:
-            assert not np.array_equal(obs['ball'][-1], prev)   # 结算后球位应变化
+            assert not np.array_equal(obs.reshape(N_HISTORY, 22)[-1, :6], prev)  # 结算后球位应变化
     finally:
         e.close()

@@ -11,15 +11,17 @@ M0.5 范围: 场景(spawn) + 时钟(20Hz 策略 / 1ms 物理子步) + 发球(Tab
 """
 import os
 
+import gymnasium as gym
 import numpy as np
 import pybullet as p
 import pybullet_data
 import yaml
+from gymnasium import spaces
 
 from src.v2.ball import (TABLE_TOP_Z, BALL_DYNAMICS, DISTRIBUTIONS, sample_serve, step_aero)
 from src.v2.domain_random import DomainRandomizer
 from src.v2.latency import DelayService
-from src.v2.observation import ObservationBuilder
+from src.v2.observation import BALL_DIM, N_HISTORY, ObservationBuilder
 from src.v2.referee import Referee
 from src.v2.rewards import RewardManager
 from src.v2.state_machine import StateMachine
@@ -29,6 +31,7 @@ PHYSICS_DT = 1.0 / 1000.0
 SUBSTEPS = int(1.0 / ENV_HZ / PHYSICS_DT)          # 50
 MAX_EPISODE_STEPS = 40                             # 20Hz 下 40 步 = 2.0s(REF §3.1 超时语义, 100Hz 时 200 步)
 N_JOINTS = 8
+OBS_DIM = N_HISTORY * (BALL_DIM + 2 * N_JOINTS)    # 8 帧 × 22 = 176 平铺观测
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.join(_SRC_DIR, 'configs')
 ASSET_DIR = os.path.join(_SRC_DIR, 'assets')       # 档案区 URDF 拷贝(规格 §2, 不引用档案区路径)
@@ -38,10 +41,21 @@ LATENCY_CFG = os.path.join(CONFIG_DIR, 'latency_default.yaml')
 PHYSICS_CFG = os.path.join(CONFIG_DIR, 'physics_default.yaml')
 
 
-class GoogleV1Env:
+class GoogleV1Env(gym.Env):
+    """论文口径回球任务环境(Gymnasium native)。
+
+    reset(seed)->(obs176, info) / step(action8)->(obs176, reward, done, trunc, info);
+    obs 为 176 维平铺(8 帧 × 22), 与 BGS 路径 flatten 布局一致(见 OBS_DIM)。
+    """
+    metadata = {'render_modes': []}
+
     def __init__(self, render=False, with_robot=False, dist='baseline', shape='gauss',
                  state_machine_cfg=None, urdf_dir=None, serve_check=True,
                  serve_max_attempts=10, latency=True, randomize=True):
+        super().__init__()
+        self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(N_JOINTS,), dtype=np.float32)
+        self.observation_space = spaces.Box(low=-np.inf, high=np.inf, shape=(OBS_DIM,),
+                                            dtype=np.float32)
         self._render = render
         self._with_robot = with_robot
         self._dist = DISTRIBUTIONS[dist]
@@ -185,7 +199,9 @@ class GoogleV1Env:
 
     # ---------- Gym API ----------
     def reset(self, seed=None, options=None):
+        super().reset(seed=seed)                   # gymnasium: 初始化 self._np_random / RNG
         if seed is not None:
+            # 现有发球/延迟/随机化采样走 np.random 全局 RNG → 用 gym 种子同步, 保持确定性
             np.random.seed(seed)
         if self.ball_id is not None:
             p.removeBody(self.ball_id, physicsClientId=self.cid)
@@ -289,7 +305,14 @@ class GoogleV1Env:
             joint16 = np.zeros(2 * N_JOINTS)
         self.latency_delay.push_frame(self.sim_t, ball6, joint16)
         delayed = self.latency_delay.read(self.sim_t)
-        return self.obs_builder.update(delayed['ball'], delayed['joint_state'])
+        d = self.obs_builder.update(delayed['ball'], delayed['joint_state'])
+        # 展平为 176 维(matches BGS rollout 的 obs_vec 布局: 逐帧 [ball|joint] → reshape)
+        return (np.concatenate([d['ball'], d['joint_state']], axis=1)
+                .astype(np.float32).reshape(OBS_DIM))
+
+    def render(self):
+        """无渲染(gymnasium 接口兼容; 当前模拟走 HEADLESS)。"""
+        return None
 
     def close(self):
         p.disconnect(self.cid)

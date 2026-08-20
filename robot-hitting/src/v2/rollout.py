@@ -1,7 +1,8 @@
 # src/v2/rollout.py
 """BGS rollout 适配层(P3c): PolicyNet × GoogleV1Env 的 episode 采样器。
 
-- obs dict(8 帧窗) → 展平 176 维 → RunningNormalizer 归一(训练器侧, §8.1.6) → net.act;
+- GoogleV1Env 已返回 176 维平铺 obs(env 边界展平, 见 env.py OBS_DIM);
+  RunningNormalizer 归一(训练器侧, §8.1.6) → net.act;
 - net 输出 8 维 ∈[-1,1] 直接进 env.step(§6.2 clip×vel_limit 映射在 env 内做);
 - RolloutWorker 常驻 env + net: evaluate(θ, n) = 设定一次 θ、连续 n 集
   (每集独立 reset, seed 由基 + 自增给出; 同 base 同 θ → 同结果)。
@@ -9,17 +10,15 @@
 """
 import numpy as np
 
-from src.v2.env import GoogleV1Env
+from src.v2.env import OBS_DIM, GoogleV1Env
 from src.v2.policy_np import IN_CH, N_HISTORY, PolicyNp
-
-OBS_DIM = N_HISTORY * IN_CH                       # 176
 
 
 def obs_vec(obs):
     """obs dict {ball:(8,6), joint_state:(8,16)} → (176,) float32。
 
-    帧序布局: 先按帧拼 [ball|joint](T,22) 再展平 —— 与 PolicyNet 输入的
-    (T, C) 帧语义一致(全窗分段拼接会被 reshape 错排)。
+    与 env._build_obs 的展平布局逐位一致(帧序先拼 [ball|joint](T,22) 再 reshape)——
+    锁死 BGS 观测布局 = Gymnasium 观测布局(见 test_gym_env 一致性断言)。
     """
     frame = np.concatenate([obs['ball'], obs['joint_state']], axis=1)
     return frame.astype(np.float32).reshape(OBS_DIM)
@@ -102,7 +101,7 @@ class RolloutWorker:
         info = {}
         terminated = False
         while not terminated:
-            v = obs_vec(obs)
+            v = np.asarray(obs, dtype=np.float64)   # obs 已是 env 平铺的 176 维
             self._obs_sum += v
             self._obs_sumsq += v * v
             self._obs_count += 1

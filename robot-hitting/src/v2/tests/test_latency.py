@@ -117,8 +117,8 @@ def test_env_with_latency_runs_episode():
         s = 0.0
         for _ in range(200):
             obs, r, done, _, info = e.step(np.random.uniform(-1.0, 1.0, size=8))
-            assert obs['ball'].shape == (8, 6)
-            assert obs['joint_state'].shape == (8, 16)
+            assert obs.shape == (176,)                          # 平铺观测(见 env.py OBS_DIM)
+            assert np.all(np.isfinite(obs))
             assert np.all(np.isfinite(r))
             s += r
             if done:
