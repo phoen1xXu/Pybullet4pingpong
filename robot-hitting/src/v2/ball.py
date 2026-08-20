@@ -67,6 +67,13 @@ _lo, _hi = _vo['start_z']
 _vo['start_z'] = (_lo + VELOCITY_OFFSET_Z_RAISE, _hi + VELOCITY_OFFSET_Z_RAISE)
 DISTRIBUTIONS['velocity_offset'] = _vo
 
+# fixed_reachable: 极窄单点档(seed=40 可达单发球邻域; 初始位姿被动可触 ~25/60 seed),
+# 供"固定单发球训练/课程第一步/失败模式可视化"用作几乎固定的来球(测试/工具用)。
+DISTRIBUTIONS['fixed_reachable'] = dict(
+    vel_x=(-0.02, 0.02), vel_y=(-7.02, -6.98), vel_z=(0.07, 0.09),
+    start_x=(0.35, 0.36), start_y=(1.69, 1.71), start_z=(0.58, 0.59),
+    land_x=(0.18, 0.42), land_y=(-0.73, -0.37))
+
 
 def _sample(lo, hi, shape):
     """shape='uniform': 区间内均匀; 'gauss': 截断高斯(σ=区间宽/GAUSS_SIGMA_DIV)。"""

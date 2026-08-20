@@ -1,0 +1,74 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""加载保存的 PPO 权重在 pybullet GUI 窗口实时回放, 供玩家观察失败模式。
+
+用法:
+  python src/v2/replay_gui.py --ckpt /tmp/ppo_ckpts/ppo_final.zip
+  python src/v2/replay_gui.py --ckpt X --episodes 8 --slow 2 --dist fixed_reachable
+
+GUI 窗口阻塞运行, 用 ESC/关闭窗口退出(需要手动关 pybullet GUI 窗口)。
+实时打印每步: 关节速度指令均值 / reward / 事件(hit=触拍, land=落台)。
+"""
+import argparse
+import os
+import sys
+import time
+
+import numpy as np
+
+_SRC = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from stable_baselines3 import PPO          # noqa: E402
+from src.v2.env import GoogleV1Env         # noqa: E402
+
+ENV_HZ = 20
+DT = 1.0 / ENV_HZ
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--ckpt', required=True, help='PPO zip 权重路径')
+    ap.add_argument('--dist', default='fixed_reachable')
+    ap.add_argument('--episodes', type=int, default=5)
+    ap.add_argument('--slow', type=float, default=1.0, help='放慢倍数(>1 更慢看得清)')
+    ap.add_argument('--seed', type=int, default=0)
+    args = ap.parse_args()
+
+    env = GoogleV1Env(render=True, with_robot=True, latency=False,
+                      randomize=False, dist=args.dist)
+    try:
+        model = PPO.load(args.ckpt)
+        print(f'[replay] loaded {args.ckpt}  dist={args.dist}  episodes={args.episodes}  slow={args.slow}x', flush=True)
+        print('[replay] 注意: pybullet GUI 窗口即视口; 关窗口/结束即退出(会自动 close 释放)', flush=True)
+
+        for ep in range(1, args.episodes + 1):
+            obs, _ = env.reset(seed=args.seed + ep)
+            ep_r, steps, hit, land = 0.0, 0, False, False
+            print(f'\n===== EPISODE {ep} =====', flush=True)
+            done = False
+            while not done:
+                a, _ = model.predict(obs, deterministic=True)
+                obs, r, done, trunc, info = env.step(a)
+                ep_r += r
+                steps += 1
+                evs = info.get('events') or []
+                if 'PADDLE_ARM' in evs:
+                    hit = True
+                if 'TABLE_OPP' in evs:
+                    land = True
+                a_mean = float(np.mean(a))
+                ev_r = info.get('event_reward', 0.0)
+                tag = '  <== HIT' if 'PADDLE_ARM' in evs else ('  <== LAND' if 'TABLE_OPP' in evs else '')
+                print(f'  step={steps:3d} act={a_mean:+.3f} r={r:+6.3f} ev={ev_r:.2f}{tag}', flush=True)
+                time.sleep(DT / max(args.slow, 0.1))
+            outcome = info.get('outcome', '?')
+            print(f'--- EP {ep} done: steps={steps} r={ep_r:+.3f} hit={hit} land={land} outcome={outcome}', flush=True)
+    finally:
+        env.close()
+        print('[replay] env closed.', flush=True)
+
+
+if __name__ == '__main__':
+    main()
