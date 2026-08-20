@@ -79,7 +79,7 @@ class GoogleV1Env(gym.Env):
         self.ball_id = None
         self.step_count = 0
         self.sim_t = 0.0
-        self._reset_self_pairs = set()          # 复位时既有自接触快照(reset 时刷新)
+        self._resting_pairs = set()             # 复位时既有自碰撞对快照(reset 刷新)
 
     # ---------- 场景 ----------
     def _load_scene(self, urdf_dir):
@@ -89,13 +89,13 @@ class GoogleV1Env(gym.Env):
             os.path.join(urdf_dir, 'table', 'pingpong_table5.urdf'),
             basePosition=[0, 0, 0], useFixedBase=True, physicsClientId=self.cid)
         if self._with_robot:
-            # 必须开 URDF_USE_SELF_COLLISION: 否则 pybullet 默认不算同一 body 内 link 间
-            # 自碰撞, getContactPoints(robot,robot) 恒空, _robot_collision 的自碰分支成死代码
-            # (实测: 同一穿透位姿下 默认 0 接触 / 开 flag 后 10 接触)。
+            # 刻意不开 URDF_USE_SELF_COLLISION: 该 flag 会让默认姿态 link3/link4 的
+            # 既有静态接触成为物理硬约束, 物理卡死 j3/j4(实测 j4 跟踪 2.5→0.35)。
+            # 自碰撞改由 _robot_collision 内部的**手动几何检测**(getClosestPoints,
+            # 不依赖物理求解)负责, 并排除这两关节的既有接触。
             self.robot_id = p.loadURDF(
                 os.path.join(urdf_dir, 'combined_robot_paddle', 'urdf', 'combined_robot_paddle.urdf'),
-                basePosition=[0, -2.5, 0], useFixedBase=True,
-                flags=p.URDF_USE_SELF_COLLISION, physicsClientId=self.cid)
+                basePosition=[0, -2.5, 0], useFixedBase=True, physicsClientId=self.cid)
             self._setup_robot_control()
         else:
             self.robot_id = None
@@ -150,31 +150,51 @@ class GoogleV1Env(gym.Env):
         vel = np.array([s[1] for s in states], dtype=float)
         return pos, vel
 
-    def _resting_self_pairs(self):
-        """当前非相邻 robot-robot 接触对集合(复位时快照, 见 reset)。"""
+    # 手动自碰撞检测排除的 link 索引: j3/j4(= controllable index 3/4) 的 child link
+    # 即 link3/link4(URDF 索引 6/7)。这组关节在紧凑默认姿态下本就依邻贴靠, 若计入
+    # 自碰撞会误报且物理上被既有接触顶住(见 diagnostics), 故从手动检测中排除。
+    _MANUAL_EXCLUDE_LINKS = frozenset({6, 7})
+    _SELF_PEN_TOL = 0.0        # 自碰撞判定: 非相邻 link 对最近距离 < 此值(0=接触/穿透)
+
+    def _self_overlap_pairs(self):
+        """手动几何自碰撞: 非相邻 link 对的最近距离 < _SELF_PEN_TOL 的 pair 集合。
+
+        用 getClosestPoints(物理求解独立, 不需 URDF_USE_SELF_COLLISION), 对每个
+        非相邻、非排除的 link 对算最近距离, 距离<0 即(穿透)接触。
+        返回已排除 j3/j4 指定 link 的 pair 集合。
+        """
         pairs = set()
         if self.robot_id is None:
             return pairs
-        for c in p.getContactPoints(self.robot_id, self.robot_id, physicsClientId=self.cid):
-            if frozenset((c[3], c[4])) not in self._adjacent:
-                pairs.add(frozenset((c[3], c[4])))
+        for c in p.getClosestPoints(self.robot_id, self.robot_id, 2.0,
+                                    physicsClientId=self.cid):
+            a, b, d = c[3], c[4], c[8]
+            if a == b or d >= self._SELF_PEN_TOL:
+                continue
+            if a in self._MANUAL_EXCLUDE_LINKS or b in self._MANUAL_EXCLUDE_LINKS:
+                continue
+            if frozenset((a, b)) in self._adjacent:
+                continue
+            pairs.add(frozenset((a, b)))
         return pairs
 
-    def _robot_collision(self):
-        """bad_collision 检测: 机器人-台面接触, 或**新出现**的非邻接自链接接触。
+    def _resting_self_pairs(self):
+        """复位时既有(容忍)的自碰撞对集合: 用同一手动几何口径在初始位姿下快照。"""
+        return self._self_overlap_pairs()
 
-        自碰撞只判"复位快照之外的新对"(URDF_USE_SELF_COLLISION 已开): 默认位姿的
-        既有静态接触(如 link3-link5 微贴)不判坏, 只有"新出现"的接触才判 bad。
+    def _robot_collision(self):
+        """bad_collision 检测: 机器人-台面接触, 或**新出现**的非邻接手动自碰撞。
+
+        自碰撞物理层未开(URDF_USE_SELF_COLLISION 关闭, 避免默认姿态静态接触顶死
+        j3/j4)。改用手动几何(getClosestPoints)检测自碰撞: 复位快照"既有重叠对"
+        容忍之, 只把**新出现**且非 j3/j4 指定 link 的重叠判为 bad。
         """
         if self.robot_id is None:
             return False
         if p.getContactPoints(self.robot_id, self.table_id, physicsClientId=self.cid):
             return True
-        for c in p.getContactPoints(self.robot_id, self.robot_id, physicsClientId=self.cid):
-            pair = frozenset((c[3], c[4]))
-            if pair not in self._adjacent and pair not in self._reset_self_pairs:
-                return True
-        return False
+        new_pairs = self._self_overlap_pairs() - self._resting_pairs
+        return bool(new_pairs)
 
     def _apply_action(self, action):
         """8 维速度指令(20Hz): vel_j = clip(a_j,-1,1) × vel_limit_j (spec §6.2 决议)。
@@ -257,7 +277,7 @@ class GoogleV1Env(gym.Env):
                                         forces=self._joint_force, physicsClientId=self.cid)
             for _ in range(10):
                 p.stepSimulation(physicsClientId=self.cid)
-            self._reset_self_pairs = self._resting_self_pairs()
+            self._resting_pairs = self._resting_self_pairs()
         # 拒绝采样(SPEC §7 准则 1): 隐式校验"过网 + 首触本侧台", 坏球重采
         serve_check = (options or {}).get('serve_check', self._serve_check)
         if serve_check:

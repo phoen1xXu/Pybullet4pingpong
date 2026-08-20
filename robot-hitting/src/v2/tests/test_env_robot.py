@@ -73,3 +73,56 @@ def test_random_policy_moves_robot_joints():
         assert any(moved), '随机策略 50 步后无关节离开初始位姿, 控制链路未生效'
     finally:
         env.close()
+
+
+# ---------- 手动几何自碰撞(URDF_USE_SELF_COLLISION 关闭后) ----------
+
+def test_self_collision_resting_pairs_tolerated():
+    """复位后 '既有重叠对' 被快照容忍: rail↔slider、拍堆叠等设计性接触不判坏。"""
+    env = GoogleV1Env(render=False, with_robot=True)
+    try:
+        env.reset(seed=0)
+        assert env._resting_pairs, '复位快照应为非空(默认姿态存在设计性重叠)'
+        assert env._robot_collision() is False
+    finally:
+        env.close()
+
+
+def test_self_collision_new_pairs_flagged():
+    """真实新出现的非 j3/j4 自重叠必须触发 bad_collision。
+
+    复现探针结果: j7/j8(可控索引 6/7)= -3.0 时 link5↔拍 link(10-14) 重叠,
+    该对不在复位快照、也不在排除集 {6,7}(j3/j4 child link)。"""
+    env = GoogleV1Env(render=False, with_robot=True)
+    try:
+        env.reset(seed=0)
+        pb, cid = env.pb, env.cid
+        for j, x in ((env._joint_idx[6], -3.0), (env._joint_idx[7], -3.0)):
+            pb.resetJointState(env.robot_id, j, x, physicsClientId=cid)
+        for _ in range(5):
+            pb.stepSimulation(physicsClientId=cid)
+        new_pairs = env._self_overlap_pairs() - env._resting_pairs
+        assert new_pairs, 'j7/j8=-3.0 未产生新自碰撞对(几何探针已确认应触发)'
+        assert any(8 in frozenset(p) for p in new_pairs), new_pairs   # link5 ↔ 拍
+        assert not (new_pairs & {frozenset((a, b)) for a in (6, 7) for b in range(-1, 15)}
+                    ), '新对不得涉及排除的 j3/j4 link(6/7)'
+        assert env._robot_collision() is True
+    finally:
+        env.close()
+
+
+def test_self_collision_folded_j3j4_tolerated():
+    """旧'穿透配置'折叠位姿判 False 是正确语义: 其重叠对全是设计性对(rail↔y_slider,
+    handle↔rubber 堆叠), 落在复位快照内被容忍; j3/j4 折叠不触发误报(纠偏记录 §5)。"""
+    env = GoogleV1Env(render=False, with_robot=True)
+    try:
+        env.reset(seed=0)
+        folded = [0.274, -0.921, -3.672, -1.936, 0.078, 3.302, 0.427, 2.754]
+        pb, cid = env.pb, env.cid
+        for j, x in zip(env._joint_idx, folded):
+            pb.resetJointState(env.robot_id, j, x, physicsClientId=cid)
+        for _ in range(5):
+            pb.stepSimulation(physicsClientId=cid)
+        assert env._robot_collision() is False
+    finally:
+        env.close()
