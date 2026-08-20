@@ -80,6 +80,7 @@ class GoogleV1Env(gym.Env):
         self.step_count = 0
         self.sim_t = 0.0
         self._resting_pairs = set()             # 复位时既有自碰撞对快照(reset 刷新)
+        self._ctrl_target = None                # 当前速度目标(重力补偿伺服, reset 置零)
 
     # ---------- 场景 ----------
     def _load_scene(self, urdf_dir):
@@ -135,8 +136,12 @@ class GoogleV1Env(gym.Env):
                 self._adjacent.add(frozenset((i, parent)))
         self.reward_mgr = RewardManager(REWARD_CFG, self._vel_limits, self._joint_ranges)
         # 软限位速度过滤(控制层, 默认开): 拦截同向推向限位的速度指令, 防硬限位冲击耦合抖动
-        from src.v2.control import SoftLimitVelocity
+        from src.v2.control import GravityCompensatedServo, SoftLimitVelocity
         self._softlimit = SoftLimitVelocity(self._joint_ranges)
+        # 重力补偿 + 速度闭环伺服(控制层, 默认开): 取代纯 VELOCITY_CONTROL, 补重力项
+        # 消除静止下坠(见 control.py GravityCompensatedServo 根因说明)
+        self._servo = GravityCompensatedServo(p, self.robot_id, self._joint_idx,
+                                              self._joint_force, enabled=True)
         # 构建即落到初始位姿: 否则 URDF 以全零 home 加载, GUI 下 reset 会从全零
         # 瞬间跳到 initial_joint_pos(可见突变)。先摆好, reset 再置同值即无跳变。
         for i, j in enumerate(self._joint_idx):
@@ -209,17 +214,23 @@ class GoogleV1Env(gym.Env):
         self.latency_delay.schedule_action(self.sim_t, a * self._vel_limits)
 
     def _send_action_now(self, vel):
-        """底层下发(延迟队列到期时由子步循环调用)。
+        """控制层下发: 软限位过滤目标速度 → 记录为当前目标 → 经重力补偿伺服执行。
 
-        先经软限位过滤(控制层, 默认开): 关节进限位缓冲带且同向推向限位 → 该轴速度置零,
-        避免撞硬限位产生的串联链冲击耦合成末端抖动(见 src/v2/control.py)。
+        由延迟队列到期时(训练子步循环)或 GUI(每帧)调用; 同一命令通过 _servo
+        (TORQUE_CONTROL) 下发, 保速度动作语义 + 重力补偿消除静止下坠。
         """
         vel = np.asarray(vel, dtype=float)
         pos, _ = self._joint_states()
         vel = self._softlimit.filter(vel, pos)
-        p.setJointMotorControlArray(self.robot_id, self._joint_idx, p.VELOCITY_CONTROL,
-                                    targetVelocities=vel, forces=self._joint_force,
-                                    physicsClientId=self.cid)
+        self._ctrl_target = vel.copy()
+        self._apply_control()
+
+    def _apply_control(self):
+        """每子步调用: 用当前 q/v 与目标速度, 经重力补偿伺服下发(补偿随姿态实时更新)。"""
+        if getattr(self, '_servo', None) is None or self._ctrl_target is None:
+            return                                      # 无机器人/未初始化时不驱动
+        q, v = self._joint_states()
+        self._servo.step_control(q, v, self._ctrl_target, cid=self.cid)
 
     # ---------- 发球 ----------
     def _serve_is_valid(self, start, vel, max_preflight=2.0):
@@ -269,13 +280,12 @@ class GoogleV1Env(gym.Env):
             for i, j in enumerate(self._joint_idx):   # 回初始位姿(configs/robot_return.yaml, spec §4)
                 p.resetJointState(self.robot_id, j, self._initial_joint_pos[i],
                                   physicsClientId=self.cid)
-            # 锁零速 + 物理安定若干步: 让复位位姿的静态接触注册(getContactPoints 只
-            # 在 stepSimulation 时算出), 再快照"既有接触对"。后续只把新出现的非相邻
-            # 自碰判坏, 默认姿态的微贴(link3-link5)不误终局。sim_t 在 reset 尾归零。
-            p.setJointMotorControlArray(self.robot_id, self._joint_idx, p.VELOCITY_CONTROL,
-                                        targetVelocities=[0.0] * N_JOINTS,
-                                        forces=self._joint_force, physicsClientId=self.cid)
+            # 置零速度目标并用重力补偿伺服保持(不再靠裸 VELOCITY_CONTROL, 避免安定期重力下坠),
+            # 物理安定若干步让复位位姿静态接触注册, 再快照"既有接触对"。后续只把新出现的
+            # 非相邻自碰判坏, 默认姿态微贴(link3-link5)不误终局。sim_t 在 reset 尾归零。
+            self._ctrl_target = np.zeros(N_JOINTS)
             for _ in range(10):
+                self._apply_control()
                 p.stepSimulation(physicsClientId=self.cid)
             self._resting_pairs = self._resting_self_pairs()
         # 拒绝采样(SPEC §7 准则 1): 隐式校验"过网 + 首触本侧台", 坏球重采
@@ -315,6 +325,9 @@ class GoogleV1Env(gym.Env):
             due = self.latency_delay.due_action(self.sim_t)
             if due is not None:
                 self._send_action_now(due)
+            else:
+                # 无新动作也每子步刷新重力补偿(补偿量随姿态实时变化, 防运动中坠/抖)
+                self._apply_control()
             p.stepSimulation(physicsClientId=self.cid)
             self.sim_t += PHYSICS_DT
         info = {'state': self.state_machine.state, 'events': events}

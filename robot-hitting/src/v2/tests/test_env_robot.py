@@ -126,3 +126,48 @@ def test_self_collision_folded_j3j4_tolerated():
         assert env._robot_collision() is False
     finally:
         env.close()
+
+
+# ---------- 重力补偿伺服(GravityCompensatedServo, 速度动作语义) ----------
+
+def test_servo_zero_target_no_gravity_droop():
+    """零速度目标 2s 物理时间: 重力补偿必须消除原 VELOCITY_CONTROL 的下坠
+    (修复前实测末端 j4-j7 0.8s 下坠 0.024-0.035 rad)。"""
+    env = GoogleV1Env(render=False, with_robot=True, latency=False, randomize=False)
+    try:
+        env.reset(seed=0)
+        pb, cid = env.pb, env.cid
+        start = np.array([pb.getJointState(env.robot_id, i, physicsClientId=cid)[0]
+                          for i in env._joint_idx])
+        for _ in range(2000):                            # 2s × 1ms 子步, 目标保持零
+            env._apply_control()
+            pb.stepSimulation(physicsClientId=cid)
+        droop = np.abs(np.array([pb.getJointState(env.robot_id, i, physicsClientId=cid)[0]
+                                 for i in env._joint_idx]) - start)
+        assert droop.max() < 1e-3, f'零目标下坠 {droop.max():.4f} rad(应 ≈0)'
+    finally:
+        env.close()
+
+
+def test_servo_tracks_velocity_command():
+    """速度指令经 _send_action_now 下发: 0.45s 后 j6 稳态速度跟踪目标(3 rad/s)。
+
+    同时隐式验证: TORQUE_CONTROL 叠加在 VELOCITY 马达上的混合实现有效
+    (纯 torque 会被默认马达钉住、纯 vc 会下坠, 二者都曾造成跟踪失败)。"""
+    env = GoogleV1Env(render=False, with_robot=True, latency=False, randomize=False)
+    try:
+        env.reset(seed=0)
+        pb, cid = env.pb, env.cid
+        jid = env._joint_idx[6]
+        q0 = pb.getJointState(env.robot_id, jid, physicsClientId=cid)[0]
+        vt = np.zeros(8); vt[6] = 3.0
+        env._send_action_now(vt)
+        for _ in range(450):                             # 0.45s
+            env._apply_control()
+            pb.stepSimulation(physicsClientId=cid)
+        q1 = pb.getJointState(env.robot_id, jid, physicsClientId=cid)[0]
+        v1 = pb.getJointState(env.robot_id, jid, physicsClientId=cid)[1]
+        assert abs(v1 - 3.0) < 0.05, f'j6 稳态速度 {v1:.3f} 未跟踪 3 rad/s'
+        assert abs((q1 - q0) - 3.0 * 0.45) < 0.05, f'j6 位移 {q1 - q0:.4f} != 1.35'
+    finally:
+        env.close()
