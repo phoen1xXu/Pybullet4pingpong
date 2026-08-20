@@ -68,7 +68,7 @@ def main():
         print('[gui] 8 根滑条=关节速度([-1,+1]×lim, 居中0=停); 拖动即驱动; 关窗口/ESC/q 退出', flush=True)
         print('[gui] 检测: 自碰撞(手动几何最近点, 新出现对) / 机械臂-台面接触; 碰撞点旁贴红字, 1cm 内接近贴黄字', flush=True)
         prev_collide = False
-        vis_texts, vis_lines = [], []
+        pool_lines, pool_texts = [], []          # 可视化槽位池(配合 replaceItemUniqueId)
         p.setRealTimeSimulation(1, physicsClientId=cid)
         try:
             while p.isConnected(cid):
@@ -91,18 +91,26 @@ def main():
                 rt_pts = p.getContactPoints(env.robot_id, env.table_id, physicsClientId=cid)
                 collided = bool(new_detail) or bool(rt_pts)
 
-                # ---- 可视化(每帧刷新, 不堆积): 碰撞点旁红字 + 碰撞连线, 1cm 内接近黄字 ----
-                for uid in vis_texts + vis_lines:
-                    p.removeUserDebugItem(uid, physicsClientId=cid)
-                vis_texts, vis_lines = [], []
+                # ---- 可视化: 碰撞点旁贴字/连线(槽位池 + replace, 每帧跟帧更新) ----
+                # 文字位置 = 两体最近点中点向**相机方向**外推 7cm: 中点常埋在互相
+                # 穿透的臂体内部, 直接贴字会被自身 mesh 深度遮挡看不见。
+                # 相机元数据索引(本 pybullet 构建实测): cam[4]=机位, [8]=yaw,
+                # [9]=pitch, [10]=distance(DIRECT 模式下无效, 本 GUI 才用)。
+                focus = None                       # 首个碰撞中点(上升沿时让相机对准)
+                cam = p.getDebugVisualizerCamera(physicsClientId=cid)
+                cam_pos = cam[4]
+                entries = []                       # (text, pos, color, size, pa, pb, width)
                 for a, b, d, pa, pb in new_detail:
                     an = link_names.get(a, str(a)); bn = link_names.get(b, str(b))
                     mid = ((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2)
-                    vis_lines.append(p.addUserDebugLine(
-                        pa, pb, [1.0, 0, 0], lineWidth=3.0, physicsClientId=cid))
-                    vis_texts.append(p.addUserDebugText(
-                        f'自碰 {an}↔{bn} d={d:+.3f}', mid, [1, 0, 0], textSize=1.2,
-                        physicsClientId=cid))
+                    eye = np.asarray(mid) - np.asarray(cam_pos)
+                    eye = eye / np.linalg.norm(eye) if np.linalg.norm(eye) > 1e-9 \
+                        else np.array([0.0, 0.0, 1.0])
+                    label_pos = tuple(float(m + e * 0.07) for m, e in zip(mid, eye))
+                    entries.append((f'自碰 {an}↔{bn} d={d:+.3f}', label_pos, [1, 0, 0],
+                                    1.5, pa, pb, 4.0))
+                    if focus is None:
+                        focus = mid
                 if not new_detail:                     # 有碰撞时略过接近标注, 避免遮挡
                     prox = p.getClosestPoints(env.robot_id, env.robot_id, PROX_M,
                                               physicsClientId=cid)
@@ -119,13 +127,29 @@ def main():
                         an = link_names.get(a, str(a)); bn = link_names.get(b, str(b))
                         pa, pb = c[5], c[6]
                         mid = ((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2)
-                        vis_lines.append(p.addUserDebugLine(
-                            pa, pb, [1.0, 0.9, 0], lineWidth=1.5, physicsClientId=cid))
-                        vis_texts.append(p.addUserDebugText(
-                            f'接近 {an}↔{bn} d={d:+.3f}', mid, [1, 0.9, 0], textSize=0.9,
-                            physicsClientId=cid))
+                        eye = np.asarray(mid) - np.asarray(cam_pos)
+                        eye = eye / np.linalg.norm(eye) if np.linalg.norm(eye) > 1e-9 \
+                            else np.array([0.0, 0.0, 1.0])
+                        label_pos = tuple(float(m + e * 0.05) for m, e in zip(mid, eye))
+                        entries.append((f'接近 {an}↔{bn} d={d:+.3f}', label_pos,
+                                        [1, 0.9, 0], 1.2, pa, pb, 2.0))
+                while len(pool_lines) < len(entries):
+                    pool_lines.append(-1); pool_texts.append(-1)
+                for k, (text, pos, color, size, pa, pb, width) in enumerate(entries):
+                    pool_lines[k] = p.addUserDebugLine(
+                        pa, pb, color, lineWidth=width, physicsClientId=cid,
+                        replaceItemUniqueId=pool_lines[k])
+                    pool_texts[k] = p.addUserDebugText(
+                        text, pos, color, textSize=size, physicsClientId=cid,
+                        replaceItemUniqueId=pool_texts[k])
+                for uid in pool_lines[len(entries):]:
+                    p.removeUserDebugItem(uid, physicsClientId=cid)
+                for uid in pool_texts[len(entries):]:
+                    p.removeUserDebugItem(uid, physicsClientId=cid)
+                del pool_lines[len(entries):]
+                del pool_texts[len(entries):]
 
-                # 上升沿打印
+                # 上升沿打印 + 相机对准首个碰撞点(一次, 不打扰后续视角)
                 if collided and not prev_collide:
                     tags = []
                     for a, b, d, _pa, _pb in new_detail:
@@ -134,6 +158,10 @@ def main():
                     if rt_pts:
                         tags.append(f'撞台面({len(rt_pts)}点)')
                     print(f'\n[碰撞] {"; ".join(tags)}', flush=True)
+                    if focus is not None:
+                        cam = p.getDebugVisualizerCamera(physicsClientId=cid)
+                        p.resetDebugVisualizerCamera(1.0, cam[8], cam[9], focus,
+                                                     physicsClientId=cid)
                 elif not collided and prev_collide:
                     print('[碰撞] 解除', flush=True)
                 prev_collide = collided
