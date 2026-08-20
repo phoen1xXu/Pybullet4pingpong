@@ -111,6 +111,25 @@ def test_self_collision_new_pairs_flagged():
         env.close()
 
 
+def test_self_overlap_detail_dedup_single_orientation():
+    """getClosestPoints 对同一 link 对正反报两次(5,13)与(13,5), 明细必须只出一对,
+    否则可视化会在同一位置叠两张字。"""
+    env = GoogleV1Env(render=False, with_robot=True)
+    try:
+        env.reset(seed=0)
+        pb, cid = env.pb, env.cid
+        for j, x in ((env._joint_idx[6], -3.0), (env._joint_idx[7], -3.0)):
+            pb.resetJointState(env.robot_id, j, x, physicsClientId=cid)
+        for _ in range(5):
+            pb.stepSimulation(physicsClientId=cid)
+        detail = env._self_overlap_detail()
+        keys = [frozenset((a, b)) for a, b, _d, _pa, _pb in detail]
+        assert len(keys) == len(set(keys)), '明细含正反重复对, 可视化会叠字'
+        assert len(detail) == len(env._self_overlap_pairs()), '明细与 pair 集合数量不一致'
+    finally:
+        env.close()
+
+
 def test_self_collision_folded_j3j4_tolerated():
     """旧'穿透配置'折叠位姿判 False 是正确语义: 其重叠对全是设计性对(rail↔y_slider,
     handle↔rubber 堆叠), 落在复位快照内被容忍; j3/j4 折叠不触发误报(纠偏记录 §5)。"""

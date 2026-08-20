@@ -161,16 +161,17 @@ class GoogleV1Env(gym.Env):
     _MANUAL_EXCLUDE_LINKS = frozenset({6, 7})
     _SELF_PEN_TOL = 0.0        # 自碰撞判定: 非相邻 link 对最近距离 < 此值(0=接触/穿透)
 
-    def _self_overlap_pairs(self):
-        """手动几何自碰撞: 非相邻 link 对的最近距离 < _SELF_PEN_TOL 的 pair 集合。
+    def _self_overlap_detail(self):
+        """手动几何自碰撞明细(单一真相源): [(linkA, linkB, 距离, posOnA, posOnB), ...]。
 
-        用 getClosestPoints(物理求解独立, 不需 URDF_USE_SELF_COLLISION), 对每个
-        非相邻、非排除的 link 对算最近距离, 距离<0 即(穿透)接触。
-        返回已排除 j3/j4 指定 link 的 pair 集合。
+        用 getClosestPoints(物理求解独立, 不需 URDF_USE_SELF_COLLISION) 对每个
+        非相邻、非排除的 link 对算最近距离, 距离<0 即(穿透)接触; posOnA/B 是
+        两体最近点的世界坐标(可视化用, 判定只取 pair + 距离)。
         """
-        pairs = set()
+        out = []
+        seen = set()
         if self.robot_id is None:
-            return pairs
+            return out
         for c in p.getClosestPoints(self.robot_id, self.robot_id, 2.0,
                                     physicsClientId=self.cid):
             a, b, d = c[3], c[4], c[8]
@@ -178,10 +179,16 @@ class GoogleV1Env(gym.Env):
                 continue
             if a in self._MANUAL_EXCLUDE_LINKS or b in self._MANUAL_EXCLUDE_LINKS:
                 continue
-            if frozenset((a, b)) in self._adjacent:
+            pair = frozenset((a, b))
+            if pair in self._adjacent or pair in seen:   # getClosestPoints 会正反两次报同一对
                 continue
-            pairs.add(frozenset((a, b)))
-        return pairs
+            seen.add(pair)
+            out.append((a, b, float(d), c[5], c[6]))
+        return out
+
+    def _self_overlap_pairs(self):
+        """非相邻 link 对最近距离 < _SELF_PEN_TOL 的 pair 集合(口径同上)。"""
+        return {frozenset((a, b)) for a, b, _d, _pa, _pb in self._self_overlap_detail()}
 
     def _resting_self_pairs(self):
         """复位时既有(容忍)的自碰撞对集合: 用同一手动几何口径在初始位姿下快照。"""
