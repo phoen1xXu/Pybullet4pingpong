@@ -90,6 +90,7 @@ robot-hitting/
 | bad_collision | 机器人自碰撞或与台面碰撞: -1, 并触发 done | -1..0 |
 | base_rotate_backwards | base 关节位置 < -2.0 每步 -1 | -1×步..0 |
 | paddle_height | 拍心 < 台面+12.5cm 每步 -1 | -1×步..0 |
+| multi_joint_penalty | 多关节协同乱动(附加, 默认开 w=0.02): 归一化速度 u=|v|/vel_lim 降序, 免罚前 3 个, 剩余第 4..8 名的 u 求和 ×w, 每步 | -w×Σ..0 |
 
 - ✅ 限值数组(REF Table V, 8 DOF; 原文速度列只给了 7 个值 → **速度第 8 关节取 14.5, 并在 config 注释"待验证"**):
 

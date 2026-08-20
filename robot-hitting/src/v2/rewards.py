@@ -30,6 +30,8 @@ class RewardManager:
         self.angle_buffer = cfg['angle_buffer']
         self.base_threshold = cfg['base_threshold']
         self.paddle_height_z = cfg['paddle_height_z']
+        self.mj_weight = self.weights.get('multi_joint_penalty', 0.0)
+        self.mj_free = int(cfg.get('multi_joint', {}).get('free_joints', 3))
         self.joint_vel_limits = np.asarray(joint_vel_limits, dtype=float)
         self.ranges = [(None, None)] * n_joints if joint_ranges is None else joint_ranges
         assert len(self.ranges) == n_joints
@@ -68,6 +70,13 @@ class RewardManager:
         if collided:
             self.totals['bad_collision'] += self.weights['bad_collision']
             r += self.weights['bad_collision']
+        # 多关节协同乱动惩罚: 归一化速度 u=|v|/lim 降序, 免罚前 mj_free 个,
+        # 剩余第 mj_free+1..8 名的 u 求和 ×权重(只税"第 4 个及以上同时活跃"的关节)
+        if self.mj_weight and joint_vel is not None:
+            u = np.sort(np.abs(np.asarray(joint_vel, dtype=float)) / self.joint_vel_limits)[::-1]
+            pen = -self.mj_weight * float(u[self.mj_free:].sum())   # 惩罚恒负, 与 totals 记账符号一致
+            self.totals['multi_joint_penalty'] += pen
+            r += pen
         # 限值占比计数(acc/jerk 依赖历史差分; 首步无历史, 跳过)
         if joint_vel is not None and len(joint_vel) == len(self.joint_vel_limits):
             self._count_limits(joint_pos, joint_vel)

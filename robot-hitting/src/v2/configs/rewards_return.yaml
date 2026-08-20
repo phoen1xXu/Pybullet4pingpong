@@ -16,6 +16,14 @@ components:
   bad_collision: -1.0
   base_rotate_backwards: -1.0
   paddle_height: -1.0
+  multi_joint_penalty: 0.02      # 多关节同步乱动惩罚(附加): 每步小额, 详见下方 multi_joint 块
+
+# 多关节协同乱动惩罚(multi_joint_penalty): 抑制"八个关节一起甩"导致的收敛难。
+# 归一化速度 u_i = |v_i|/vel_limit_i(跨滑轨 m/s 与转臂 rad/s 可比), 每步降序排名,
+# 免罚前 free_joints 个(允许几个关节任意快), 剩余第 free_joints+1..8 名的 u 求和 ×权重。
+# 连续、无阶跃; 只对"第 4 个及以上同时活跃"的关节按各自速度征税(单个挥拍/协调动作不乱扣)。
+multi_joint:
+  free_joints: 3                 # 免罚的关节数(速度最大的前 N 个不计入); 权重=components.multi_joint_penalty
 
 # 限值数组(REF Table V; velocity 见 robot_return.yaml, 此处不重复)
 limits:
