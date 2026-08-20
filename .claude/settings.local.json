@@ -5,7 +5,8 @@
       "Bash(git add *)",
       "Bash(xargs du -ch)",
       "Bash(git commit -m ' *)",
-      "Bash(git config *)"
+      "Bash(git config *)",
+      "Bash(./.venv311/Scripts/python.exe -m pytest src/v2/tests/test_rollout.py src/v2/tests/test_observation.py src/v2/tests/test_latency.py src/v2/tests/test_rewards.py -q)"
     ]
   }
 }
