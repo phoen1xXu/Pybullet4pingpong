@@ -132,6 +132,11 @@ class GoogleV1Env(gym.Env):
         # 软限位速度过滤(控制层, 默认开): 拦截同向推向限位的速度指令, 防硬限位冲击耦合抖动
         from src.v2.control import SoftLimitVelocity
         self._softlimit = SoftLimitVelocity(self._joint_ranges)
+        # 构建即落到初始位姿: 否则 URDF 以全零 home 加载, GUI 下 reset 会从全零
+        # 瞬间跳到 initial_joint_pos(可见突变)。先摆好, reset 再置同值即无跳变。
+        for i, j in enumerate(self._joint_idx):
+            p.resetJointState(self.robot_id, j, self._initial_joint_pos[i],
+                              physicsClientId=self.cid)
 
     def _joint_states(self):
         """奖励管线: 8 关节 (位置, 速度) + 拍心 z + 碰撞标志。"""
