@@ -129,6 +129,9 @@ class GoogleV1Env(gym.Env):
             if parent >= 0:
                 self._adjacent.add(frozenset((i, parent)))
         self.reward_mgr = RewardManager(REWARD_CFG, self._vel_limits, self._joint_ranges)
+        # 软限位速度过滤(控制层, 默认开): 拦截同向推向限位的速度指令, 防硬限位冲击耦合抖动
+        from src.v2.control import SoftLimitVelocity
+        self._softlimit = SoftLimitVelocity(self._joint_ranges)
 
     def _joint_states(self):
         """奖励管线: 8 关节 (位置, 速度) + 拍心 z + 碰撞标志。"""
@@ -161,7 +164,14 @@ class GoogleV1Env(gym.Env):
         self.latency_delay.schedule_action(self.sim_t, a * self._vel_limits)
 
     def _send_action_now(self, vel):
-        """底层下发(延迟队列到期时由子步循环调用)。"""
+        """底层下发(延迟队列到期时由子步循环调用)。
+
+        先经软限位过滤(控制层, 默认开): 关节进限位缓冲带且同向推向限位 → 该轴速度置零,
+        避免撞硬限位产生的串联链冲击耦合成末端抖动(见 src/v2/control.py)。
+        """
+        vel = np.asarray(vel, dtype=float)
+        pos, _ = self._joint_states()
+        vel = self._softlimit.filter(vel, pos)
         p.setJointMotorControlArray(self.robot_id, self._joint_idx, p.VELOCITY_CONTROL,
                                     targetVelocities=vel, forces=self._joint_force,
                                     physicsClientId=self.cid)
