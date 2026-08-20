@@ -129,7 +129,7 @@ robot-hitting/
 
 ### 6.2 动作
 - ✅ **默认: 关节空间 velocity 控制**, 8 维, 每 50ms 一个目标速度。
-- ⚙ 执行: `setJointMotorControlArray(..., controlMode=VELOCITY_CONTROL)`(位速控制对应论文 EGM 语义); ⚠ V1 的 PD 位置式 `set_joint_positions` **不复用**(V2 是速度指令语义)。
+- ⚙ 执行(2026-08-20 改): `GravityCompensatedServo` 混合实现——每子步 vc 马达(target=软限位过滤后目标速度, F=URDF effort) + `calculateInverseDynamics(q,v,0)` 重力补偿扭矩叠加, 取代纯 `VELOCITY_CONTROL`。速度指令语义不变(对应论文 EGM 语义; V1 的 PD 位置式 `set_joint_positions` 不复用)。**改因**: 纯 vc 零目标时臂重力下坠(j4-j7 0.8s 坠 0.024-0.035 rad); 纯 `TORQUE_CONTROL` 不切断 vc 马达会被默认马达钉住、且纯扭矩速度环无阻尼发散。⚠ 控制物理口径与旧版不同, 训练/评估对比旧结果时注意。
 - ✅ **任务空间变体(M4)**: 5D(pos3 + 法向2)位置式动作 → IK → 关节速度; 加上限 bounding cube 安全约束(REF §6.1)。
 - ✅ **动作缩放决议(2026-08-18)**: 策略输出 a ∈ [-1, 1]^8 → 目标速度 `vel_j = a_j × vel_limit_j`(vel_limit 取 §5 限值数组); 满量程即关节限速, 归一化与奖励限值自洽。配置项 `action_scale_mode: per-joint-limit`。
 
