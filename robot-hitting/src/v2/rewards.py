@@ -33,6 +33,8 @@ class RewardManager:
         self.paddle_height_z = cfg['paddle_height_z']
         self.mj_weight = self.weights.get('multi_joint_penalty', 0.0)
         self.mj_free = int(cfg.get('multi_joint', {}).get('free_joints', 3))
+        self.orientation_w = self.weights.get('paddle_orientation_penalty', 0.0)
+        self.cone_cos = float(cfg.get('paddle_orientation', {}).get('cone_cos', 0.7071))
         self.joint_vel_limits = np.asarray(joint_vel_limits, dtype=float)
         self.ranges = [(None, None)] * n_joints if joint_ranges is None else joint_ranges
         assert len(self.ranges) == n_joints
@@ -48,7 +50,7 @@ class RewardManager:
         self.totals = {k: 0.0 for k in self.weights}
 
     def step(self, entered_states=(), joint_pos=None, joint_vel=None,
-             base_pos=0.0, paddle_z=None, collided=False, done=False):
+             base_pos=0.0, paddle_z=None, paddle_n_y=None, collided=False, done=False):
         """返回本步奖励增量; 限值型在 done 步由 finish_episode 一次性结算。"""
         r = 0.0
         entered = set(entered_states)
@@ -68,6 +70,12 @@ class RewardManager:
         if paddle_z is not None and paddle_z < self.paddle_height_z:
             self.totals['paddle_height'] += self.weights['paddle_height']
             r += self.weights['paddle_height']
+        # 拍面朝向: 黑胶朝外法向 n_y < cone_cos(与 +y 夹角 >45°)按线性缺口罚,
+        # 越偏越重、边界连续(见 configs/rewards_return.yaml 的 paddle_orientation 块)
+        if self.orientation_w and paddle_n_y is not None:
+            pen = -self.orientation_w * max(0.0, self.cone_cos - float(paddle_n_y))
+            self.totals['paddle_orientation_penalty'] += pen
+            r += pen
         if collided:
             self.totals['bad_collision'] += self.weights['bad_collision']
             r += self.weights['bad_collision']

@@ -14,8 +14,9 @@ VELOCITY_CONTROL(与训练动作链路一致), 实时做碰撞检测并在碰撞
   (含 link 名与穿透深度, 每帧跟随刷新); 接近但未接触(1cm 内)贴黄字。
 - 拍面标注: 黑色橡胶拍面盘心黄十字 + **黑面朝外方向**绿箭线(0.18m, 每帧跟随刷新;
   黑面朝外 = 局部 -z, 标定姿态下指向 +y 台侧/来球方向)。
-- 终端运行时单行 \r 刷新当前关节速度 + 拍面高度比对(奖励探针=黑胶盘心, 低于限
-  paddle_height_z=0.885 即每步 -1); 碰撞发生时插入一行明确文本(非 \r 覆盖)。
+- 终端运行时单行 \r 刷新当前关节速度 + 拍面高度/朝向比对(奖励探针=黑胶盘心:
+  拍z 低于限 0.885 或法向 n_y 低于锥面 cone_cos 均标注 '-1/步'/'朝向罚');
+  碰撞发生时插入一行明确文本(非 \r 覆盖)。
 
 用法(从 robot-hitting/ 下):
   .venv311/Scripts/python.exe tools/joint_velocity_gui.py
@@ -205,12 +206,17 @@ def main():
                 # 终端单行刷新: 当前关节速度数组 + 拍面高度比对(用户偏好: 裸数值数组)
                 cur = np.array([p.getJointState(env.robot_id, j, physicsClientId=cid)[1]
                                 for j in idx], dtype=float)
-                pz = p.getLinkState(env.robot_id, env._paddle_link_idx,
-                                    physicsClientId=cid)[0][2]   # 奖励探针=黑胶盘心
+                ls = p.getLinkState(env.robot_id, env._paddle_link_idx,
+                                    physicsClientId=cid)
+                pz = ls[0][2]
+                R = np.array(p.getMatrixFromQuaternion(ls[1], physicsClientId=cid)).reshape(3, 3)
+                ny = float(-R[1, 2])                     # 黑胶朝外法向 y 分量(局部 -z)
                 lim = env.reward_mgr.paddle_height_z
-                flag = ' <- -1/步' if pz < lim else ''
+                cons = env.reward_mgr.cone_cos
+                flag = (' <- -1/步' if pz < lim
+                        else (' <- 朝向罚' if ny < cons else ''))
                 print(f'\rvel=[' + ', '.join(f'{v:+.3f}' for v in cur)
-                      + f'] | 拍z={pz:.3f} 限={lim:.3f}{flag}',
+                      + f'] | 拍z={pz:.3f} 限={lim:.3f} n_y={ny:.3f} 锥>={cons:.3f}{flag}',
                       end='', flush=True)
 
                 keys = p.getKeyboardEvents(physicsClientId=cid)

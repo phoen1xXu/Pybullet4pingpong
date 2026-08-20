@@ -362,12 +362,16 @@ class GoogleV1Env(gym.Env):
         if self.robot_id is not None:
             joint_pos, joint_vel = self._joint_states()
             base_pos = joint_pos[self._base_idx]
-            paddle_z = p.getLinkState(self.robot_id, self._paddle_link_idx,
-                                      physicsClientId=self.cid)[0][2]
+            ls = p.getLinkState(self.robot_id, self._paddle_link_idx,
+                                physicsClientId=self.cid)
+            paddle_z = ls[0][2]
+            R = np.array(p.getMatrixFromQuaternion(ls[1], physicsClientId=self.cid)).reshape(3, 3)
+            paddle_n_y = float(-R[1, 2])     # 黑胶朝外 = 局部 -z 的世界 y 分量(拍面朝向判据)
             collided = self._robot_collision()
             reward = self.reward_mgr.step(entered_states=entered, joint_pos=joint_pos,
                                           joint_vel=joint_vel, base_pos=base_pos,
-                                          paddle_z=paddle_z, collided=collided)
+                                          paddle_z=paddle_z, paddle_n_y=paddle_n_y,
+                                          collided=collided)
             # 纯事件奖励(本集累计 hit+land, 评估口径 2.0): 与含限值/负项的 reward 区分
             info['event_reward'] = self.reward_mgr.event_spikes()
         self.step_count += 1

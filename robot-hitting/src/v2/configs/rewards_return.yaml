@@ -17,6 +17,8 @@ components:
   base_rotate_backwards: -1.0
   paddle_height: -1.0
   multi_joint_penalty: 0.02      # 多关节同步乱动惩罚(附加): 每步小额, 详见下方 multi_joint 块
+  paddle_orientation_penalty: 0.5   # 拍面朝向惩罚(附加, 2026-08-20): 黑胶朝外法向
+                                    # 与 +y 夹角 >45° 按线性缺口罚, 详见下方 paddle_orientation 块
 
 # 多关节协同乱动惩罚(multi_joint_penalty): 抑制"八个关节一起甩"导致的收敛难。
 # 归一化速度 u_i = |v_i|/vel_limit_i(跨滑轨 m/s 与转臂 rad/s 可比), 每步降序排名,
@@ -24,6 +26,13 @@ components:
 # 连续、无阶跃; 只对"第 4 个及以上同时活跃"的关节按各自速度征税(单个挥拍/协调动作不乱扣)。
 multi_joint:
   free_joints: 3                 # 免罚的关节数(速度最大的前 N 个不计入); 权重=components.multi_joint_penalty
+
+# 拍面朝向惩罚(paddle_orientation_penalty): 约束黑胶拍面朝外法向指向 +y(对方台/来球)。
+# 判据: n_y(法向世界 y 分量) < cone_cos 即违规, 惩罚 = -w × (cone_cos - n_y) 线性缺口
+# (越偏罚越重, 边界连续无悬崖; 锥内 0)。cone_cos = cos(45°) ≈ 0.7071 即"与+y夹角>±45°"。
+# 同 multi_joint: 连续、无阶跃; 评估口径(只 hit+land)不受污染。
+paddle_orientation:
+  cone_cos: 0.7071               # cos(45°): 法向 n_y 低于此值开始罚; 权重=components.paddle_orientation_penalty
 
 # 限值数组(REF Table V; velocity 见 robot_return.yaml, 此处不重复)
 limits:

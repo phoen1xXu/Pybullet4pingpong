@@ -110,6 +110,23 @@ def test_negative_components_accumulate_per_step(rm):
     assert total == pytest.approx(-5.0)
 
 
+def test_paddle_orientation_ramp_penalty(rm):
+    """拍面朝向缺口惩罚: 锥内(n_y≥cone_cos)不罚; 越偏线性加重, 每步结算。"""
+    assert rm.orientation_w > 0, 'config 未接线 paddle_orientation_penalty'
+    r = rm.step(entered_states=(), joint_pos=np.zeros(8), joint_vel=np.zeros(8),
+                paddle_n_y=0.9)                                    # 锥内
+    assert r == pytest.approx(0.0)
+    assert rm.totals['paddle_orientation_penalty'] == pytest.approx(0.0)
+    rm.step(entered_states=(), joint_pos=np.zeros(8), joint_vel=np.zeros(8),
+            paddle_n_y=0.6)                                        # 偏 0.1071
+    w, c = rm.orientation_w, rm.cone_cos
+    assert rm.totals['paddle_orientation_penalty'] == pytest.approx(-w * (c - 0.6))
+    rm.step(entered_states=(), joint_pos=np.zeros(8), joint_vel=np.zeros(8),
+            paddle_n_y=-1.0)                                       # 完全背对
+    assert rm.totals['paddle_orientation_penalty'] == pytest.approx(
+        -w * ((c - 0.6) + (c + 1.0)))
+
+
 def test_bad_collision_single_charge(rm):
     r = rm.step(entered_states=(), joint_pos=np.zeros(8), joint_vel=np.zeros(8),
                 collided=True)
