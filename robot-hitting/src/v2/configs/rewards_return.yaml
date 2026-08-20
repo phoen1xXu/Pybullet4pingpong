@@ -33,6 +33,8 @@ limits:
 angle_buffer: 0.05          # 关节角限减去的小缓冲(rad 或 m), 越限判定 = |pos| 出 (lo+buf, hi-buf)
 
 base_joint: y_slide_joint   # "1 号关节" 语义 = 纵向滑轨; base_position < base_threshold 触发
-base_threshold: -2.0        # 论文 Table V 原值; URDF 行程 ±1.0m → 物理不可达, 组件保持论文口径留档
+base_threshold: -0.2        # 2026-08-20 由论文口径 -2.0 改为行程内: URDF 行程 ±1.0m 使
+                            # 原值物理不可达(组件休眠), -0.2 让"后撤 >0.2m"实际可罚;
+                            # 初始位姿 y_slide=+0.389, 正常站位不受罚, 论文原值 -2.0 留档
 
-paddle_height_z: 0.885      # 拍心 z 红线 = 台面 0.76 + 0.125 (SPEC §5)
+paddle_height_z: 0.885      # 拍心 z 红线 = 台面 0.76 + 0.125 (SPEC §5); 探针 = black_rubber_link 盘心(2026-08-20)

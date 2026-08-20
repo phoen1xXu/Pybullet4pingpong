@@ -130,9 +130,14 @@ class GoogleV1Env(gym.Env):
         link_map = {p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[12]
                     .decode().lower(): i
                     for i in range(p.getNumJoints(self.robot_id, physicsClientId=self.cid))}
-        self._paddle_link_idx = next(link_map[n] for n in ('rubber_link', 'ee_link')
-                                     if n in link_map)
-        self._base_idx = names[reward_cfg['base_joint']]
+        self._paddle_link_idx = next(link_map[n] for n in ('black_rubber_link', 'rubber_link',
+                                                            'ee_link') if n in link_map)
+        # 拍高判据以黑胶盘心为准(2026-08-20 决议); 原 'rubber_link' 匹配不到会落回
+        # ee_link 手腕座, 与拍面实际高度有偏差
+        self._base_idx = cfg['joints'].index(reward_cfg['base_joint'])
+        # 注意: joint_pos 是按可控 8 关节序索引的, base_joint 必须取 config 列表内的
+        # 下标, 不能用 URDF 全局 joint 索引(修复后才对上 y_slide; 错位曾把 x_slide
+        # 当 base, -2.0 阈值掩盖, 改 -0.2 后暴露)
         self._adjacent = set()
         for i in range(p.getNumJoints(self.robot_id, physicsClientId=self.cid)):
             parent = p.getJointInfo(self.robot_id, i, physicsClientId=self.cid)[16]

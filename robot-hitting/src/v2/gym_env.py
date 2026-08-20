@@ -104,10 +104,11 @@ class PeriodicSaveCallback(BaseCallback):
         return True
 
 
-def make_env(dist='baseline', latency=True, randomize=True, with_robot=True, **kw):
+def make_env(dist='baseline', latency=False, randomize=False, with_robot=True, **kw):
     """返回一个可用的 GoogleV1Env(已 native, 无需包装)。
 
-    latency/randomize 透传(论文口径默认开; 训练简化可传 False)。
+    latency/randomize 默认关(简化先行, 2026-08-20 决议): 先聚焦"碰撞判定 + 稀疏奖励"
+    下能否学出接球; 论文口径(开/开)用 --latency --randomize 显式开启, 留作消融台对比。
     """
     return GoogleV1Env(render=False, with_robot=with_robot, dist=dist,
                        latency=latency, randomize=randomize, **kw)
@@ -120,8 +121,8 @@ def main():
     ap.add_argument('--timesteps', type=int, default=100_000)
     ap.add_argument('--resume', default=None, help='续跑: 已保存的 PPO zip 路径')
     ap.add_argument('--name', default=None, help='runs 目录名后缀')
-    ap.add_argument('--no-latency', action='store_true', help='关延迟注入(训练简化)')
-    ap.add_argument('--no-randomize', action='store_true', help='关域随机化(训练简化)')
+    ap.add_argument('--latency', action='store_true', help='开延迟注入(论文口径; 默认关)')
+    ap.add_argument('--randomize', action='store_true', help='开域随机化(论文口径; 默认关)')
     ap.add_argument('--hz', type=int, default=None,
                     help='决策频率(缺省=clock.ENV_HZ 40; 非缺省权重为 {hz}hz, 目录名会标注)')
     ap.add_argument('--save-every', type=int, default=10000,
@@ -132,11 +133,11 @@ def main():
     args = ap.parse_args()
 
     hz = args.hz or ENV_HZ
-    env = make_env(dist=args.dist, latency=not args.no_latency,
-                   randomize=not args.no_randomize, hz=hz)
+    env = make_env(dist=args.dist, latency=args.latency,
+                   randomize=args.randomize, hz=hz)
     env.reset(seed=args.seed)
-    print(f'[train] hz={hz} substeps={env.substeps} max_episode_steps={env.max_episode_steps}',
-          flush=True)
+    print(f'[train] hz={hz} substeps={env.substeps} max_episode_steps={env.max_episode_steps} '
+          f'latency={args.latency} randomize={args.randomize}', flush=True)
 
     tag = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     suffix = f'_{args.name}' if args.name else ''

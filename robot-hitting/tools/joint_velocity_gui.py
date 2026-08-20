@@ -12,7 +12,10 @@ VELOCITY_CONTROL(与训练动作链路一致), 实时做碰撞检测并在碰撞
     * robot-table 碰撞: 机器人与台面接触。
   自碰撞(上升沿)打印一行文本到终端, 并在**两体最近点连线中点**贴红字标注
   (含 link 名与穿透深度, 每帧跟随刷新); 接近但未接触(1cm 内)贴黄字。
-- 终端运行时单行 \r 刷新当前关节速度; 碰撞发生时插入一行明确文本(非 \r 覆盖)。
+- 拍面标注: 黑色橡胶拍面盘心黄十字 + **黑面朝外方向**绿箭线(0.18m, 每帧跟随刷新;
+  黑面朝外 = 局部 -z, 标定姿态下指向 +y 台侧/来球方向)。
+- 终端运行时单行 \r 刷新当前关节速度 + 拍面高度比对(奖励探针=黑胶盘心, 低于限
+  paddle_height_z=0.885 即每步 -1); 碰撞发生时插入一行明确文本(非 \r 覆盖)。
 
 用法(从 robot-hitting/ 下):
   .venv311/Scripts/python.exe tools/joint_velocity_gui.py
@@ -64,6 +67,10 @@ def main():
         p.setJointMotorControlArray(env.robot_id, idx, p.VELOCITY_CONTROL,
                                     targetVelocities=[0.0] * N_JOINTS,
                                     forces=[FORCE] * N_JOINTS, physicsClientId=cid)
+
+        # 拍面标注: 黑胶(背面)盘心 + 朝外法向(红面=击球面为反方向)
+        black_rubber = next(i for i, n in link_names.items() if 'black_rubber' in n)
+        paddle_slots = [-1] * 6             # [中心十字×3, 法向线, 箭头两翼×2]
 
         print('[gui] 8 根滑条=关节速度([-1,+1]×lim, 居中0=停); 拖动即驱动; 关窗口/ESC/q 退出', flush=True)
         print('[gui] 检测: 自碰撞(手动几何最近点, 新出现对) / 机械臂-台面接触; 碰撞点旁贴红字, 1cm 内接近贴黄字', flush=True)
@@ -149,6 +156,35 @@ def main():
                 del pool_lines[len(entries):]
                 del pool_texts[len(entries):]
 
+                # ---- 拍面标注: 黑胶盘心黄十字 + 朝外法向绿箭线(每帧跟随刷新) ----
+                center, orn = p.getLinkState(env.robot_id, black_rubber,
+                                             physicsClientId=cid)[0], \
+                              p.getLinkState(env.robot_id, black_rubber,
+                                             physicsClientId=cid)[1]
+                R = np.array(p.getMatrixFromQuaternion(orn, physicsClientId=cid)).reshape(3, 3)
+                nrm = R @ np.array([0.0, 0.0, -1.0])  # 黑胶盘面朝外=-局部z(实测 +y 朝台侧; +z 是红面)
+                L = 0.18
+                for k, ax in enumerate(np.eye(3)):
+                    paddle_slots[k] = p.addUserDebugLine(
+                        tuple(float(c - 0.02 * a) for c, a in zip(center, ax)),
+                        tuple(float(c + 0.02 * a) for c, a in zip(center, ax)),
+                        [1, 0.9, 0], lineWidth=2, physicsClientId=cid,
+                        replaceItemUniqueId=paddle_slots[k])
+                tip = tuple(float(c + L * n) for c, n in zip(center, nrm))
+                paddle_slots[3] = p.addUserDebugLine(
+                    tuple(center), tip, [0, 1, 0], lineWidth=3, physicsClientId=cid,
+                    replaceItemUniqueId=paddle_slots[3])
+                up = np.array([0.0, 0.0, 1.0]) if abs(nrm[2]) < 0.9 else np.array([0.0, 1.0, 0.0])
+                perp = np.cross(nrm, up)
+                perp = perp / np.linalg.norm(perp)
+                for k, sgn in ((4, -1.0), (5, 1.0)):
+                    wing = tuple(float(c + L * n + sgn * 0.02 * q)
+                                 for c, n, q in zip(center, nrm, perp))
+                    center_line = tuple(float(c + L * n) for c, n in zip(center, nrm))
+                    paddle_slots[k] = p.addUserDebugLine(
+                        center_line, wing, [0, 1, 0], lineWidth=2, physicsClientId=cid,
+                        replaceItemUniqueId=paddle_slots[k])
+
                 # 上升沿打印 + 相机对准首个碰撞点(一次, 不打扰后续视角)
                 if collided and not prev_collide:
                     tags = []
@@ -166,10 +202,16 @@ def main():
                     print('[碰撞] 解除', flush=True)
                 prev_collide = collided
 
-                # 终端单行刷新: 当前关节速度数组(用户偏好: 裸数值数组)
+                # 终端单行刷新: 当前关节速度数组 + 拍面高度比对(用户偏好: 裸数值数组)
                 cur = np.array([p.getJointState(env.robot_id, j, physicsClientId=cid)[1]
                                 for j in idx], dtype=float)
-                print('\rvel=[' + ', '.join(f'{v:+.3f}' for v in cur) + ']', end='', flush=True)
+                pz = p.getLinkState(env.robot_id, env._paddle_link_idx,
+                                    physicsClientId=cid)[0][2]   # 奖励探针=黑胶盘心
+                lim = env.reward_mgr.paddle_height_z
+                flag = ' <- -1/步' if pz < lim else ''
+                print(f'\rvel=[' + ', '.join(f'{v:+.3f}' for v in cur)
+                      + f'] | 拍z={pz:.3f} 限={lim:.3f}{flag}',
+                      end='', flush=True)
 
                 keys = p.getKeyboardEvents(physicsClientId=cid)
                 if 27 in keys or 113 in keys or 81 in keys:      # ESC / q / Q 退出
