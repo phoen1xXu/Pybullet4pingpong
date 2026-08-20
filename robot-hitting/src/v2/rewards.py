@@ -17,6 +17,8 @@ DT_STEP = 1.0 / ENV_HZ            # env.step 间 50ms: acc/jerk 差分时基
 _LIMIT_KEYS = ('velocity', 'acceleration', 'jerk', 'angle')
 _LIMIT_COMPONENT = {'velocity': 'velocity_penalty', 'acceleration': 'acceleration_penalty',
                     'jerk': 'jerk_penalty', 'angle': 'joint_angle_penalty'}
+# 评估口径满分: 只计 hit_ball(+1) + land_ball(+1)(SPEC §1, 排除限值结算/负项)
+MAX_EVENT = 2.0
 
 
 class RewardManager:
@@ -71,6 +73,15 @@ class RewardManager:
             self._count_limits(joint_pos, joint_vel)
         self.n_steps += 1
         return r
+
+    def event_spikes(self):
+        """本集至今的纯事件奖励累计:hit_ball/land_ball 各自上升沿 +1, 上限 MAX_EVENT。
+
+        与 step 返回的 r 区分:r 含限值结算/失败项, 事件口径只取这两个 spike。
+        env 每步把它写入 info['event_reward'], rollout 取终步值即得整集事件分。
+        """
+        return (self.weights['hit_ball'] if self._hit else 0.0) \
+             + (self.weights['land_ball'] if self._land else 0.0)
 
     def finish_episode(self):
         """done 步调用: 限值型按 `min(cap, 1-frac)` 一次性结算, 返回结算增量(供 env 计入该步奖励)。"""

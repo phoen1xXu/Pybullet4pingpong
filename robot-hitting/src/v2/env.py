@@ -258,6 +258,8 @@ class GoogleV1Env:
             reward = self.reward_mgr.step(entered_states=entered, joint_pos=joint_pos,
                                           joint_vel=joint_vel, base_pos=base_pos,
                                           paddle_z=paddle_z, collided=collided)
+            # 纯事件奖励(本集累计 hit+land, 评估口径 2.0): 与含限值/负项的 reward 区分
+            info['event_reward'] = self.reward_mgr.event_spikes()
         self.step_count += 1
         done = (self.state_machine.is_terminal or self.step_count >= MAX_EPISODE_STEPS
                 or collided)

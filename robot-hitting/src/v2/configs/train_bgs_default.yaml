@@ -7,7 +7,8 @@ sigma: 0.025               # 扰动平滑尺度
 alpha: 0.00375             # 步长
 workers: 8                 # multiprocessing 池大小(按机器核数调整)
 seed: 0
-solve_threshold: 1.95      # 97.5% × 2.0 评估口径(hit+land; 2026-08-19 决议改, 原 3.9=4.0 满分含限值/负项与评估错位)
+solve_threshold: 1.95      # 2.0 评估满分 × 97.5% = hit+land 事件口径; solve 判定=纯 θ 评估钩子
+                            # (每 eval_every 迭代, n_episodes_eval 集事件奖励均值 ≥ 此值, 见 §1/§8.2)
 # -- 环境参数(透传 RolloutWorker → GoogleV1Env, SPEC §3/§6.1)
 # 2026-08-19 决议: 训练默认关延迟注入 + 关域随机化(简化先行, 降机器要求);
 # 论文口径(开/开)留作消融台对比, 见 SPEC §12。

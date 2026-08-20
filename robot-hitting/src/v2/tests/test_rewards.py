@@ -42,6 +42,17 @@ def test_hit_land_fire_once_on_rising_edge(rm):
     assert rm.totals['land_ball'] == 1.0
 
 
+def test_event_spikes_pure_hit_land(rm):
+    """event_spikes = 纯事件分累计(hit+land, 评估口径), 不混入限值结算/负项。"""
+    assert rm.event_spikes() == pytest.approx(0.0)
+    run(rm, 1, entered=('P1_PADDLE',), finish=False)
+    assert rm.event_spikes() == pytest.approx(1.0)       # 仅 hit
+    run(rm, 1, entered=('P2_TABLE',), finish=False)
+    assert rm.event_spikes() == pytest.approx(2.0)       # hit + land, 上限 2.0
+    run(rm, 1, entered=('P1_PADDLE',), finish=False)     # 重复触发不再累计
+    assert rm.event_spikes() == pytest.approx(2.0)
+
+
 def test_perfect_episode_total_is_4(rm):
     """健康回合: 无违限 + hit + land → done 步结算后合计恰为 4.0(仿真口径上限)。"""
     steps = run(rm, 5, entered=('P1_TABLE',), finish=False)

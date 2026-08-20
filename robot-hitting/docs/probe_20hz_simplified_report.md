@@ -15,7 +15,7 @@
 | episode 上限 | 40 步 = 2.0s(100Hz 时代 200 步漂移成 10s, 已对齐 REF §3.1) | ✅ 已提交 `de75fa9` |
 | 观测噪声 | **未实现**(决议暂不做, SPEC §7 标 ❌, noise 消融挂起) | ✅ 已提交 `11c6b5d` |
 | 位姿扰动 | 未实现(reset 仅固定回位, SPEC §7 标 ⚠) | ✅ 同上 |
-| solve 阈值 | 3.9(4.0 满分)→ **1.95(2.0 评估口径)** | ⚠ **未提交**(见 §3.3) |
+| solve 阈值 | 1.95(2.0 评估口径 × 97.5%)+ **纯 θ 评估钩子判定** | ✅ 已提交(见 §3.3) |
 
 ## 2. 探路数据
 
@@ -60,44 +60,51 @@
 ⚠ 但 m=15 探路第 2 次出现同类现象(iter 16 卡 22 分钟, worker 满 CPU)——**这次 θ_norm 只有
 0.067, 单 worker 实测 11.6 集/s 正常, 与"回合变长"不符, 真相未定**(见 §4 未决 1)。
 
-### 3.2 事件奖励口径两次修正(已修, 未提交)
+### 3.2 事件奖励口径两次修正(已修, 已提交 2026-08-20)
 
 1. **字段错配 bug**: 原实现用**状态名** `'P1_PADDLE'/'P2_TABLE'` 匹配**事件列表**(事件名是
    `'PADDLE_ARM'/'TABLE_OPP'`)→ 永匹配不上 → event_best 恒 0。已改为事件名匹配。
-2. **口径定义**: 事件奖励 = 触发 hit_ball(+1, 事件 PADDLE_ARM)或 land_ball(+1, 事件
-   TABLE_OPP)的**该步奖励**计入。每集至多各一次, 上限 2.0。
+2. **口径定义**(又修正): 早期"事件奖励 = 触发步的**该步奖励**"**仍会破 2.0 上限**——触发步若是
+   done 步携带限值结算(+2.0)或负项, event_total 会窜到 3.0–4.0, "事件上限 2.0"从未真正生效。
+   **改为纯 spiking**: `RewardManager.event_spikes()` 只计 hit+land 上升沿(+1/+1, 累计上限
+   2.0), env 写入 `info['event_reward']`, rollout 取终步值即整集事件分。评估钩子与 solve 判定
+   都以此为量纲, 彻底排除限值结算/负项干扰。
 
-### 3.3 solve 阈值对齐过程中的误触发(未决)
+### 3.3 solve 误触发 → 已拍板为"纯 θ 评估钩子"(2026-08-20 落地)
 
 - 原阈值 3.9(4.0 满分 × 97.5%)与"50 集评估只算 hit+land(2.0 满分)"错位 → 决议改 1.95。
-- **但**: 探路在 `solve_threshold: 1.95` 下 **iter 1 就 solved** —— 新判定用"m 集事件奖励
-  峰值", 初始扰动 σ=0.025 下数百扰动点 × 15 集里, 总有一两个点蒙到 hit+land(静止被动
-  触球率 18% 为底) → event_best 摸到 2.0–3.0 → 误判 solve。
-- **本质**: 单扰动点碰巧命中 ≠ 策略达标。峰值判定对探索早期过于乐观。
-- **候选修法**(未定): a) 事件奖励**均值** ≥ 阈值(更稳但早期恒 0, 永远不 solve); b) 评估钩子
-  独立判定(每 N 迭代 50 集纯评估, 与论文评估口径最一致); c) 峰值 + 连续 K 迭代维持。
+- 但旧判定用"m 集事件奖励峰值", 初始扰动 σ=0.025 下数百扰动点 × 15 集里总有个别点蒙中
+  hit+land → iter 1 即误判 solved。**本质**: 单扰动点碰巧命中 ≠ 策略达标。
+- **拍板(方案 b)**: solve 判定改用**纯 θ 评估钩子** —— 每 `eval_every` 迭代, 扰动批之外对
+  基准 θ 不扰动跑 `n_episodes_eval` 集, 事件奖励**均值** ≥ 1.95 才 solve; 批量扰动峰值
+  `event_best` 仅作日志。冒烟实测: 批量 EBEST=1.0(有扰动点命中)而纯 θ EVALMEAN=0.0 →
+  不 solve, 行为符合预期。实现: trainer 新增 `_theta_eval_task`/`_evaluate_theta`(池
+  `pool.apply` 单 worker 聚合 50 集, 与 `_eval_task` 同构), `train()` 内嵌判定;
+  config 新增 `eval_every: 500` / `n_episodes_eval: 50`。
 
 ## 4. 未决问题(接续点)
 
 1. **m=15 探路池路径卡顿真相**: θ_norm=0.067 下 8 worker 池 22 分钟无产出, 但单 worker
    11.6 集/s 正常。中断时正要复现(池路径 16pts×15ep 测耗时)——**未跑**。
    怀疑方向: 某扰动点导致个别 episode 异常慢(如球卡物理边界)、或池内任务长尾。
-2. **solve 判定语义**(§3.3): 峰值 vs 均值 vs 评估钩子, 待拍板。
+2. **solve 判定语义**(§3.3): **已拍板**——纯 θ 评估钩子(事件奖励均值 ≥ 1.95), 已落地, 见 §3.3。
 3. **m=15 方差抑制是否有效**: 15 迭代数据不足以判断(卡在 iter 16)。修好 1 后可续跑,
    判定线: mean 爬过 2.3+ / event_best 稳定 3.0+。
-4. 满配长跑前的检查清单: solve 语义 → m=15 探路 → 满配 1 种子短跑(如 100 迭代)。
+4. 满配长跑前的检查清单: ~~solve 语义~~(✅ §3.3) → m=15 探路 → 满配 1 种子短跑(如 100 迭代)。
 
 ## 5. 代码状态与产物位置
 
-### 未提交改动(工作树, 等决断后一并提交)
-- `src/v2/rollout.py`: `evaluate` 返回 3 元 (rewards, event_rewards, infos); `_run_episode`
-  记 event_total(事件名匹配)
-- `src/v2/trainer.py`: `_eval_task` 返回 (均值, 事件峰值, 统计); `evaluate_batch` 4 元;
-  `iterate` 日志加 `event_best`; solve 判定改用 `event_best`(需按未决 2 再定)
-- `src/v2/configs/train_bgs_default.yaml`: solve_threshold 1.95
-- 测试/工具适配: test_rollout/test_trainer/probe_cold_start/bench_throughput
-- SPEC §1(solve 决议)/§8.2(event_best 口径): 已写, 待与代码同提交
-- **119 测试全绿**(最后一次全量跑通过)
+### 代码状态与产物位置
+
+- **本轮已提交**(2026-08-20, 见 git log): 事件奖励改**纯 spiking**(rewards.py `event_spikes` /
+  env.py `info['event_reward']` / rollout.py 取终步事件分) + **solve 判定改纯 θ 评估钩子**
+  (trainer.py `_theta_eval_task`/`_evaluate_theta` + `train()` 内嵌) + config `eval_every/
+  n_episodes_eval` 接线上 + SPEC §1/§8.2 与本文档同步。
+- **测试**: test_rewards 加 `event_spikes`; test_rollout 加纯 spiking 断言; test_trainer 的
+  solve 测试改评估钩子语义 + 新增"低 θ 不误触发"; **122 测试全绿**。
+- 探路产物(磁盘): `runs/googlev1_bgs_20260819_232526_probe_m15/`(m=15 探路 15 迭代 ckpt +
+  train.jsonl)——m=15 续跑/分析入口。
+- **剩余未决**: 探路 §4.1 m=15 池路径卡顿真相(未复现)。
 
 ### 探路产物(磁盘)
 - `runs/googlev1_bgs_20260819_232526_probe_m15/`: m=15 探路 15 迭代完整 ckpt + train.jsonl

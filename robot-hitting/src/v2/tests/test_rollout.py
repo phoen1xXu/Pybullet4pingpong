@@ -36,9 +36,26 @@ def test_zero_theta_accounting_and_outcome():
             assert info['episode_reward'] == pytest.approx(r)
             assert info['event_reward'] == pytest.approx(er)
             assert info['outcome'] in ('DONE_P1_WINPOINT', 'DONE_P1_LOSEPOINT')
-        # 静止零 θ: 被动触球可 hit, 但事件奖励 ≤ 2.0(上限口径), 全组件奖励 ≥ 事件奖励
+        # 静止零 θ: 被动触球可 hit, 事件奖励 = 纯 hit+land spike(≤ 2.0 上限口径), ≤ 全组件奖励
         assert np.all(event_rewards >= 0.0) and np.all(event_rewards <= 2.0)
         assert np.all(rewards >= event_rewards - 1e-6)
+    finally:
+        w.close()
+
+
+def test_event_reward_is_pure_spiking():
+    """事件奖励 = 纯 hit+land spike(0/1/2), 与 info['event_reward'] 一致, 且
+    不受限值结算/负项干扰(修复探路 §3.3——早期误用整步 reward 累加会破 2.0 上限)。"""
+    w = RolloutWorker(seed=0)
+    try:
+        theta = np.random.default_rng(11).normal(size=w.net.flat_size) * 0.05
+        rewards, event_rewards, infos = w.evaluate(theta, n_episodes=10)
+        for er, info in zip(event_rewards, infos):
+            # 纯事件分 = info['event_reward'](env 侧累计), 且落在 {0,1,2} spike
+            assert er == pytest.approx(info['event_reward'])
+            assert er in (0.0, 1.0, 2.0)
+            # spike 只可能 ≤ 事件分, 整步奖励可能因限值结算/负项背离
+        assert np.all(event_rewards <= 2.0)
     finally:
         w.close()
 

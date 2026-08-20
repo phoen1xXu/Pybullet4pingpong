@@ -115,12 +115,10 @@ class RolloutWorker:
             action = self.net.act(v.reshape(N_HISTORY, IN_CH))
             obs, reward, terminated, _, info = self.env.step(action)
             total += reward
-            # 事件奖励口径: 限 hit+land(评估 §1; 触拍/落台事件每集至多一次)。
-            # 注意事件名 != 状态名: 事件 'PADDLE_ARM' 触发 hit_ball(+1), 事件
-            # 'TABLE_OPP' 进入 P2_TABLE 触发 land_ball(+1)。
-            evs = info.get('events') or []
-            if 'PADDLE_ARM' in evs or 'TABLE_OPP' in evs:
-                event_total += reward
+            # 事件奖励口径: 限 hit+land 纯事件分(评估 §1; 触拍/落台事件每集至多一次)。
+            # env 侧 info['event_reward'] 已是本集累计的纯 spike(见 env.py), 取终步值即整集分
+            # —— 早期实现误用整步 reward(含限值结算/负项)累加, 会突破 2.0 上限(探路 §3.3)。
+            event_total = info.get('event_reward', 0.0)
         info = dict(info)
         info['episode_reward'] = float(total)
         info['event_reward'] = float(event_total)

@@ -31,7 +31,7 @@ def toy_batch_factory(f):
         rewards = np.array([f(p) for p in points], dtype=np.float64)
         n = len(points) // 2
         stats = [(np.zeros(OBS_DIM), np.zeros(OBS_DIM), 0) for _ in range(len(points))]
-        # event_best = 该点奖励(全组件=toy 无事件/限值区分; solve 判定用)
+        # event_best = 该点奖励(toy 无事件/限值区分; 仅日志, solve 用纯 θ 评估钩子)
         return rewards[:n], rewards[n:], rewards, stats
     return eval_batch
 
@@ -85,17 +85,45 @@ def test_trainer_toy_iterates_logs_and_saves(tmp_path):
 
 
 def test_trainer_solve_flag_and_checkpoint(tmp_path):
-    # 常数奖励: 任何 θ 都达标 → 测 solve 标记机制本身(不依赖收敛)
-    t = BGSTrainer(toy_config(solve_threshold=9.5), str(tmp_path),
+    # 常数奖励: 任何 θ 纯评估都达标 → 测 solve 标记机制本身(评估钩子语义, 不依赖收敛)
+    t = BGSTrainer(toy_config(solve_threshold=9.5, eval_every=2), str(tmp_path),
                    evaluate_batch=lambda pts, m, ms: (
                        np.full(6, 10.0), np.full(6, 10.0), np.full(6, 10.0),
-                       [(np.zeros(OBS_DIM), np.zeros(OBS_DIM), 0)] * 6))
+                       [(np.zeros(OBS_DIM), np.zeros(OBS_DIM), 0)] * 6),
+                   evaluate_theta=lambda theta, n_ep: 10.0)
     try:
         t.train(n_iterations=2)
         assert t.solved
         assert os.path.exists(os.path.join(tmp_path, 'ckpts', 'ckpt_solve.npz'))
         line = [json.loads(l) for l in
                 open(os.path.join(tmp_path, 'train.jsonl'), encoding='utf-8')]
+        assert any('solved' in l for l in line)
+    finally:
+        t.close()
+
+
+def test_trainer_eval_hook_does_not_false_trigger_low_theta(tmp_path):
+    """评估钩子: 纯 θ 事件奖励均值低于阈值时不得误判 solved
+    (修复探路 §3.3——峰值判定在探索早期对单个扰动点过于乐观)。"""
+    calls = {'n': 0}
+
+    def eval_theta(theta, n_ep):
+        calls['n'] += 1
+        return 1.0 if calls['n'] == 1 else 10.0   # 首次评估不达标, 后续达标
+
+    t = BGSTrainer(toy_config(solve_threshold=9.5, eval_every=1), str(tmp_path),
+                   evaluate_batch=lambda pts, m, ms: (
+                       np.full(6, 10.0), np.full(6, 10.0), np.full(6, 1.0),   # event_best 峰值够高
+                       [(np.zeros(OBS_DIM), np.zeros(OBS_DIM), 0)] * 6),
+                   evaluate_theta=eval_theta)
+    try:
+        t.train(n_iterations=3)
+        # iter1: eval 1.0 < 阈值 → 不 solved(尽管批量 event_best=10 峰值足够);
+        # iter2: eval 10.0 → solved; iter3 已 solved, 评估钩子不再触发。
+        assert t.solved and calls['n'] == 2
+        line = [json.loads(l) for l in
+                open(os.path.join(tmp_path, 'train.jsonl'), encoding='utf-8')]
+        # 峰值不再触发 solve: 首次满足阈值只可能在 eval_theta 返回 10 之后
         assert any('solved' in l for l in line)
     finally:
         t.close()
