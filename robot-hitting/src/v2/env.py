@@ -79,6 +79,7 @@ class GoogleV1Env(gym.Env):
         self.ball_id = None
         self.step_count = 0
         self.sim_t = 0.0
+        self._reset_self_pairs = set()          # 复位时既有自接触快照(reset 时刷新)
 
     # ---------- 场景 ----------
     def _load_scene(self, urdf_dir):
@@ -88,9 +89,13 @@ class GoogleV1Env(gym.Env):
             os.path.join(urdf_dir, 'table', 'pingpong_table5.urdf'),
             basePosition=[0, 0, 0], useFixedBase=True, physicsClientId=self.cid)
         if self._with_robot:
+            # 必须开 URDF_USE_SELF_COLLISION: 否则 pybullet 默认不算同一 body 内 link 间
+            # 自碰撞, getContactPoints(robot,robot) 恒空, _robot_collision 的自碰分支成死代码
+            # (实测: 同一穿透位姿下 默认 0 接触 / 开 flag 后 10 接触)。
             self.robot_id = p.loadURDF(
                 os.path.join(urdf_dir, 'combined_robot_paddle', 'urdf', 'combined_robot_paddle.urdf'),
-                basePosition=[0, -2.5, 0], useFixedBase=True, physicsClientId=self.cid)
+                basePosition=[0, -2.5, 0], useFixedBase=True,
+                flags=p.URDF_USE_SELF_COLLISION, physicsClientId=self.cid)
             self._setup_robot_control()
         else:
             self.robot_id = None
@@ -145,14 +150,29 @@ class GoogleV1Env(gym.Env):
         vel = np.array([s[1] for s in states], dtype=float)
         return pos, vel
 
+    def _resting_self_pairs(self):
+        """当前非相邻 robot-robot 接触对集合(复位时快照, 见 reset)。"""
+        pairs = set()
+        if self.robot_id is None:
+            return pairs
+        for c in p.getContactPoints(self.robot_id, self.robot_id, physicsClientId=self.cid):
+            if frozenset((c[3], c[4])) not in self._adjacent:
+                pairs.add(frozenset((c[3], c[4])))
+        return pairs
+
     def _robot_collision(self):
-        """bad_collision 检测: 机器人-台面接触, 或非邻接的自链接接触(相邻关节对过滤)。"""
+        """bad_collision 检测: 机器人-台面接触, 或**新出现**的非邻接自链接接触。
+
+        自碰撞只判"复位快照之外的新对"(URDF_USE_SELF_COLLISION 已开): 默认位姿的
+        既有静态接触(如 link3-link5 微贴)不判坏, 只有"新出现"的接触才判 bad。
+        """
         if self.robot_id is None:
             return False
         if p.getContactPoints(self.robot_id, self.table_id, physicsClientId=self.cid):
             return True
         for c in p.getContactPoints(self.robot_id, self.robot_id, physicsClientId=self.cid):
-            if frozenset((c[3], c[4])) not in self._adjacent:
+            pair = frozenset((c[3], c[4]))
+            if pair not in self._adjacent and pair not in self._reset_self_pairs:
                 return True
         return False
 
@@ -229,6 +249,15 @@ class GoogleV1Env(gym.Env):
             for i, j in enumerate(self._joint_idx):   # 回初始位姿(configs/robot_return.yaml, spec §4)
                 p.resetJointState(self.robot_id, j, self._initial_joint_pos[i],
                                   physicsClientId=self.cid)
+            # 锁零速 + 物理安定若干步: 让复位位姿的静态接触注册(getContactPoints 只
+            # 在 stepSimulation 时算出), 再快照"既有接触对"。后续只把新出现的非相邻
+            # 自碰判坏, 默认姿态的微贴(link3-link5)不误终局。sim_t 在 reset 尾归零。
+            p.setJointMotorControlArray(self.robot_id, self._joint_idx, p.VELOCITY_CONTROL,
+                                        targetVelocities=[0.0] * N_JOINTS,
+                                        forces=self._joint_force, physicsClientId=self.cid)
+            for _ in range(10):
+                p.stepSimulation(physicsClientId=self.cid)
+            self._reset_self_pairs = self._resting_self_pairs()
         # 拒绝采样(SPEC §7 准则 1): 隐式校验"过网 + 首触本侧台", 坏球重采
         serve_check = (options or {}).get('serve_check', self._serve_check)
         if serve_check:
