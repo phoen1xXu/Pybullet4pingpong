@@ -22,15 +22,15 @@ for _f in ('Microsoft YaHei', 'SimHei', 'Noto Sans CJK SC'):
 matplotlib.rcParams['axes.unicode_minus'] = False
 
 NAVY = '#16324F'
-ORANGE = '#E8582A'
-STEEL = '#2E7D8C'
+ORANGE = '#dd8452'      # 淡橙(seaborn, 对齐 viz_ball_distribution 落点图)
+STEEL = '#4c72b0'       # 淡蓝(seaborn, 对齐 viz_ball_distribution 起点图)
 MUTED = '#5A6B7C'
 
 OUT = os.path.join(ROOT, 'ppt_assets')
 
 # ================= 1. 课程链阶梯图 =================
-# 节点: (标签, 命中率, 副注)
-# 单臂 v3 线(4 节点) → 分隔 → 双臂 v4 线
+# 样式对齐落点图(serve_landing_envelope.png): 白底、左对齐粗体导航蓝标题、
+# 全框、11pt 刻度、alpha 0.3 网格; 柱顶标签 13pt 深灰(去 20pt 彩色大字)
 fig, ax = plt.subplots(figsize=(11.5, 5.6), dpi=150)
 
 nodes = [
@@ -51,30 +51,31 @@ colors = [STEEL, STEEL, STEEL, STEEL, ORANGE]
 # 阶梯主体
 for i, (x, v, c) in enumerate(zip(xs, vals, colors)):
     ax.bar(x, v, width=0.55, color=c, zorder=3)
-    ax.text(x, v + 2.2, f'{v}%', ha='center', fontsize=20, fontweight='bold',
-            color=c, zorder=4)
-    ax.text(x, -9, labels[i], ha='center', fontsize=13, color='#1E2A38')
-    ax.text(x, -16, notes[i], ha='center', fontsize=10.5, color=MUTED)
+    ax.text(x, v + 2.2, f'{v}%', ha='center', fontsize=13, color='#1E2A38',
+            zorder=4)
+    ax.text(x, -9, labels[i], ha='center', fontsize=11, color='#1E2A38')
+    ax.text(x, -16, notes[i], ha='center', fontsize=9, color=MUTED)
 
 # v3→v4 分隔: 橙色竖线贯穿柱间隙, 线顶小标签(9pt, 不撞 97.7% 标签)
 ax.plot([3.5, 3.5], [0, 103], color=ORANGE, lw=2.5, zorder=2)
 ax.text(3.5, 104.5, 'v3 → v4', ha='center', va='bottom',
-        fontsize=9, fontweight='bold', color=ORANGE)
+        fontsize=8.5, fontweight='bold', color=ORANGE)
 
 # 对打能力注记(放左上空白)
 ax.annotate('平均连续对打 13 拍(上限 20 拍)',
             xy=(4, 97.7), xytext=(0.9, 112),
-            fontsize=13.5, fontweight='bold', color=NAVY,
-            arrowprops=dict(arrowstyle='->', color=NAVY, lw=1.5))
+            fontsize=11.5, color=NAVY,
+            arrowprops=dict(arrowstyle='->', color=NAVY, lw=1.2))
 
 ax.set_ylim(0, 120)
-ax.set_ylabel('单拍命中率 (%)', fontsize=14)
+ax.set_ylabel('单拍命中率 (%)', fontsize=13)
 ax.set_xticks([])
 ax.set_yticks([0, 20, 40, 60, 80, 100])
-ax.tick_params(labelsize=12)
-ax.grid(axis='y', alpha=0.3, zorder=0)
-for sp in ('top', 'right', 'bottom'):
-    ax.spines[sp].set_visible(False)
+ax.tick_params(labelsize=11)
+ax.grid(alpha=0.3, zorder=0)
+# 对齐落点图: 保留全框(不去 top/right/bottom spines)
+ax.set_title('课程式训练链: 从单臂到双臂', fontsize=16, fontweight='bold',
+             color=NAVY, loc='left')
 
 fig.savefig(os.path.join(OUT, 'curriculum_ladder.png'), dpi=150, facecolor='white')
 print('saved curriculum_ladder.png')

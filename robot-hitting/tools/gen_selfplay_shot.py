@@ -12,8 +12,10 @@ import argparse
 ARCH = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                     '..', 'archives', 'arch_v1_single_arm'))
 ROOT = os.path.dirname(os.path.dirname(ARCH))
-sys.path.insert(0, ARCH)
+# ⚠ 顺序: ARCH 必须排在 ROOT 前——ROOT/src 是 V2 空包, 排前面会让
+# import src.hitting_env_v4_selfplay 命中空包而失败(ModuleNotFoundError)
 sys.path.insert(0, ROOT)
+sys.path.insert(0, ARCH)
 os.chdir(ARCH)
 
 import numpy as np
@@ -58,8 +60,19 @@ cid = base.physics_client_id
 
 # ---- 轨迹记录: patch pybullet.stepSimulation(模块级, 所有物理步都经过) ----
 traj = []            # list of (step_idx, pos)
-SAMPLING = 3         # 每 3 物理步记一点(240Hz/3=80Hz, 弧线足够光滑)
+# 2026-08-22 修正"断连续": SAMPLING=3 + every=2 时实际渲染间距 ~18cm
+# 而球链直径仅 2.4cm → 断链。改为每物理步记录(球速~7m/s → 步间~2.9cm),
+# 渲染每点一个球、半径 0.015(直径 3cm ≈ 间隔) → 连续成线。
+SAMPLING = 1         # 每物理步记一点(240Hz, 完整弧线)
 _real_step = p.stepSimulation
+_arm_cache = {}
+
+
+def _get_arm(agent):
+    if agent not in _arm_cache:
+        c = base._get_controller(agent)
+        _arm_cache[agent] = (c.robot_id, np.asarray(c.controllable_joint_indices))
+    return _arm_cache[agent]
 
 
 def _step_patched(*a, **kw):
@@ -91,15 +104,40 @@ def render_frame(path, w=1280, h=720, fov=48):
     print('  shot', path)
 
 
-def draw_traj(pts, color=(0.95, 0.45, 0.10), radius=0.012, every=2):
+def draw_traj(pts, color=(0.95, 0.45, 0.10), radius=0.015, every=1):
     """把轨迹画进场景: 视觉小球链(DIRECT 离屏渲染中 addUserDebugLine 不显示,
-    createVisualShape 是实体级渲染, 必定可见)。every=2 时小球近连续成线。"""
+    createVisualShape 是实体级渲染, 必定可见)。SAMPLING=1 时每点画一个球,
+    半径 0.015(直径≈步间距 2.9cm) → 连续成线。"""
     pts = np.asarray(pts)
     step = max(1, every)
     for pos in pts[::step]:
         vs = p.createVisualShape(p.GEOM_SPHERE, radius=radius, rgbaColor=[*color, 1.0])
         p.createMultiBody(baseMass=0, baseVisualShapeIndex=vs,
                           basePosition=pos.tolist(), physicsClientId=cid)
+
+
+# ---- 每拍 swing 段的 q_pre(接球前姿态) 按臂收集, 用于渲染平均接球姿态 ----
+swing_poses = {'A': [], 'B': []}
+_call_ctr = [0]
+_orig_interp = base._execute_joint_interp
+
+
+def _interp_hook(controller, q_start, q_end, num_steps,
+                 watch_collision=False, active_agent=None):
+    call_idx = _call_ctr[0]
+    name = ['approach', 'approach', 'swing', 'follow'][call_idx % 4]
+    if name == 'swing':
+        for ag in ('A', 'B'):
+            if _get_arm(ag)[0] == controller.robot_id:
+                swing_poses[ag].append(np.asarray(q_start, dtype=float))
+                break
+    _call_ctr[0] += 1
+    return _orig_interp(controller, q_start, q_end, num_steps,
+                        watch_collision=watch_collision,
+                        active_agent=active_agent)
+
+
+base._execute_joint_interp = _interp_hook
 
 
 def run_episode():
@@ -128,7 +166,16 @@ def run_episode():
 best = None
 for ep in range(args.episodes):
     traj.clear()
+    for ag in swing_poses:
+        swing_poses[ag].clear()
     n, snaps = run_episode()
+    # 球本体改橙色(用户要求; 原 URDF 球可能是绿色/白色)
+    try:
+        p.changeVisualShape(base.ball_id, -1, rgbaColor=[0.98, 0.55, 0.10, 1.0],
+                            physicsClientId=cid)
+        print('  ball recolored orange')
+    except Exception as e:
+        print('  recolor skipped:', e)
     # 切段: 球重新 spawn 时位置跳变(>0.8m)
     segs = []
     cur = []
@@ -147,10 +194,10 @@ for ep in range(args.episodes):
     s = max(segs, key=len)
     ys = s[:, 1]
     if ys.min() < 0.3 and ys.max() > -0.3:      # 横跨中线 → 主对打段
-        # 只画最近 ~4 拍: 弧线清晰可辨, 避免 20 拍全部重叠成"橙雾"
-        tail = s[-700:]
+        # 只画最近 ~10 拍: 弧线清晰可辨(SAMPLING=1 后每拍~220 点, 2400 点≈10 拍)
+        tail = s[-2400:]
         draw_traj(tail)
-        # 从轨迹本身采样"球在中线附近、半空"的点 → 把球传送过去再截图
+        # 从轨迹本身采样"球在中线附近、半空"的点 → 球传送过去
         mid = None
         for pos in s:
             if abs(pos[1]) < 0.4 and 0.2 < pos[2] < 1.2:
@@ -165,6 +212,18 @@ for ep in range(args.episodes):
                 print('  ball teleported to mid-rally point', np.round(mid, 2))
             except Exception as e:
                 print('  teleport skipped:', e)
+        # 两臂姿态设为"平均接球前姿态"(q_pre 按臂平均, 而非某瞬时帧):
+        # swing_poses[ag] 收集了本集所有拍的 swing 段 q_pre, 平均后重置
+        for ag in ('A', 'B'):
+            poses = swing_poses.get(ag, [])
+            if poses:
+                q_avg = np.mean(np.array(poses), axis=0)
+                rid, jidx = _get_arm(ag)
+                for j, ang in zip(jidx, q_avg):
+                    p.resetJointState(rid, j, ang, physicsClientId=cid)
+                print(f'  arm {ag}: avg of {len(poses)} swing pre-poses')
+            else:
+                print(f'  arm {ag}: no swing poses recorded, keeping current')
         shot = os.path.join(args.out, f'selfplay_traj_ep{ep}.png')
         render_frame(shot)
         best = (ep, len(s), s[0, 1], s[-1, 1])
