@@ -6,7 +6,17 @@
       "Bash(xargs du -ch)",
       "Bash(git commit -m ' *)",
       "Bash(git config *)",
-      "Bash(./.venv311/Scripts/python.exe -m pytest src/v2/tests/test_rollout.py src/v2/tests/test_observation.py src/v2/tests/test_latency.py src/v2/tests/test_rewards.py -q)"
+      "Bash(./.venv311/Scripts/python.exe -m pytest src/v2/tests/test_rollout.py src/v2/tests/test_observation.py src/v2/tests/test_latency.py src/v2/tests/test_rewards.py -q)",
+      "Bash(py -c \"import sys; print\\(sys.executable\\)\")",
+      "Bash(py -c \"import open3d; print\\('open3d', open3d.__version__\\)\")",
+      "Bash(py -c \"import trimesh; print\\('trimesh', trimesh.__version__\\)\")",
+      "Bash(py -c \"import stable_baselines3; print\\('sb3', stable_baselines3.__version__\\)\")",
+      "Bash(/e/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe --version)",
+      "Bash(/e/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe -c 'import pybullet; print\\('\\\\''pybullet'\\\\'', pybullet.__version__\\)')",
+      "Bash(/e/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe -c 'import numpy; print\\('\\\\''numpy'\\\\'', numpy.__version__\\)')",
+      "Bash(/e/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe -c 'import open3d; print\\('\\\\''open3d'\\\\'', open3d.__version__\\)')",
+      "Bash(./.venv311/Scripts/python.exe tools/state_publisher.py --selftest)",
+      "Bash(./.venv311/Scripts/python.exe \"C:\\\\Users\\\\Phoenix\\\\AppData\\\\Local\\\\Temp\\\\pp_diag.py\")"
     ]
   }
 }

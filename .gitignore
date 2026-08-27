@@ -21,3 +21,7 @@ data/
 # 其他
 *.log
 .DS_Store
+
+# 临时提取文本 / PPT 二进制交付件（资源图与 md 仍正常跟踪）
+robot-hitting/_tmp_*.txt
+robot-hitting/ppt_assets/*.pptx
