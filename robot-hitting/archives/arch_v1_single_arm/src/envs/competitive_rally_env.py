@@ -1,0 +1,552 @@
+# src/envs/competitive_rally_env.py
+"""V5 零和对抗回合环境(物理裁决)。详见 V5_PLAN.md §5。
+
+与 v4 的关键差异:
+- 回合结果 100% 由物理碰撞序列判定: 触网/落台界内/出界/二跳/接球方未回击;
+  预测器只进观测, 不进裁判。
+- 落台语义强制: 拍触球发生在来球首落台之前 = volley 违例, 违例方失分。
+- 轮流发球: 发球由 BallisticBallLauncher 弹道完成, 发球方向随发球方镜像。
+- 零和终局 ±1, 过程项仅 ε 级; 对手为冻结权重(快照池, P2), 环境内部出动作。
+- 观测 = 来球 10D(与 v4 同语义) + 回合历史 5k(k=4) + 对手状态 3D。
+
+RL 视角: env.step 只接收训练方(默认 'A')的动作; 对手回合在 step 内部完成,
+并把球权交回训练方。
+"""
+import numpy as np
+import pybullet as p
+from collections import deque
+from gymnasium import spaces
+
+from src.scene_setup import TableLoader, PingPongServer, RobotLoader
+from src.robot_controller import RobotController
+from src.envs.hitting_env_base import HittingEnvBase
+
+# 历史块每拍维度: 击球方标记 + 击球点 xy + 落点 xy(局部坐标)
+_HIST_PER = 5
+_HIST_LO = np.array([0.0, -1.5, -2.0, -1.0, -0.5], dtype=np.float32)
+_HIST_HI = np.array([1.0, 1.5, 0.5, 1.0, 1.8], dtype=np.float32)
+# 对手块: 上一拍起手残差 + 回合长度归一 + 是否本方发球
+_OPP_LO = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+_OPP_HI = np.array([3.0, 1.5, 1.0], dtype=np.float32)
+
+
+class CompetitiveRallyEnv(HittingEnvBase):
+    """V5 零和对抗回合环境。
+
+    继承 HittingEnvBase 的挥拍/接触/镜像/观测骨架, 覆写:
+    回合流程(step 含对手内部回合)、物理裁判(`_referee_tick`)、奖励、观测拼装。
+    """
+
+    # 时序
+    SEPARATION_MIN_STEPS = 3
+    SEPARATION_MAX_STEPS = 8
+    WAIT_MAX_STEPS = 480         # 等球权回本方半台的最长空转(2s), 超时按未落台判负
+    MAX_RALLY_STEPS = 30         # 训练方步数上限(truncated)
+
+    CONTACT_MAX_DIST = 0.12
+    CLIP_OBS = False             # 33D 观测的裁剪在自建房观测空间内完成
+    RANDOMIZE_TARGET = False     # 主线纯零和: 目标维固定中心常数
+
+    R_WIN = 1.0
+    R_LOSE = -1.0
+    R_LEGAL_RETURN = 0.02
+    R_FAULTY_STRIKE = -0.02
+
+    TRAINED_SIDE = 'A'
+    OPPONENT_SIDE = 'B'
+
+    HISTORY_WINDOW = 4
+
+    # === 33D 观测空间: 10D 来球(基类) + 历史 20D + 对手 3D ===
+    OBS_LOW = np.concatenate([
+        HittingEnvBase.OBS_LOW,
+        np.tile(_HIST_LO, HISTORY_WINDOW),
+        _OPP_LO,
+    ]).astype(np.float32)
+    OBS_HIGH = np.concatenate([
+        HittingEnvBase.OBS_HIGH,
+        np.tile(_HIST_HI, HISTORY_WINDOW),
+        _OPP_HI,
+    ]).astype(np.float32)
+
+    def __init__(self, render_mode=None, verbose=False, launch_config=None,
+                 opponent_policy=None):
+        # 对手策略: 可调用 obs->action(冻结权重); P1 验证期由外部脚本注入
+        self.opponent_policy = opponent_policy
+        self._episode_no = 0
+        super().__init__(render_mode=render_mode, verbose=verbose,
+                         launch_config=launch_config)
+
+    # ==================================================================
+    # 场景/控制器(与 v4 相同: 双臂镜像 + 实测网高)
+    # ==================================================================
+    def _create_servers(self):
+        self.table_loader = TableLoader(self.physics_client_id,
+                                        urdf_path="urdf/table/pingpong_table5.urdf")
+        self.server = PingPongServer(self.physics_client_id)
+        self.robot_loader_a = RobotLoader(self.physics_client_id)
+        self.robot_loader_b = RobotLoader(self.physics_client_id)
+
+    def _build_scene(self):
+        self.table_id = self.table_loader.load()
+        self.robot_a_id, _, _ = self.robot_loader_a.load_robot(
+            position=[0, -2.5, 0], rotation=[0, 0, 0])
+        self.robot_b_id, _, _ = self.robot_loader_b.load_robot(
+            position=[0, 2.5, 0], rotation=[0, 0, np.pi])
+        self.controller_a = RobotController(
+            self.robot_a_id, self.physics_client_id, sim_time_step=self.SIM_TIME_STEP)
+        self.controller_b = RobotController(
+            self.robot_b_id, self.physics_client_id, sim_time_step=self.SIM_TIME_STEP)
+        self.scene_object_map = {
+            self.table_id: 'table',
+            self.robot_a_id: 'robot',
+            self.robot_b_id: 'robot',
+            0: 'ground',
+        }
+        self.server.setup_ball_shapes()
+        self.net_top_z = self._measure_net_top_z()
+
+    def _get_controller(self, agent):
+        return self.controller_a if agent == 'A' else self.controller_b
+
+    def _get_robot_id(self, agent):
+        return self.robot_a_id if agent == 'A' else self.robot_b_id
+
+    def _measure_net_top_z(self):
+        """从 net_link 的 AABB 读取真实网顶高度(与 v4 同源)。"""
+        try:
+            n = p.getNumJoints(self.table_id, physicsClientId=self.physics_client_id)
+            for i in range(n):
+                info = p.getJointInfo(self.table_id, i,
+                                      physicsClientId=self.physics_client_id)
+                if info[12].decode('utf-8') == 'net_link':
+                    aabb = p.getAABB(self.table_id, i,
+                                     physicsClientId=self.physics_client_id)
+                    return float(aabb[1][2])
+        except Exception:
+            pass
+        return self.TABLE_HEIGHT + self.NET_HEIGHT_FALLBACK
+
+    def _build_spaces(self):
+        super()._build_spaces()
+        self.observation_space = spaces.Box(
+            low=self.OBS_LOW, high=self.OBS_HIGH,
+            shape=(self.OBS_LOW.shape[0],), dtype=np.float32)
+
+    # ==================================================================
+    # 回合状态
+    # ==================================================================
+    def _reset_rally_robots(self):
+        self._reset_robot_pose(self.controller_a, self.robot_a_id)
+        self._reset_robot_pose(self.controller_b, self.robot_b_id)
+
+    def _reset_rally_state(self):
+        super()._reset_rally_state()
+        self.current_agent = self.TRAINED_SIDE
+        self.rally_count = 0          # 已合法完成的回球数
+        self.step_count = 0
+        self._sim_ticks = 0
+        self._serve_agent = 'A'
+        self._net_cross_vel = None
+        self._net_cross_z = None
+        self._handover_analysis = None
+        self.predicted_trajectory = None
+        self._exchange_history = deque(maxlen=self.HISTORY_WINDOW)
+        self._pending_entry = None    # 当前在飞球的 {striker, hit, land}
+        self._last_pre_strike_residual = {'A': 0.0, 'B': 0.0}
+        self._last_strike_state = None
+        self._last_strike_agent = None
+        self._flight_class = None     # 当前在飞球的第一事件类别(S/N/O/L/X)
+        self._last_flight_class = None
+        self.flight_log = []          # 每拍飞行样本 {agent, state, hit, class}
+        self._active_flight_row = None
+        self._open_exchange(striker=None)
+        self._point_decided = False
+        self._point_outcome = None
+        self._point_loser = None
+        self._pending_terminal = None  # reset 阶段已决分: (winner_side, outcome)
+        self._last_obs_oob = 0
+        self._step_legal_strikes = 0
+        self._step_faulty = False
+
+    def _open_exchange(self, striker):
+        """开启一段飞行(发球或回球)。`striker` = 把球打过来的那一方。"""
+        self._striker = striker
+        self._exchange_bounce_step = None   # 首次合法落台(接球方半台界内)的仿真步
+        self._exchange_bounce_count = 0
+        self._exchange_land_world = None
+        self._flight_class = None
+        self._pending_entry = None if striker is None else {
+            'striker': striker, 'hit': self._current_swing_hit_world, 'land': None}
+        self._point_decided = False
+        self._point_outcome = None
+        self._point_loser = None
+
+    # ==================================================================
+    # 单步仿真 + 物理裁判
+    # ==================================================================
+    def _sim_step(self):
+        self._sim_ticks += 1
+        super()._sim_step()
+        self._referee_tick()
+
+    def _referee_tick(self):
+        """物理裁判: 检视本步的碰撞/消失事件, 决定是否即时结束回合。
+
+        拍触球事件由基类 watch_collision 专属处理(见 `_on_paddle_contact`),
+        裁判只裁决球与台/网/地的互动。
+        """
+        if self._point_decided or self.ball_id is None:
+            return
+        event = self.server.check_and_record_collision(
+            self.ball_id, self.scene_object_map)
+        if event is not None and event.get('collided_with') != 'robot':
+            self._on_flight_event(event)
+            if self._point_decided:
+                return
+        pos, _, _ = self._get_ball_state()
+        if pos is None:
+            # 球被引擎移除(z<-1)而未决分: 等价于落低事件
+            self._on_ball_lost()
+            return
+        if pos[2] < -0.1:
+            self._on_ball_lost()
+
+    def _receiver(self):
+        return self._other(self._striker) if self._striker is not None else None
+
+    def _on_flight_event(self, event):
+        lname = event.get('link_name', '') or ''
+        if 'net_link' in lname:
+            self._close_flight_row('N')
+            self._decide_point('hit_but_net', loser=self._striker)
+            return
+        if event.get('collided_with') == 'table':
+            self._on_table_contact(event)
+            return
+        if event.get('collided_with') == 'ground':
+            self._on_ground_contact(event)
+            return
+
+    def _on_table_contact(self, event):
+        lp = np.array(event['position'], dtype=np.float32)
+        if self._exchange_land_world is None:
+            self._exchange_land_world = lp
+            if self._pending_entry is not None:
+                self._pending_entry['land'] = lp
+        receiver = self._receiver()
+        in_recv = receiver is not None and lp[1] * self._own_side_sign(receiver) > 0
+        if in_recv and abs(lp[0]) <= self.TABLE_HALF_WIDTH \
+                and 0.0 < lp[1] * self._own_side_sign(receiver) <= self.TABLE_HALF_LENGTH:
+            # 合法落台: 首事件定类完成, 接球方获得回击资格
+            self._close_flight_row('S')
+            self._exchange_bounce_count += 1
+            if self._exchange_bounce_step is None:
+                self._exchange_bounce_step = self._sim_ticks
+                self._flight_class = 'S'
+            if self._exchange_bounce_count >= 2:
+                self._decide_point('double_bounce', loser=receiver)
+            return
+        # 首触台在界外/己方半台 = 击球方失误
+        if receiver is not None and lp[1] * self._own_side_sign(self._striker) > 0:
+            self._close_flight_row('L')
+            self._decide_point('hit_but_land_self', loser=self._striker)
+        else:
+            self._close_flight_row('O')
+            self._decide_point('hit_but_out', loser=self._striker)
+
+    def _on_ground_contact(self, event):
+        if self._exchange_bounce_step is not None:
+            # 已合法落台却未回击即落地: 接球方未回击(飞行首事件已在落台时定类)
+            self._decide_point('no_return', loser=self._receiver())
+        else:
+            self._close_flight_row('O')
+            self._decide_point('hit_but_out', loser=self._striker)
+
+    def _on_ball_lost(self):
+        if self._exchange_bounce_step is not None:
+            self._decide_point('no_return', loser=self._receiver())
+        else:
+            self._close_flight_row('O')
+            self._decide_point('hit_but_out', loser=self._striker)
+
+    def _close_flight_row(self, cls):
+        """飞行首事件定类: 记录类别并归档飞行样本。"""
+        if self._active_flight_row is not None and \
+                self._active_flight_row['class'] is None:
+            self._active_flight_row['class'] = cls
+            self.flight_log.append(self._active_flight_row)
+        self._active_flight_row = None
+
+    def _capture_flight_row(self, agent, hit=None):
+        """拍球分离后采样飞行起点(供物理裁判保真度的独立回放验证)。"""
+        if self._active_flight_row is not None:
+            # 上一段飞行从未等到首事件(如被违例打断): 归为未定类样本
+            self.flight_log.append(self._active_flight_row)
+        for _ in range(self.SEPARATION_MAX_STEPS):
+            if self._point_decided:
+                break
+            st = self._get_ball_state()
+            if st[0] is None:
+                break
+            self._hold_ready_all()
+            self._sim_step()
+            try:
+                if not p.getContactPoints(bodyA=self.ball_id,
+                                          physicsClientId=self.physics_client_id):
+                    break
+            except p.error:
+                break
+        st = self._get_ball_state()
+        if st[0] is not None and not self._point_decided:
+            self._active_flight_row = {
+                'agent': agent,
+                'state': [np.array(x, dtype=np.float64) for x in st],
+                'hit': (hit if hit is not None else self._current_swing_hit_world),
+                'class': None,
+            }
+
+    def _decide_point(self, outcome, loser):
+        self._point_decided = True
+        self._point_outcome = outcome
+        self._point_loser = loser
+        if self._flight_class is None:
+            self._flight_class = {'hit_but_net': 'N', 'hit_but_out': 'O',
+                                  'hit_but_land_self': 'L',
+                                  'hit_but_no_land': 'X'}.get(outcome, None)
+        self._last_flight_class = (self._flight_class
+                                   if self._flight_class is not None else 'X')
+        if self._pending_entry is not None and self._pending_entry['land'] is None:
+            # 落点未记录的拍随事件落定(取事件位置, 无则置中)
+            land = self._exchange_land_world
+            self._pending_entry['land'] = (land if land is not None
+                                           else np.array([0.0, 0.0, 0.0]))
+
+    # ==================================================================
+    # 拍触球: 违例检查 + 交接 + 残差记录
+    # ==================================================================
+    def _on_paddle_contact(self, agent):
+        # 记录对手视角可观测量的来源: 本拍起手残差(接触时刻关节距 READY_POSE 最大偏差)
+        ctrl = self._get_controller(agent)
+        q, _ = ctrl.get_joint_states()
+        self._last_pre_strike_residual[agent] = float(
+            np.max(np.abs(np.array(q[:8]) - np.array(self.READY_POSE[:8]))))
+        self._last_strike_agent = agent
+
+        # 违例检查: 接球方在来球合法落台前触球
+        if not self._point_decided and self._exchange_bounce_step is None:
+            self._decide_point('volley', loser=agent)
+            if agent == self.TRAINED_SIDE:
+                self._step_faulty = True
+            return
+
+        # 合法回球: 关闭上一段飞行, 开启本拍新飞行
+        if not self._point_decided:
+            self._close_exchange()
+            self._open_exchange(striker=agent)
+            self.rally_count += 1
+
+    def _close_exchange(self):
+        self._last_flight_class = (self._flight_class
+                                   if self._flight_class is not None else 'X')
+        if self._pending_entry is not None:
+            self._exchange_history.append(self._pending_entry)
+        self._pending_entry = None
+
+    def _complete_pending_entry(self):
+        if self._pending_entry is not None:
+            self._exchange_history.append(self._pending_entry)
+            self._pending_entry = None
+
+    # ==================================================================
+    # 观测
+    # ==================================================================
+    def _generate_observation(self, agent, warmup_steps=0):
+        """来球 10D(与 v4 同语义) + 历史 5k + 对手 3D, 整体裁剪并计数越界。"""
+        obs10 = super()._generate_observation(agent, warmup_steps=0)
+        obs = np.concatenate([obs10, self._history_block(agent),
+                              self._opponent_block(agent)]).astype(np.float32)
+        oob = np.where((obs < self.OBS_LOW - 1e-4) |
+                       (obs > self.OBS_HIGH + 1e-4))[0]
+        self._last_obs_oob = int(len(oob))
+        return np.clip(obs, self.OBS_LOW, self.OBS_HIGH)
+
+    def _history_block(self, agent):
+        block = np.zeros(self.HISTORY_WINDOW * _HIST_PER, dtype=np.float32)
+        entries = list(self._exchange_history)[-self.HISTORY_WINDOW:]
+        for i, e in enumerate(entries):
+            hit_l = (self._world_to_local(agent, e['hit'])
+                     if e['hit'] is not None else np.zeros(3, dtype=np.float32))
+            land_l = (self._world_to_local(agent, e['land'])
+                      if e['land'] is not None else np.zeros(3, dtype=np.float32))
+            base = i * _HIST_PER
+            block[base] = 1.0 if e['striker'] == agent else 0.0
+            block[base + 1] = hit_l[0]
+            block[base + 2] = hit_l[1]
+            block[base + 3] = land_l[0]
+            block[base + 4] = land_l[1]
+        return block
+
+    def _opponent_block(self, agent):
+        opp = self._other(agent)
+        return np.array([
+            self._last_pre_strike_residual[opp],
+            self.rally_count / self.MAX_RALLY_STEPS,
+            1.0 if self._serve_agent == agent else 0.0,
+        ], dtype=np.float32)
+
+    # ==================================================================
+    # Gym API(V5: 训练方 step, 对手回合内部完成)
+    # ==================================================================
+    def reset(self, seed=None, options=None):
+        self._apply_gym_seed(seed)
+        self._clear_ball()
+        self._reset_rally_robots()
+        self._reset_rally_state()
+
+        self._serve_agent = ('A' if self._episode_no % 2 == 0 else 'B')
+        self._episode_no += 1
+        receiver = self._other(self._serve_agent)
+        self.ball_id = self._launch_serve_for(self._serve_agent)
+        pos, _, _ = self._get_ball_state()
+        self._current_swing_hit_world = (pos if pos is not None
+                                         else np.array([0.0, -1.15, 1.0]))
+        self._open_exchange(striker=self._serve_agent)
+        self._capture_flight_row(self._serve_agent, hit=self._current_swing_hit_world)
+
+        # 接发时机对齐 v4 训练口径: 发球分离后立即接发, 不预等球过网;
+        # 飞行等待由挥拍 approach 阶段内嵌承担(approach 可达 0.7s)。
+        if receiver == self.OPPONENT_SIDE:
+            self._play_opponent_exchange()
+            if self._point_decided:
+                self._pending_terminal = (self._other(self._point_loser),
+                                          self._point_outcome)
+                return np.zeros(self.observation_space.shape, dtype=np.float32), {
+                    'agent': self.TRAINED_SIDE, 'rally': self.rally_count,
+                    'serve': self._serve_agent}
+            # 对手回合后球权必须真实回到我方半台(对手挥空时防"过期球"观测)
+            point = self._wait_ball_into_half(self.TRAINED_SIDE)
+            if self._point_decided:
+                self._pending_terminal = (self._other(point[1]), point[0])
+                return np.zeros(self.observation_space.shape, dtype=np.float32), {
+                    'agent': self.TRAINED_SIDE, 'rally': self.rally_count,
+                    'serve': self._serve_agent}
+
+        obs = self._generate_observation(self.TRAINED_SIDE)
+        info = {'agent': self.TRAINED_SIDE, 'rally': self.rally_count,
+                'serve': self._serve_agent}
+        return obs, info
+
+    def _launch_serve_for(self, server):
+        """发球起点固定 +y 远端(与 v4 弹道几何一致, 不穿过任何 ready 拍),
+        落点镜像到接球方半台(基础落点区间为 A 半台, 接球方为 B 时翻转到 B 半台)。"""
+        receiver = self._other(server)
+        return self.launcher.launch_ball(mirror_y=(receiver == 'B'))
+
+    def _wait_ball_into_half(self, agent):
+        """空转到球进入 agent 半台。期间裁判持续裁决; 返回 None 或 (outcome, loser)。
+        仅用于对手回合之后: 对手挥空时球仍在出界飞行, 训练方不能用"过期球"观测。"""
+        sign = self._own_side_sign(agent)
+        for _ in range(self.WAIT_MAX_STEPS):
+            if self._point_decided:
+                return (self._point_outcome, self._point_loser)
+            self._hold_ready_all()
+            self._sim_step()
+            pos, _, _ = self._get_ball_state()
+            if pos is not None and pos[1] * sign > 0:
+                return None
+        # 超时未入界也未决分: 防御性判击球方失误
+        return ('hit_but_no_land', self._striker)
+
+    def step(self, action):
+        self.step_count += 1
+        self._step_legal_strikes = 0
+        self._step_faulty = False
+
+        if self._pending_terminal is not None:
+            winner, outcome = self._pending_terminal
+            self._pending_terminal = None
+            return self._finalize_point_step(winner == self.TRAINED_SIDE, outcome)
+
+        # 1) 训练方回球
+        res = self._swing_once(self.TRAINED_SIDE, action)
+        if res[0] == 'fault':
+            _, outcome, _, _ = res
+            self._step_faulty = True
+            self._complete_pending_entry()
+            return self._finalize_point_step(False, outcome)
+
+        if self._point_decided:
+            return self._finalize_point_step(
+                self._point_loser != self.TRAINED_SIDE, self._point_outcome)
+
+        # 训练方合法回球(拍触球且未违例): 等球过网进入对手半台或决分
+        if not self._hit_happened:
+            # 挥拍完成但未触球(球未到/错过): 训练方失误
+            self._step_faulty = True
+            self._complete_pending_entry()
+            return self._finalize_point_step(False, 'missed')
+        self._step_legal_strikes += 1
+        self._capture_flight_row(self.TRAINED_SIDE)
+
+        # 2) 对手内部回合(对齐 v4 观测时机: 分离后立即接发, approach 内嵌等待)
+        self._play_opponent_exchange()
+        if self._point_decided:
+            return self._finalize_point_step(
+                self._point_loser != self.TRAINED_SIDE, self._point_outcome)
+        point = self._wait_ball_into_half(self.TRAINED_SIDE)
+        if self._point_decided:
+            return self._finalize_point_step(
+                self._point_loser != self.TRAINED_SIDE, self._point_outcome)
+
+        # 3) 回合继续: 训练方新观测, 非终结
+        obs = self._generate_observation(self.TRAINED_SIDE)
+        if self.step_count >= self.MAX_RALLY_STEPS:
+            info = self._build_info(obs, 'truncated', winner=None,
+                                    truncated=True)
+            return obs, 0.0, False, True, info
+        reward = float(self.R_LEGAL_RETURN * self._step_legal_strikes)
+        info = self._build_info(obs, 'rally_continues', winner=None)
+        return obs, reward, False, False, info
+
+    def _play_opponent_exchange(self):
+        """对手一次完整回球(观测 → 动作 → 挥拍)。接发时机对齐 v4, 不等过网。"""
+        if self.opponent_policy is None:
+            raise RuntimeError('opponent_policy 未注入: P1 验证前必须设置')
+        self.current_agent = self.OPPONENT_SIDE
+        obs = self._generate_observation(self.OPPONENT_SIDE)
+        action = self.opponent_policy(obs)
+        res = self._swing_once(self.OPPONENT_SIDE, action)
+        if res[0] == 'fault':
+            self._complete_pending_entry()
+            return
+        self._capture_flight_row(self.OPPONENT_SIDE)
+        if not self._point_decided:
+            self.current_agent = self.TRAINED_SIDE
+
+    # ==================================================================
+    # 收尾与奖励
+    # ==================================================================
+    def _finalize_point_step(self, trained_wins, outcome):
+        obs = np.zeros(self.observation_space.shape, dtype=np.float32)
+        reward = (self.R_WIN if trained_wins else self.R_LOSE)
+        reward += self.R_LEGAL_RETURN * self._step_legal_strikes
+        if self._step_faulty:
+            reward += self.R_FAULTY_STRIKE
+        winner = self.TRAINED_SIDE if trained_wins else self.OPPONENT_SIDE
+        info = self._build_info(obs, outcome, winner=winner)
+        return obs, float(reward), True, False, info
+
+    def _build_info(self, obs, outcome, winner=None, truncated=False):
+        info = {'agent': self.TRAINED_SIDE, 'outcome': outcome,
+                'rally': self.rally_count, 'winner': winner,
+                'loser': None if winner is None else self._other(winner),
+                'return_target_2d': [0.0, 1.0],
+                'oob_dims': self._last_obs_oob,
+                'truncated': truncated}
+        if self._exchange_land_world is not None:
+            land_l = self._world_to_local(
+                self.TRAINED_SIDE if winner is None else winner,
+                self._exchange_land_world)
+            info['land_xy'] = [float(land_l[0]), float(land_l[1])]
+        return info

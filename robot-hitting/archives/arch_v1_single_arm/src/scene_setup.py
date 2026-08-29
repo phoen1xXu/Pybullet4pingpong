@@ -449,7 +449,9 @@ class BallisticBallLauncher:
             print(f"  serve_x_range = {self.serve_x_range}")
             print(f"  serve_y_range = {self.serve_y_range}")
 
-    def launch_ball(self, serve_landing_point_2d: np.ndarray = None) -> int:
+    def launch_ball(self, serve_landing_point_2d: np.ndarray = None,
+                    mirror_y: bool = False) -> int:
+        """弹道解算发球。mirror_y=True 时整体镜像(y 分量取反), 用于从另一侧发球。"""
         # 1. 随机化发球起点
         start_pos = np.array([
             np.random.uniform(*self.serving_area['x']),
@@ -469,6 +471,10 @@ class BallisticBallLauncher:
                 serve_landing_point = self.possible_targets[idx]
         else:
             serve_landing_point = np.asarray(serve_landing_point_2d, dtype=np.float32)
+
+        if mirror_y:
+            start_pos[1] = -start_pos[1]
+            serve_landing_point[1] = -serve_landing_point[1]
 
         # 3. 弹道解算：给定 T，求初速度
         T = self.TIME_OF_FLIGHT

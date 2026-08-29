@@ -113,6 +113,7 @@ class HittingEnvBase(gym.Env):
         self._net_cross_z = None
         self._handover_analysis = None
         self.step_count = 0
+        self._current_swing_hit_world = None   # 本拍计划击球点(世界系), 供子类记录
         self._on_step = None           # GUI 逐帧采集钩子(SimRunner 交互用)
         self._sim_t = 0.0              # 帧计数时间, 仅用于 GUI 曲线横轴
 
@@ -284,6 +285,10 @@ class HittingEnvBase(gym.Env):
             physicsClientId=self.physics_client_id
         )
 
+    def _apply_gym_seed(self, seed):
+        """仅做 gymnasium 的 RNG 播种(不触发回合模板)。"""
+        gym.Env.reset(self, seed=seed)
+
     def reset(self, seed=None, options=None):
         """回合级复位模板。子类钩子: 机器人复位/回合状态/options/发球/首次 obs。"""
         super().reset(seed=seed)
@@ -315,15 +320,26 @@ class HittingEnvBase(gym.Env):
 
     def step(self, action):
         """
-        执行一次挥拍。
+        一次挥拍骨架: `_swing_once` 执行挥拍 → `_adjudicate_hit` 裁决 → `_finalize_step` 收尾。
 
-        与 v3/v4 共享的骨架: 动作解包(局部坐标)+裁剪 → 预测轨迹找接触步 →
-        IK 三关键位姿 → 三相挥拍执行(approach/settle/swing/follow-through) →
-        子类裁决(`_adjudicate_hit`) → 子类收尾(`_finalize_step`)。
+        v3/v4 直接使用本模板; V5 对抗环境覆写本方法(内部含对手回合), 复用 `_swing_once`。
         """
         self.step_count += 1
         agent = self._active_agent()
+        res = self._swing_once(agent, action)
+        if res[0] == 'fault':
+            _, outcome, hp, sv = res
+            return self._finalize_step(outcome, hp, sv, None)
+        _, hp, sv = res
+        outcome, landing_pos = self._adjudicate_hit(agent)
+        return self._finalize_step(outcome, hp, sv, landing_pos)
 
+    def _swing_once(self, agent, action):
+        """
+        一次挥拍执行(动作解包局部坐标+裁剪 → 预测轨迹找接触步 → IK 三关键位姿 →
+        三相挥拍)。返回 ('swung', hit_point_local, swing_velocity_local);
+        不可行时返回 ('fault', outcome, hit_point_local, swing_velocity_local)。
+        """
         # 1. 动作解包(局部坐标)+ 裁剪到合法盒
         action = np.asarray(action, dtype=np.float64).reshape(-1)
         hit_point_local = np.clip(action[0:3], self._hit_box_low, self._hit_box_high)
@@ -337,6 +353,7 @@ class HittingEnvBase(gym.Env):
         # 2. 局部 → 世界坐标
         hit_point = self._local_to_world(agent, hit_point_local, is_vec=False)
         swing_velocity = self._local_to_world(agent, swing_velocity_local, is_vec=True)
+        self._current_swing_hit_world = hit_point
 
         # 3. 找预测轨迹上离 hit_point 最近的时刻
         contact_step = self._find_contact_step(hit_point,
@@ -351,15 +368,15 @@ class HittingEnvBase(gym.Env):
                       f"near={np.round(traj[i], 3)} "
                       f"traj_y=[{traj[:, 1].min():.2f},{traj[:, 1].max():.2f}] "
                       f"traj_z=[{traj[:, 2].min():.2f},{traj[:, 2].max():.2f}]")
-            return self._finalize_step("missed_far_from_traj", hit_point_local,
-                                       swing_velocity_local, None)
+            return ('fault', "missed_far_from_traj", hit_point_local,
+                    swing_velocity_local)
 
         half_swing_steps = int(round((self.SWING_DURATION / 2) / self.SIM_TIME_STEP))
         approach_steps = contact_step - half_swing_steps
         min_approach_steps = int(round(self.APPROACH_MIN_TIME / self.SIM_TIME_STEP))
         if approach_steps < min_approach_steps:
-            return self._finalize_step("missed_insufficient_time", hit_point_local,
-                                       swing_velocity_local, None)
+            return ('fault', "missed_insufficient_time", hit_point_local,
+                    swing_velocity_local)
 
         # 4. 计算三个关键位姿(世界系)
         HALF = self.SWING_DURATION / 2
@@ -375,8 +392,7 @@ class HittingEnvBase(gym.Env):
             q_hit = controller.solve_ik(hit_point, target_orn)
             q_post = controller.solve_ik(post_hit_pos, target_orn)
         except Exception as e:
-            return self._finalize_step(f"ik_error:{e}", hit_point_local,
-                                       swing_velocity_local, None)
+            return ('fault', f"ik_error:{e}", hit_point_local, swing_velocity_local)
 
         # 6. 执行三阶段挥拍
         current_q, _ = controller.get_joint_states()
@@ -406,10 +422,7 @@ class HittingEnvBase(gym.Env):
         self._execute_joint_interp(controller, q_hit, q_post, half_swing_steps,
                                    watch_collision=True, active_agent=agent)
 
-        # 7. 击球结果裁决(子类钩子)
-        outcome, landing_pos = self._adjudicate_hit(agent)
-        return self._finalize_step(outcome, hit_point_local, swing_velocity_local,
-                                   landing_pos)
+        return ('swung', hit_point_local, swing_velocity_local)
 
     def _adjudicate_hit(self, agent):
         """击球后裁决, 返回 (outcome, landing_pos)。"""
@@ -496,6 +509,10 @@ class HittingEnvBase(gym.Env):
                     self._ball_vel_after_hit = (
                         vel.astype(np.float32) if vel is not None
                         else np.zeros(3, dtype=np.float32))
+                    self._on_paddle_contact(active_agent)
+
+    def _on_paddle_contact(self, agent):
+        """拍触球钩子(v3/v4 空实现; V5 在此做违例检查与残差记录)。"""
 
     def _classify_flight_event(self, event, own):
         """把飞行中的碰撞事件翻译成 outcome; 无关事件返回 None。"""
@@ -582,15 +599,15 @@ class HittingEnvBase(gym.Env):
         obs = np.concatenate([obs_7d, target_local]).astype(np.float32)
 
         if self.verbose:
-            oob = np.where((obs < self.OBS_LOW - 1e-4) |
-                           (obs > self.OBS_HIGH + 1e-4))[0]
+            oob = np.where((obs < HittingEnvBase.OBS_LOW - 1e-4) |
+                           (obs > HittingEnvBase.OBS_HIGH + 1e-4))[0]
             tag = f" [OOB dims={oob.tolist()}]" if len(oob) else ""
             print(f"    [obs ] agent={agent} rally={getattr(self, 'rally_count', 0)} "
                   f"landing={np.round(obs[0:2], 3)} t={obs[3]:.3f} "
                   f"v_net={np.round(obs[4:7], 2)}{tag}")
 
         if self.CLIP_OBS:
-            return np.clip(obs, self.OBS_LOW, self.OBS_HIGH)
+            return np.clip(obs, HittingEnvBase.OBS_LOW, HittingEnvBase.OBS_HIGH)
         return obs
 
     def _build_spaces(self):
@@ -608,11 +625,13 @@ class HittingEnvBase(gym.Env):
         )
         self._hit_box_low = hit_pos_low.astype(np.float64)
         self._hit_box_high = hit_pos_high.astype(np.float64)
+        # 显式引用基类的 10D 常量: 派生环境的 OBS_LOW/HIGH 可扩展(如 V5 33D)
         self.observation_space = spaces.Box(
-            low=self.OBS_LOW, high=self.OBS_HIGH, shape=(10,), dtype=np.float32
+            low=HittingEnvBase.OBS_LOW, high=HittingEnvBase.OBS_HIGH,
+            shape=(10,), dtype=np.float32
         )
-        self._obs_low = self.OBS_LOW
-        self._obs_high = self.OBS_HIGH
+        self._obs_low = HittingEnvBase.OBS_LOW
+        self._obs_high = HittingEnvBase.OBS_HIGH
 
     def close(self):
         p.disconnect(self.physics_client_id)
