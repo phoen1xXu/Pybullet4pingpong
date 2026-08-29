@@ -133,7 +133,11 @@ V4(现状)                          V5(目标)
 - SB3 侧用自定义策略类实现零门控; 权重搬运写为独立脚本并可复跑。
 - 硬规矩(来自 `TRAINING_PIPELINE.md` §6 教训 1 与 2):
   - replay buffer 全新, 不继承任何 v3/v4 buffer(奖励语义已变, 旧标签毒化 critic);
-  - VecNormalize 全新建立, 不继承旧统计;
+  - VecNormalize: **观测统计继承 4B 的 10D 部分**(obs[:10] 的 mean/std 从
+    `runs/sac_stage4b_spread/vec_normalize.pkl` 复制), 新增 23D 块初始化为
+    identity(mean 0 / std 1)。**2026-08-29 用户决议, 与初稿"全新建立"不同**:
+    零门控逐点一致只在 4B 训练期归一化域内成立, 全新统计会使 10D 输入分布
+    漂移、破坏"加载后行为≡4B"的硬规矩; 该决议只改观测统计来源, buffer 仍全新;
   - 热启动加载后先跑一次纯评估确认行为与 4B 一致, 再开训。
 
 ### 6.3 实验纪律
@@ -205,6 +209,20 @@ V4(现状)                          V5(目标)
 - 门禁 B(热启动)实证: 修复碰撞竞态前, 现成 4B 测得"接发零接触"(30 集 rally_mean=0.00)——该读数被事件竞态污染(拍触球不可登记), 不作为能力结论。修复后复测(30 集): rally_mean=1.53, 触球已能登记、回合可延续; 但 20/30 集以 missed_far_from_traj 终结, 即 4B 在零和发球几何下仍有真实的击球点错位(预测器-现实漂移 0.2-0.3m 且球滞后 ~20 tick, v4 内测 96.7% 不复现)。裁判链实证正常(发球落台 S、二跳、未回击、触网裁决均按规则触发)。**结论: 热启动成功率不设 P1 门槛, 移交 P2 重训校准**(与风险表 volley 行的"实证后定口径"同款处理); P2 前环境已可正确观测命中。
 - 门禁 C(裁判保真度): 依赖回合样本, 在接发打通的 P2 阶段补跑(脚本已就绪, 样本不足时明确 SKIP)。修复后复测仍因回合样本不足 SKIP(flights_classified=3 < 20), 与预期一致。
 - 验收口径顺延: "物理裁决与预测裁决分歧 <1%"并入 P2 完成条件, 届时与 C 门禁一并验收。
+
+**P2 状态**: 2026-08-29 开工, 训练工程全套落地并通过冒烟。
+
+- 代码: `src/policies/zero_gated.py`(零门控策略类), `src/policies/snapshot_pool.py`(快照池),
+  `tools/v5_p2_carry_over.py`(权重搬运+vn 继承+逐点校验), `tools/v5_p2_eval.py`(正式评估),
+  `train_v5_selfplay.py`(薄启动器, 含开训前纯评估与快照入池回调)。
+- 验证: 单元测试 12/12(zero_gated 6: 逐点一致<1e-5/门扰动/save-load 往返; pool 6);
+  carry_over 产物 `runs/v5_warmstart/`(warmstart_model.zip + 33D vn + manifest,
+  **pointwise_max_diff=0.0**, 32 键搬运); 冒烟训练 250 步全链路(pre-train 评估
+  rally_mean=2.40 vs 4B 自对弈参考 1.53, 行为一致性确认; learn 循环; 快照入池保存验证);
+  门禁回归 A 指纹 271 拍全同、B/C 与 P1 记录一致。
+- vn 决议: 观测统计继承 4B 10D 部分(用户拍板, 见 §6.2 变更记录)。
+- 3 种子长训练待用户按机时启动: `train_v5_selfplay.py --name runN --seed N --timesteps 1500000 --n-envs 4`。
+  训练开始后本状态行追加谱系链接(`runs/README.md`)。
 
 ## 11. 风险登记
 

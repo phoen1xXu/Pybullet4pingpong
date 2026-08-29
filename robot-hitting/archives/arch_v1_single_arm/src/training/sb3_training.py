@@ -111,7 +111,8 @@ _DEFAULT_SAC_KWARGS = dict(
 
 
 def resume_sac(model_path, env, log_dir, *, fresh_start=False,
-               custom_objects=None, reset_timesteps=None, sac_kwargs=None, **overrides):
+               custom_objects=None, reset_timesteps=None, sac_kwargs=None,
+               policy_class='MlpPolicy', **overrides):
     """统一课程式热启动语义: RESUME 存在必加载; 缺失且未显式 FRESH_START 抛错。
 
     Args:
@@ -119,6 +120,8 @@ def resume_sac(model_path, env, log_dir, *, fresh_start=False,
         reset_timesteps: 仅热启动路径生效。None = 续训接着旧计步(False);
             独立阶段(如 Stage 2a 想从 0 看曲线)显式传 True。
         sac_kwargs / overrides: 仅 fresh_start 从零构造时使用。
+        policy_class: fresh_start 用的策略类(V5 零门控传 ZeroGatedSACPolicy;
+            此时另需 policy_kwargs 经 sac_kwargs 透传)。
 
     Returns:
         (model, reset_timesteps): True 表示需重计步。
@@ -135,7 +138,7 @@ def resume_sac(model_path, env, log_dir, *, fresh_start=False,
             kwargs.update(sac_kwargs)
         kwargs.update(overrides)
         kwargs['tensorboard_log'] = log_dir
-        return SAC('MlpPolicy', env, **kwargs), True
+        return SAC(policy_class, env, **kwargs), True
     raise FileNotFoundError(
         f"找不到 RESUME_FROM: {model_path}。本脚本按课程式热启动设计,为避免"
         f"静默从零训练出不可比结果,请确认路径正确,或显式设 fresh_start=True "
