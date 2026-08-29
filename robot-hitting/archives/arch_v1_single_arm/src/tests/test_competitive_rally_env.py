@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 import numpy as np
 
-from src.envs.competitive_rally_env import CompetitiveRallyEnv
+from src.envs.competitive_rally_env import CompetitiveRallyEnv, make_env
 from src.training.launch_config import LaunchConfig
 
 CFG = LaunchConfig(serve_x_range=(-0.50, 0.50), serve_y_range=(-0.70, -0.40))
@@ -69,7 +69,8 @@ def test_obs_blocks_and_bounds():
         # 对手块(30:33)形态正确
         # reset 即决分(发球落台后对手接空, 二跳/出界定胜负)时返回全零哨兵观测,
         # 由下一拍 step 的 _pending_terminal 分支立刻给出终局; 哨兵无界内语义。
-        # 弹道取自全局 np.random, 该分支带随机性, 不能假设单次 reset 必然不决分。
+        # 弹道取自 env.np_random(launch_ball rng, reset(seed) 播种), 该分支
+        # 带随机性, 不能假设单次 reset 必然不决分。
         sentinel = env._point_decided and np.allclose(obs, 0.0)
         if not sentinel:
             assert np.all(obs[:10] >= env.OBS_LOW[:10] - 1e-5)
@@ -197,8 +198,8 @@ def test_hit_detection_registers_contact_and_continues_rally():
     返还 watch 路径。本测试用固定种子(确定性仿真, 同 gate A 约定)断言至少
     一个回合出现登记的拍触球且 `rally_count` 推进到 >=1。
 
-    注: 发球位置取自全局 `np.random`(launch_ball), 不由 `reset(seed)` 的
-    gymnasium RNG 控制, 故每集前显式 `np.random.seed`, 与 gate A 同款处理。
+    注: 发球位置取自 `env.np_random`(launch_ball rng), 由 `reset(seed)` 播种;
+    种子列表按该口径实测标定(28/50 出拍触球, 低命中率与门禁 B 的接发错位一致)。
     """
     env = CompetitiveRallyEnv(render_mode=None, verbose=False, launch_config=CFG)
     env.opponent_policy = lambda obs: _deep_pick(obs, env, env.OPPONENT_SIDE)
@@ -213,9 +214,8 @@ def test_hit_detection_registers_contact_and_continues_rally():
     env._on_paddle_contact = counted_cb
     max_rally = 0
     try:
-        for seed in (31, 34, 65, 70, 77):
+        for seed in (28, 50):
             contact_fires[0] = 0
-            np.random.seed(seed)
             obs, _ = env.reset(seed=seed)
             done, steps = False, 0
             while not done and steps < 40:
@@ -230,6 +230,127 @@ def test_hit_detection_registers_contact_and_continues_rally():
                     'rally 推进但 _on_paddle_contact 未触发'
                 break
         assert max_rally >= 1, \
-            '5 个固定种子内无回合推进到 >=1: 拍触球登记可能仍失效'
+            '标定种子内无回合推进到 >=1: 拍触球登记可能仍失效'
+    finally:
+        env.close()
+
+
+def test_volley_violation_decides_loser_immediately():
+    """接球方在来球首落台前触球 = volley 违例, 违例方即判负(评审补测)。
+
+    只测裁决逻辑本身(状态驱动, 不依赖物理命中): 违例方为训练方时
+    `_step_faulty` 置位(小罚), 对手违例时训练方无责。
+    """
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        env._open_exchange(striker=None)   # 强制"飞行未落台"状态
+        env._on_paddle_contact('A')
+        assert env._point_decided
+        assert env._point_outcome == 'volley'
+        assert env._point_loser == 'A' and env._step_faulty
+    finally:
+        env.close()
+
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        env._open_exchange(striker=None)
+        env._on_paddle_contact('B')
+        assert env._point_decided
+        assert env._point_outcome == 'volley'
+        assert env._point_loser == 'B' and not env._step_faulty
+    finally:
+        env.close()
+
+
+def test_whiff_no_immediate_loss_uses_physical_verdict():
+    """挥空不立即判负: 等物理裁决后结算, 'missed' 仅作标签(评审 §3)。
+
+    打桩 _swing_once(挥完未触球)与物理续跑裁决, 只验证接线: 胜负来自
+    裁判裁决, outcome 标签保留 'missed', 挥空小罚保留。
+    """
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        env._swing_once = lambda agent, action: ('swung', None, None)
+
+        def fake_wait():
+            env._point_decided = True
+            env._point_outcome = 'hit_but_out'
+            env._point_loser = 'B'      # 对手球出界: 物理判训练方胜
+
+        env._wait_point_decided = fake_wait
+        obs, r, term, trunc, info = env.step(np.zeros(9))
+        assert term and not trunc
+        assert info['winner'] == 'A' and info['loser'] == 'B'
+        assert info['outcome'] == 'missed'
+        assert abs(r - (env.R_WIN + env.R_FAULTY_STRIKE)) < 1e-9
+    finally:
+        env.close()
+
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        env._swing_once = lambda agent, action: ('swung', None, None)
+
+        def fake_wait():
+            env._point_decided = True
+            env._point_outcome = 'double_bounce'
+            env._point_loser = 'A'      # 球权回本方二跳: 物理判训练方负
+
+        env._wait_point_decided = fake_wait
+        obs, r, term, trunc, info = env.step(np.zeros(9))
+        assert term and not trunc
+        assert info['winner'] == 'B' and info['loser'] == 'A'
+        assert info['outcome'] == 'missed'
+        assert abs(r - (env.R_LOSE + env.R_FAULTY_STRIKE)) < 1e-9
+    finally:
+        env.close()
+
+
+def test_whiff_physical_continuation_loses_on_second_bounce():
+    """真实物理: 训练方挥空后, 裁判空转续跑直到给出裁决(评审 §3 回归)。
+
+    B 发球(A 接发), 发球必合法落入 A 半台(裁判 S 类); A 挥空后不立即判负,
+    球在 A 半台二跳(或出台未回击)由物理裁判决出 A 负, 标签保留 'missed'。
+    """
+    env = CompetitiveRallyEnv(render_mode=None, verbose=False,
+                              launch_config=CFG, opponent_policy=_zero_policy)
+    try:
+        env._episode_no = 1          # B 发球, A 接发
+        obs, info = env.reset(seed=7)
+        assert not env._point_decided
+        env._swing_once = lambda agent, action: ('swung', None, None)
+        obs, r, term, trunc, info = env.step(np.zeros(9))
+        assert term and not trunc
+        assert info['winner'] == 'B' and info['loser'] == 'A'
+        assert info['outcome'] == 'missed'
+        assert abs(r - (env.R_LOSE + env.R_FAULTY_STRIKE)) < 1e-9
+    finally:
+        env.close()
+
+
+def test_env_factory_serializes_and_constructs(monkeypatch):
+    """env 工厂必须可 pickle 往返并构造环境(多进程 spawn 回归, 评审 §2.1)。
+
+    修复前 make_env 返回嵌套闭包, pickle.dumps 直接 AttributeError; 现为
+    模块级 _make_env 的 partial, 对手(SnapshotPool)只序列化路径, 且 policy
+    反序列化后 `_model`/`_vn` 占位恢复(spawn worker 首调不再 AttributeError)。
+    对手惰性加载被替身打桩, 本测试只验序列化与构造链路。
+    """
+    import pickle
+    from src.policies.snapshot_pool import SnapshotPolicy, SnapshotPool
+    monkeypatch.setattr(SnapshotPolicy, '__call__',
+                        lambda self, obs: np.zeros(9, dtype=np.float32))
+    pool = SnapshotPool(
+        [SnapshotPolicy('a.zip', 'a.vn', vn_dim=10, name='a')], snapshot_dir=None)
+    factory = make_env(seed=3, opponent_policy=pool, launch_config=CFG)
+    clone = pickle.loads(pickle.dumps(factory))
+    env = clone()
+    try:
+        assert isinstance(env.env, CompetitiveRallyEnv)
+        obs, info = env.reset(seed=3)
+        assert obs.shape == (33,)
     finally:
         env.close()

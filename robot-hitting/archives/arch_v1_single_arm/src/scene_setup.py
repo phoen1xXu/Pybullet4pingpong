@@ -450,24 +450,29 @@ class BallisticBallLauncher:
             print(f"  serve_y_range = {self.serve_y_range}")
 
     def launch_ball(self, serve_landing_point_2d: np.ndarray = None,
-                    mirror_y: bool = False) -> int:
-        """弹道解算发球。mirror_y=True 时整体镜像(y 分量取反), 用于从另一侧发球。"""
+                    mirror_y: bool = False, rng=None) -> int:
+        """弹道解算发球。mirror_y=True 时整体镜像(y 分量取反), 用于从另一侧发球。
+
+        rng: 采样用随机源; None = 全局 np.random(v3/v4 默认行为不变)。
+        V5 环境传 env.np_random, 使发球分布受 reset(seed) 控制、可复现。
+        """
+        rng = rng if rng is not None else np.random
         # 1. 随机化发球起点
         start_pos = np.array([
-            np.random.uniform(*self.serving_area['x']),
-            np.random.uniform(*self.serving_area['y']),
-            np.random.uniform(*self.serving_area['z']),
+            rng.uniform(*self.serving_area['x']),
+            rng.uniform(*self.serving_area['y']),
+            rng.uniform(*self.serving_area['z']),
         ], dtype=np.float32)
 
         # 2. 目标点
         if serve_landing_point_2d is None:
             if self.sampling_mode == 'continuous':
                 serve_landing_point = np.array([
-                    np.random.uniform(*self.serve_x_range),
-                    np.random.uniform(*self.serve_y_range),
+                    rng.uniform(*self.serve_x_range),
+                    rng.uniform(*self.serve_y_range),
                 ], dtype=np.float32)
             else:  # 'discrete'
-                idx = np.random.randint(0, len(self.possible_targets))
+                idx = rng.randint(0, len(self.possible_targets))
                 serve_landing_point = self.possible_targets[idx]
         else:
             serve_landing_point = np.asarray(serve_landing_point_2d, dtype=np.float32)

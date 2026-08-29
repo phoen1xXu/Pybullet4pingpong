@@ -56,7 +56,6 @@ class GatedMLP(nn.Sequential):
         nn.init.zeros_(self.gate.bias)
 
     def forward(self, x: th.Tensor) -> th.Tensor:
-        act_dim = self[0].in_features - self.ball_dim
         base = th.cat([x[:, :self.ball_dim],
                        x[:, self.ball_dim + self.gap_dim:]], dim=1)
         gap = x[:, self.ball_dim:self.ball_dim + self.gap_dim]

@@ -17,16 +17,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import numpy as np
 from stable_baselines3.common.callbacks import BaseCallback
-from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from src.envs.competitive_rally_env import CompetitiveRallyEnv
-from src.policies.snapshot_pool import SnapshotPolicy, SnapshotPool
-from src.policies.zero_gated import ZeroGatedSACPolicy, BALL_DIM
+from src.envs.competitive_rally_env import make_env
+from src.policies.snapshot_pool import SnapshotPolicy, SnapshotPool, BALL_DIM
+from src.policies.zero_gated import ZeroGatedSACPolicy
 from src.training.launch_config import LaunchConfig
 from src.training.sb3_training import (
     OutcomeLogger, build_callbacks, make_vec_env, resume_sac, run_dir,
-    save_artifacts, save_replay_buffer, setup_vecnormalize, write_run_manifest,
+    save_artifacts, save_replay_buffer, seed_vec_env, setup_vecnormalize,
+    write_run_manifest,
 )
 
 WARMSTART_DIR = 'runs/v5_warmstart'
@@ -64,41 +64,22 @@ SAC_KWARGS = dict(
 )
 
 
-def make_env(seed=0, render_mode=None, opponent_policy=None):
-    def _init():
-        env = CompetitiveRallyEnv(render_mode=render_mode, verbose=False,
-                                  launch_config=CFG,
-                                  opponent_policy=opponent_policy)
-        env = Monitor(env)
-        env.reset(seed=seed)
-        return env
-    return _init
-
-
 def discover_snapshots(snapshot_dir):
-    """扫描快照目录, 与 4B 组成当前池成员(最新 SNAP_MAX 个, 全量保留至 8)。"""
-    members = [SnapshotPolicy(MODEL_4B, VECNORM_4B, vn_dim=BALL_DIM, name='4B')]
-    if snapshot_dir and os.path.isdir(snapshot_dir):
-        zips = sorted(glob.glob(os.path.join(snapshot_dir, 'snap_*.zip')),
-                      key=lambda p: int(os.path.basename(p).split('_')[1]
-                                        .split('.')[0]))
-        for zp in zips[-SNAP_MAX:]:
-            vp = zp.replace('.zip', '.vn.pkl')
-            if os.path.exists(vp):
-                members.append(SnapshotPolicy(zp, vp, vn_dim=33,
-                                              name=os.path.basename(zp)))
-    return members
+    """扫描快照目录, 与 4B 组成当前池成员(全量保留至 8)。"""
+    return [SnapshotPolicy(MODEL_4B, VECNORM_4B, vn_dim=BALL_DIM, name='4B')] \
+        + SnapshotPool._scan_snapshots(snapshot_dir)
 
 
 def eval_vs_opponents(model, env, members, n_eps=20, seed=0):
     """主策略 vs 每个对手的评估: 返回 [(name, winrate, rally_mean)]。
 
-    种子只控制全局 np.random(发球/弹道); VecNormalize wrapper 的 reset
-    不接受 seed, 故每集 env.reset() 不带参。"""
+    种子经 seed_vec_env 播种发球分布(env.np_random, 与训练侧口径一致),
+    每对手独立; 评估各集用无参 env.reset() 延续同一种子流。
+    """
     out = []
     for i, opp in enumerate(members):
         wins = rally = 0
-        np.random.seed(seed + i)
+        seed_vec_env(env, seed + i)
         for _ in range(n_eps):
             obs = env.reset()  # VecEnv.reset 返回单个 obs(SB3 约定)
             done, steps, ep_rally = False, 0, 0
@@ -122,13 +103,18 @@ class SnapshotCallback(BaseCallback):
     首个快照: 对 4B 胜率 > 0.8 或 SNAP_FIRST_CAP 步, 先到为准;
     之后每 SNAP_EVAL_EVERY 步评估 vs 全池, 对池内最弱对手也有显著胜率
     (min_wr >= 0.55)则入池。入池 = 保存主策略 zip + vn pkl 到 snapshot_dir;
-    worker 内池每次采样时从磁盘自动发现新快照(进程隔离下无需同步消息)。
+    worker 内池实例(`pool`)在采样轮换点重扫该目录自发现新快照(进程隔离下
+    无需同步消息), 单进程模式回调保存后直接 refresh 同一对象立即生效。
+    评估前把训练侧 VecNormalize 统计同步给评估环境, 保证入池阈值量出的
+    胜率落在训练实际输入分布上(评审 §2.3)。
     """
 
-    def __init__(self, env, snapshot_dir):
+    def __init__(self, env, snapshot_dir, pool=None, train_vn=None):
         super().__init__()
         self.env = env
         self.snapshot_dir = snapshot_dir
+        self.pool = pool
+        self.train_vn = train_vn
         self.last_eval = -1  # 初始不触发(step 0 差 < SNAP_EVAL_EVERY)
         self.first_done = False
 
@@ -142,6 +128,7 @@ class SnapshotCallback(BaseCallback):
         if not due:
             return True
         self.last_eval = step
+        self._sync_eval_stats()
         members = discover_snapshots(self.snapshot_dir)
         results = eval_vs_opponents(self.model, self.env, members,
                                     n_eps=SNAP_EVAL_EPS, seed=step)
@@ -156,6 +143,22 @@ class SnapshotCallback(BaseCallback):
             self._save_snapshot(self.model, step)
         return True
 
+    def _sync_eval_stats(self):
+        """拷训练侧 obs_rms 快照进评估环境, 两侧共用同一归一化口径。
+
+        训练侧 VecNormalize 统计随训练持续更新, 评估侧若冻结在热启动时刻,
+        评估越久输入分布越偏离训练分布、阈值读数系统性失真; 评估侧
+        training=False 保证统计不被评估样本污染, 每次评估前重拷即可。
+        """
+        ev, tv = self.env, self.train_vn
+        if ev is None or tv is None:
+            return
+        if not hasattr(ev, 'obs_rms') or not hasattr(tv, 'obs_rms'):
+            return
+        ev.obs_rms.mean[:] = tv.obs_rms.mean[:]
+        ev.obs_rms.var[:] = tv.obs_rms.var[:]
+        ev.obs_rms.count = tv.obs_rms.count
+
     def _save_snapshot(self, model, step):
         os.makedirs(self.snapshot_dir, exist_ok=True)
         base = os.path.join(self.snapshot_dir, f'snap_{step}')
@@ -164,6 +167,8 @@ class SnapshotCallback(BaseCallback):
         if vn is not None:
             vn.save(base + '.vn.pkl')
         print(f'[snapshot] {base}')
+        if self.pool is not None:
+            self.pool.refresh()      # 单进程模式: 池与 env 同对象, 立即生效
         # 池深上限: 删除更旧快照
         for zp in sorted(glob.glob(os.path.join(self.snapshot_dir,
                                                 'snap_*.zip')))[:-SNAP_MAX]:
@@ -178,11 +183,16 @@ def run_train(seed, name, total_timesteps, n_envs, single_process):
     log_dir = run_dir(f'v5_selfplay_{datetime.now():%Y%m%d}_{name}')
     snapshot_dir = os.path.join(log_dir, 'snapshots')
 
-    opp_pool = SnapshotPool(discover_snapshots(snapshot_dir))
-    opponent = opp_pool.to_opponent_policy()
-    vec_env = make_vec_env([make_env(seed=seed, opponent_policy=opponent)
-                            for _ in range(n_envs)], n_envs,
-                           single_process=single_process)
+    # 池以 4B 起步, 自身可调用, 直接注入 env; snapshot_dir 供 worker 轮换点
+    # 重扫自发现新快照(多进程模式跨进程同步通道, 评审 §2.2)。
+    opp_pool = SnapshotPool(
+        [SnapshotPolicy(MODEL_4B, VECNORM_4B, vn_dim=BALL_DIM, name='4B')],
+        snapshot_dir=snapshot_dir)
+    opponent = opp_pool
+    vec_env = make_vec_env(
+        [make_env(seed=seed + i, opponent_policy=opponent,
+                  launch_config=CFG) for i in range(n_envs)],
+        n_envs, single_process=single_process)
     vec_env = setup_vecnormalize(
         vec_env, resume_vecnorm=os.path.join(WARMSTART_DIR, 'vec_normalize.pkl'))
     vn = vec_env
@@ -204,7 +214,8 @@ def run_train(seed, name, total_timesteps, n_envs, single_process):
               f'warmstart={WARMSTART_DIR} snapshot_pool=on')
 
     # ---------- 开训前纯评估: 确认热启动行为与 4B 一致(V5_PLAN §6.2 硬规矩) ----------
-    eval_env = DummyVecEnv([make_env(seed=999, opponent_policy=opponent)])
+    eval_env = DummyVecEnv([make_env(seed=999, opponent_policy=opponent,
+                                     launch_config=CFG)])
     eval_env = setup_vecnormalize(
         eval_env, resume_vecnorm=os.path.join(WARMSTART_DIR, 'vec_normalize.pkl'))
     eval_env.training = False  # 评估期冻结观测统计, 不污染对照
@@ -220,7 +231,8 @@ def run_train(seed, name, total_timesteps, n_envs, single_process):
 
     callbacks = build_callbacks(log_dir, CHECKPOINT_EVERY, n_envs,
                                 OutcomeLogger(), name_prefix='v5')
-    callbacks.append(SnapshotCallback(eval_env, snapshot_dir))
+    callbacks.append(SnapshotCallback(eval_env, snapshot_dir, pool=opp_pool,
+                                      train_vn=vn))
 
     print(f'[train] v5 selfplay start: {os.path.basename(log_dir)} '
           f'seed={seed} pool={[p.name for p in discover_snapshots(snapshot_dir)]}')

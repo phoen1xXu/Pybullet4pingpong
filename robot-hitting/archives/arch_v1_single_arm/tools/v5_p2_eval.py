@@ -5,7 +5,7 @@
 对手集合: 4B + 训练中入池快照(从 runs/<run>/snapshots/ 自动发现)。
 指标(每对手, 默认 30 集, 支持多种子):
   - 胜率(带种子区间), 回合长度分布(rally 均值/中位)
-  - 落点热图样本(land_xy), 追打角落判定(角落区内占比)
+  - 落点热图样本(legal_land_xy, 合法落台口径), 追打角落判定(角落区内占比)
   - outcome 分布(与旧口径衔接), 违例率
   - 动作各维输出方差(饱和常数维判定: std < 1e-4)
   - 门禁 C(裁判保真度): flight_log >= 20 时独立回放分歧 <1%, 否则 SKIP
@@ -27,6 +27,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 from src.envs.competitive_rally_env import CompetitiveRallyEnv
 from src.policies.snapshot_pool import SnapshotPolicy, BALL_DIM
 from src.training.launch_config import LaunchConfig
+from src.training.sb3_training import seed_vec_env
 from v5_p0_probe import OracleFlight
 
 EPS = 30
@@ -42,8 +43,8 @@ CFG = LaunchConfig(
 )
 
 
-def collect_run(model, vn_cfg, opponent, n_eps):
-    """跑 n_eps 回合, 汇总统计量。种子由调用方以全局 np.random 控制。"""
+def collect_run(model, vn_cfg, opponent, n_eps, seed=0):
+    """跑 n_eps 回合, 汇总统计量。种子经 seed_vec_env 控制发球分布。"""
     env = CompetitiveRallyEnv(render_mode=None, verbose=False,
                               launch_config=CFG, opponent_policy=opponent)
     venv = DummyVecEnv([lambda: env])
@@ -51,6 +52,7 @@ def collect_run(model, vn_cfg, opponent, n_eps):
     venv.training = False
     stats = {'wins': 0, 'rallies': [], 'outcomes': [], 'land': [],
              'acts': [], 'volley': 0}
+    seed_vec_env(venv, seed)
     for _ in range(n_eps):
         obs = venv.reset()  # VecEnv.reset 返回单个 obs(SB3 约定)
         while True:
@@ -58,7 +60,10 @@ def collect_run(model, vn_cfg, opponent, n_eps):
             stats['acts'].append(np.asarray(act, dtype=np.float32))
             obs, _, dones, infos = venv.step(act)  # VecEnv 4 元组
             info = infos[0]
-            if info.get('land_xy') is not None:
+            # 热图口径用合法落台点(首触台点 land_xy 含违例触台, 统计口径分离)
+            if info.get('legal_land_xy') is not None:
+                stats['land'].append(info['legal_land_xy'])
+            elif info.get('land_xy') is not None:
                 stats['land'].append(info['land_xy'])
             if bool(dones[0]):
                 out = info.get('outcome', 'unknown')
@@ -148,8 +153,8 @@ def main():
     for opp in members:
         stats_list = []
         for seed in args.seeds:
-            np.random.seed(seed)
-            stats_list.append(collect_run(model, vn_cfg, opp, args.eps))
+            stats_list.append(collect_run(model, vn_cfg, opp, args.eps,
+                                          seed=seed))
         summarize(opp.name, stats_list, args.eps)
         fused.extend(stats_list)
     gate_c_fidelity(fused, oracle)

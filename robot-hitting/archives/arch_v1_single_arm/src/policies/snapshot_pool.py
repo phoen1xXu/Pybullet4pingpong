@@ -3,8 +3,11 @@
 
 - `SnapshotPolicy`: 一个 (SAC, VecNormalize) 对手, 可调用接口 obs(33,) -> act(9,)。
   spawn 子进程安全: 序列化只携带路径, 权重在首个调用时于 worker 内加载。
-- `SnapshotPool`: 池管理与采样。初始仅含 4B; 训练中主策略快照按 §6.1 入池。
+- `SnapshotPool`: 池管理与采样, 自身可调用, 直接注入 env(无闭包, spawn 可
+  序列化)。初始仅含 4B; 训练中主策略快照按 §6.1 入池: worker 内池实例在
+  采样轮换点重扫 snapshot_dir, 自发现磁盘上新快照(进程隔离下无需同步消息)。
 """
+import glob
 import os
 import pickle
 import random
@@ -38,6 +41,15 @@ class SnapshotPolicy:
         return {'model_path': self.model_path, 'vn_path': self.vn_path,
                 'vn_dim': self.vn_dim, 'name': self.name}
 
+    def __setstate__(self, state):
+        # 还原时补回惰性加载占位, 否则 worker 内 __call__ 首调即 AttributeError
+        self.model_path = state['model_path']
+        self.vn_path = state['vn_path']
+        self.vn_dim = state['vn_dim']
+        self.name = state['name']
+        self._model = None
+        self._vn = None
+
     def _ensure_loaded(self):
         if self._model is None:
             self._vn = pickle.load(open(self.vn_path, 'rb'))
@@ -59,16 +71,17 @@ class SnapshotPolicy:
 
 
 class SnapshotPool:
-    """冻结权重池: `to_opponent_policy()` 产出 v5 env 可注入的对手闭包。
+    """冻结权重池: 可调用 obs -> act, 直接注入 v5 env(替代闭包对手)。
 
-    采样: 对手按池权重分布采样, 并在每 RESAMPLE_EVERY 次调用后轮换
-    (训练早期池仅 4B 时轮换无效果; 入池后对手在回合间轮换, 收窄到
-    固定对手的语义由评估侧冻结集合保证)。
+    采样: 对手按池权重分布采样, 并在每 RESAMPLE_EVERY 次调用后轮换; 轮换点
+    同时重扫 snapshot_dir, 把训练中新保存的快照并入池(多进程 worker 侧的
+    更新通道)。训练早期池仅 4B 时轮换无效果; 入池后对手在回合间轮换,
+    收窄到固定对手的语义由评估侧冻结集合保证。
     """
 
     RESAMPLE_EVERY = 500
 
-    def __init__(self, policies, weights=None):
+    def __init__(self, policies, weights=None, snapshot_dir=None):
         if len(policies) == 0:
             raise ValueError('快照池不能为空')
         self.policies = list(policies)
@@ -76,29 +89,73 @@ class SnapshotPool:
         self.weights = (list(weights) if weights is not None
                         else [1.0 / n] * n)
         assert len(self.weights) == n
+        self.snapshot_dir = snapshot_dir
         self._call_count = 0
         self._current = None
 
     # ---------------------------------------------------------- 序列化(spawn)
     def __getstate__(self):
         return {'policies': self.policies, 'weights': self.weights,
-                'resample_every': self.RESAMPLE_EVERY}
+                'resample_every': self.RESAMPLE_EVERY,
+                'snapshot_dir': self.snapshot_dir}
 
     def __setstate__(self, state):
         self.policies = state['policies']
         self.weights = state['weights']
         self.RESAMPLE_EVERY = state['resample_every']
+        self.snapshot_dir = state.get('snapshot_dir')
         self._call_count = 0
         self._current = None
 
+    # ---------------------------------------------------------- env 注入点
+    def __call__(self, obs) -> np.ndarray:
+        """env 注入点: 轮换点重扫快照目录并重采样, 其余调用复用当前对手。"""
+        if self._current is None or \
+                self._call_count % self.RESAMPLE_EVERY == 0:
+            self.refresh()
+            self._current = self.sample_weight()
+        self._call_count += 1
+        return self._current(np.asarray(obs, dtype=np.float32))
+
     # ---------------------------------------------------------- 池操作
+    @staticmethod
+    def _scan_snapshots(snapshot_dir):
+        """扫描目录内 snap_*.zip(须有同名 .vn.pkl), 按步数升序返回对手列表。"""
+        if not snapshot_dir or not os.path.isdir(snapshot_dir):
+            return []
+        zips = sorted(glob.glob(os.path.join(snapshot_dir, 'snap_*.zip')),
+                      key=lambda p: int(os.path.basename(p).split('_')[1]
+                                        .split('.')[0]))
+        out = []
+        for zp in zips:
+            vp = zp.replace('.zip', '.vn.pkl')
+            if os.path.exists(vp):
+                out.append(SnapshotPolicy(zp, vp, vn_dim=OBS_DIM,
+                                          name=os.path.basename(zp)))
+        return out
+
+    def refresh(self) -> None:
+        """重扫快照目录, 把新快照并入池(按路径去重)。
+
+        多进程模式下 worker 在采样轮换点经 __call__ 触发本方法, 完成与
+        父进程保存动作之间的跨进程同步; 单进程模式下回调保存后直接调用
+        同一对象, 立即生效。
+        """
+        known = {p.model_path for p in self.policies}
+        for p in self._scan_snapshots(self.snapshot_dir):
+            if p.model_path not in known:
+                self.add(p)
+
     def add(self, policy: SnapshotPolicy) -> None:
-        """入池(全量保留至 8, 超出按文档 v1: 直接替换最早者, 权重重归一)。"""
+        """入池。池满 8 替换最早者; 新成员以均匀权重重归一(权重恒 >0,
+        保证人人可被采到)。按胜率贡献裁剪的策略(V5_PLAN §12.3)训练期可改。
+        """
         if len(self.policies) >= 8:
             self.policies.pop(0)
             self.weights.pop(0)
         self.policies.append(policy)
-        self.weights.append(0.0)
+        self.weights.append(1.0)
+        self._renormalize()
 
     def _renormalize(self):
         total = sum(self.weights)
@@ -108,17 +165,6 @@ class SnapshotPool:
     def sample_weight(self) -> SnapshotPolicy:
         self._renormalize()
         return random.choices(self.policies, weights=self.weights, k=1)[0]
-
-    # ---------------------------------------------------------- env 注入点
-    def to_opponent_policy(self):
-        """返回可注入 CompetitiveRallyEnv 的对手闭包(线程内单例采样)。"""
-        def opponent_policy(obs):
-            if self._current is None or \
-                    self._call_count % self.RESAMPLE_EVERY == 0:
-                self._current = self.sample_weight()
-            self._call_count += 1
-            return self._current(np.asarray(obs, dtype=np.float32))
-        return opponent_policy
 
     def describe(self) -> str:
         return ', '.join(f'{p.name}(w={w:.2f})'

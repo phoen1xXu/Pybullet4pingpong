@@ -15,7 +15,9 @@ RL 视角: env.step 只接收训练方(默认 'A')的动作; 对手回合在 ste
 import numpy as np
 import pybullet as p
 from collections import deque
+from functools import partial
 from gymnasium import spaces
+from stable_baselines3.common.monitor import Monitor
 
 from src.scene_setup import TableLoader, PingPongServer, RobotLoader
 from src.robot_controller import RobotController
@@ -176,6 +178,7 @@ class CompetitiveRallyEnv(HittingEnvBase):
         self._exchange_bounce_step = None   # 首次合法落台(接球方半台界内)的仿真步
         self._exchange_bounce_count = 0
         self._exchange_land_world = None
+        self._exchange_legal_land_world = None   # 首次合法落台点(与首触点分开记录)
         self._flight_class = None
         self._pending_entry = None if striker is None else {
             'striker': striker, 'hit': self._current_swing_hit_world, 'land': None}
@@ -266,6 +269,7 @@ class CompetitiveRallyEnv(HittingEnvBase):
             self._exchange_bounce_count += 1
             if self._exchange_bounce_step is None:
                 self._exchange_bounce_step = self._sim_ticks
+                self._exchange_legal_land_world = lp
                 self._flight_class = 'S'
             if self._exchange_bounce_count >= 2:
                 self._decide_point('double_bounce', loser=receiver)
@@ -425,10 +429,13 @@ class CompetitiveRallyEnv(HittingEnvBase):
     # Gym API(V5: 训练方 step, 对手回合内部完成)
     # ==================================================================
     def reset(self, seed=None, options=None):
+        # options 走基类契约(_apply_reset_options 只重置固定目标); 主线
+        # 纯零和无目标, 不消费其它 options, 但保留显式透传而非静默丢弃。
         self._apply_gym_seed(seed)
         self._clear_ball()
         self._reset_rally_robots()
         self._reset_rally_state()
+        self._apply_reset_options(options)
 
         self._serve_agent = ('A' if self._episode_no % 2 == 0 else 'B')
         self._episode_no += 1
@@ -466,9 +473,13 @@ class CompetitiveRallyEnv(HittingEnvBase):
 
     def _launch_serve_for(self, server):
         """发球起点固定 +y 远端(与 v4 弹道几何一致, 不穿过任何 ready 拍),
-        落点镜像到接球方半台(基础落点区间为 A 半台, 接球方为 B 时翻转到 B 半台)。"""
+        落点镜像到接球方半台(基础落点区间为 A 半台, 接球方为 B 时翻转到 B 半台)。
+
+        采样用 env.np_random(受 reset(seed) 控制), 使 3 种子协议覆盖发球分布。
+        """
         receiver = self._other(server)
-        return self.launcher.launch_ball(mirror_y=(receiver == 'B'))
+        return self.launcher.launch_ball(mirror_y=(receiver == 'B'),
+                                         rng=self.np_random)
 
     def _wait_ball_into_half(self, agent):
         """空转到球进入 agent 半台。期间裁判持续裁决; 返回 (outcome, loser) 或 None。
@@ -485,6 +496,20 @@ class CompetitiveRallyEnv(HittingEnvBase):
         # 超时未入界也未决分: 防御性判击球方失误, 当场落定 _point_decided
         self._decide_point('hit_but_no_land', self._striker)
         return (self._point_outcome, self._point_loser)
+
+    def _wait_point_decided(self):
+        """挥空后空转物理直到裁判给出裁决(不立即判负); 超时防御性判击球方失误。
+
+        真实规则中挥空本身不构成失分: 来球出台属击球方失误, 球权回本方
+        二次落台才判接球方负。空转期间裁判持续检视物理事件, 按物理结果结算。
+        """
+        for _ in range(self.WAIT_MAX_STEPS):
+            if self._point_decided:
+                return
+            self._hold_ready_all()
+            self._sim_step()
+        self._decide_point('hit_but_no_land',
+                           self._striker if self._striker else self.TRAINED_SIDE)
 
     def step(self, action):
         self.step_count += 1
@@ -510,10 +535,14 @@ class CompetitiveRallyEnv(HittingEnvBase):
 
         # 训练方合法回球(拍触球且未违例): 等球过网进入对手半台或决分
         if not self._hit_happened:
-            # 挥拍完成但未触球(球未到/错过): 训练方失误
+            # 挥拍完成但未触球(球未到/错过): 不立即判负——空转物理直到裁判
+            # 裁决(球权回本方二跳才判训练方负, 对手球出台则判对手负);
+            # 'missed' 仅作 outcome 标签用于统计, 胜负由物理结果结算。
             self._step_faulty = True
             self._complete_pending_entry()
-            return self._finalize_point_step(False, 'missed')
+            self._wait_point_decided()
+            return self._finalize_point_step(
+                self._point_loser != self.TRAINED_SIDE, 'missed')
         self._step_legal_strikes += 1
         self._capture_flight_row(self.TRAINED_SIDE)
 
@@ -539,6 +568,8 @@ class CompetitiveRallyEnv(HittingEnvBase):
 
     def _play_opponent_exchange(self):
         """对手一次完整回球(观测 → 动作 → 挥拍)。接发时机对齐 v4, 不等过网。"""
+        if self._point_decided:
+            return  # 训练方回球后裁判已决分: 不再让对手挥空拍浪费仿真
         if self.opponent_policy is None:
             raise RuntimeError('opponent_policy 未注入: P1 验证前必须设置')
         self.current_agent = self.OPPONENT_SIDE
@@ -577,4 +608,31 @@ class CompetitiveRallyEnv(HittingEnvBase):
                 self.TRAINED_SIDE if winner is None else winner,
                 self._exchange_land_world)
             info['land_xy'] = [float(land_l[0]), float(land_l[1])]
+        if self._exchange_legal_land_world is not None:
+            # 合法落台点(与首触台点 land_xy 分开记录, 供热图统计口径使用)
+            ll = self._world_to_local(
+                self.TRAINED_SIDE if winner is None else winner,
+                self._exchange_legal_land_world)
+            info['legal_land_xy'] = [float(ll[0]), float(ll[1])]
         return info
+
+
+def _make_env(seed, render_mode, opponent_policy, launch_config):
+    """实际构造 env(模块级函数, spawn worker 经 partial 反序列化后可调用)。"""
+    env = CompetitiveRallyEnv(render_mode=render_mode, verbose=False,
+                              launch_config=launch_config,
+                              opponent_policy=opponent_policy)
+    env = Monitor(env)
+    env.reset(seed=seed)
+    return env
+
+
+def make_env(seed=0, render_mode=None, opponent_policy=None,
+             launch_config=None):
+    """env 工厂: 返回 pickle 兼容的 partial(SubprocVecEnv spawn 可用)。
+
+    评审修正: 原嵌套闭包工厂不可 pickle, 多进程路径必崩; 现改为模块级
+    _make_env 的 partial, 对手对象(SnapshotPool, 路径序列化)可随行。
+    """
+    return partial(_make_env, seed=seed, render_mode=render_mode,
+                   opponent_policy=opponent_policy, launch_config=launch_config)

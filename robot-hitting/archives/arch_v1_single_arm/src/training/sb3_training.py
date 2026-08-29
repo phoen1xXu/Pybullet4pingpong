@@ -100,6 +100,20 @@ def setup_vecnormalize(vec_env, resume_vecnorm=None, clip_obs=10.0, required=Fal
     return vec_env
 
 
+def seed_vec_env(env, seed):
+    """重播种 VectorEnv 底部 gym env 的 RNG(发球等环境内采样受控)。
+
+    SB3 2.3.2 的 VecNormalize.reset 不接受 seed 参数, 无法经外层播种,
+    故下钻到 envs[0](可经 Monitor.reset 透传), 播种其 np_random。
+    """
+    core = getattr(env, 'venv', env)
+    envs = getattr(core, 'envs', None)
+    if envs:
+        envs[0].reset(seed=seed)
+    else:
+        core.reset(seed=seed)
+
+
 # ---------------------------------------------------------------- SAC 热启动
 # 默认超参与历史各脚本一致(MlpPolicy/双 256/ent auto); 薄启动器按需覆盖。
 _DEFAULT_SAC_KWARGS = dict(
