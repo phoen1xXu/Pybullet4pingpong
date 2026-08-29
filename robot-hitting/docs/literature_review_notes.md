@@ -180,7 +180,7 @@ Büchler / Guist / Calandra / Berenz / Schölkopf / Peters(MPI Tübingen / TU Da
 3. **感知子问题**:追踪/轨迹预测/旋转估计(Tebbe ICRA2020 三法对比)
 4. **RL 训练路线之争**:仿真派(Google 六连:2003.14398 → i-S2R → GoalsEye → RSS23 → ICRA25)→ 真机派(T-RO2022)— 用"瓶颈在物理还是模型"组织
 5. **sim2real 技术栈**:延迟注入 → 域随机化 → 数据接地 → 接触建模(双模态恢复)演进线
-6. **竞争与评估**:ICRA2025 用户研究评估方法 → 展望索尼 Ace(Nature 2026)
+6. **竞争与评估**:ICRA2025 用户研究评估方法 → 索尼 Ace(Nature 2026,已发表,2026-04 新闻实锤;事件相机 + RL 挑战精英人类选手)
 
 ---
 
@@ -243,7 +243,7 @@ Büchler / Guist / Calandra / Berenz / Schölkopf / Peters(MPI Tübingen / TU Da
 3. GoalsEye, arXiv 2210.03662(迭代模仿,真机数小时)
 4. RSS 2023 Case Study(复现目标)
 5. Achieving Human Level Competitive, ICRA 2025 / arXiv 2408.03906
-6. Ace(索尼), Nature **2026**, DOI 10.1038/s41586-026-10338-5(展望)
+6. Ace(索尼), Nature **2026**, DOI 10.1038/s41586-026-10338-5 —— **已实锤(2026-08-29 核查)**:2026-04 媒体铺开(SCMP 视频/techxplore 报道),PMC 全文 `PMC13102714`《Outplaying elite table tennis players with an autonomous robot》;**事件相机(event-based vision)+ RL**,与精英人类选手对抗;Sony AI 官网 ace.ai.sony。作竞争评估章节现成素材,不再是展望
 
 ### RL × 乒乓(其他团队)
 - Büchler et al., T-RO **2022**(PAM 真机端到端 + HYSR,已深读)
@@ -265,3 +265,11 @@ Büchler / Guist / Calandra / Berenz / Schölkopf / Peters(MPI Tübingen / TU Da
 - Robot Parkour Learning, arXiv 2309.05665
 - Robust and Versatile Bipedal Jumping Control, RSS **2023**
 - Learning-based legged locomotion: State of the art, IJRR **2024**
+
+### RL × 乒乓(其他团队,2025-2026 新增,2026-08-29 核查)
+- **Mastering table tennis with hierarchy: A RL approach with progressive self-play training**, Applied Intelligence **2025-03** —— 分层 + 渐进自对弈出技能,与本仓库 v4 自对弈 → V5 快照池思路同族;条目级(作者/卷期待补检索)
+
+### RL 方法论(受限设定 / 瓶颈分析,2026-08-29 新增)
+支撑"受限 RL 设定下什么能学、增量多大"叙事锚点的非乒乓文献:
+- **Is Exploration or Optimization the Problem for Deep RL?**, arXiv **2508.01329**(2025-08) —— 实证深 RL 瓶颈常在利用(exploitation)而非探索;可引作"受限任务里天花板在训练动力学而非任务复杂"的论据
+- **RL is supervised learning on optimized data**, Levine et al., BAIR blog **2020** —— RL 与监督学习本质关系的权威表述(RL = 在自生成/在线/被探索偏置的数据上做监督)
