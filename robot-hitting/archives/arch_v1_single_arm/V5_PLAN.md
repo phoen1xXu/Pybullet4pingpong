@@ -221,6 +221,19 @@ V4(现状)                          V5(目标)
   rally_mean=2.40 vs 4B 自对弈参考 1.53, 行为一致性确认; learn 循环; 快照入池保存验证);
   门禁回归 A 指纹 271 拍全同、B/C 与 P1 记录一致。
 - vn 决议: 观测统计继承 4B 10D 部分(用户拍板, 见 §6.2 变更记录)。
+- **评审修正(2026-08-29, 提交 dfe1c0e, 依据 `docs/v5_p2_code_review.md`)**: 开训前四项阻塞全修, 单测 36/36:
+  1. 多进程序列化: env 工厂迁为 env 模块级 `_make_env` 的 partial, 对手闭包改
+     `SnapshotPool.__call__` 直接注入; policy/pool 补 `__setstate__`。`--n-envs 2`
+     spawn 冒烟跑通(pre-train rally 1.67 vs 参考 1.53)+ 序列化往返回归。
+  2. 快照池接入回路: 池持 snapshot_dir, worker 采样轮换点重扫磁盘自发现新快照,
+     单进程回调保存后直接 refresh; `add` 改均匀权重重归一(修零权重永不被采)。
+  3. 门控评估统计对齐: 回调每次评估前拷训练侧 obs_rms 进评估环境(评估侧
+     training=False 保持冻结), 阈值读数落在训练分布上。
+  4. 挥空物理续跑: 训练方挥空不再立即判负, 空转物理到裁判裁决, `missed` 仅作
+     标签; 对手回合开头加已决分短路。门禁 A 指纹复跑 271 拍全同。
+  另发球采样改 env.np_random(reset(seed) 控制, 3 种子协议覆盖发球分布; v3/v4
+  默认全局随机不变)、`info['legal_land_xy']` 与首触台 `land_xy` 分开记录
+  (v5_p2_eval 热图改合法落台口径)、reset 走基类 options 契约等次要项。
 - 3 种子长训练待用户按机时启动: `train_v5_selfplay.py --name runN --seed N --timesteps 1500000 --n-envs 4`。
   训练开始后本状态行追加谱系链接(`runs/README.md`)。
 
