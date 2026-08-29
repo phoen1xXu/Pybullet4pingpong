@@ -55,6 +55,7 @@ PyBullet 乒乓机械臂仿真仓库, 代码主体在 `robot-hitting/`。两条�
 ## 索引
 
 - `archives/arch_v1_single_arm/runs/README.md` — 自研线权重血缘地图(单一真相源, 必读)
+- `archives/arch_v1_single_arm/V5_PLAN.md` — V5 对抗比赛环境升级计划(出发点问题解决方案, 含路线图与关卡)
 - `archives/arch_v1_single_arm/TRAINING_PIPELINE.md` — 训练管线/outcome 词表/奖励系数
 - `docs/SPEC_v2_reproduction.md` — V2 复现规格(权威, 含测试清单 §11、消融 §12)
 - `docs/第四次季度报告大纲.md` — 最新报告的口径决议与写作原则
