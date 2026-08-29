@@ -67,8 +67,13 @@ def test_obs_blocks_and_bounds():
         assert env.observation_space.shape == (33,)
         # 来球块(0:10)在基类界内; 历史块(10:30)每 5 维一行 [marker, hx, hy, lx, ly];
         # 对手块(30:33)形态正确
-        assert np.all(obs[:10] >= env.OBS_LOW[:10] - 1e-5)
-        assert np.all(obs[:10] <= env.OBS_HIGH[:10] + 1e-5)
+        # reset 即决分(发球落台后对手接空, 二跳/出界定胜负)时返回全零哨兵观测,
+        # 由下一拍 step 的 _pending_terminal 分支立刻给出终局; 哨兵无界内语义。
+        # 弹道取自全局 np.random, 该分支带随机性, 不能假设单次 reset 必然不决分。
+        sentinel = env._point_decided and np.allclose(obs, 0.0)
+        if not sentinel:
+            assert np.all(obs[:10] >= env.OBS_LOW[:10] - 1e-5)
+            assert np.all(obs[:10] <= env.OBS_HIGH[:10] + 1e-5)
         rows = obs[10:30].reshape(-1, 5)
         for row in rows:
             if np.allclose(row, 0.0, atol=1e-6):
@@ -149,5 +154,82 @@ def test_history_block_fills_after_exchanges():
                 saw_nonzero = True
                 break
         assert saw_nonzero, '3 次 reset 内历史块始终全零(发球交换未入账)'
+    finally:
+        env.close()
+
+
+def test_history_block_within_bounds_for_both_strikers():
+    """历史块按击球方局部系表达后, 两侧条目(击球点在己方/落点在对方)都应在观测界内。
+
+    回归: 此前条目按观测者系变换, 对手为击球方的条目 hy/ly 越界被裁剪成常数,
+    抹掉对手落点信息。现改为击球方系, 界(_HIST 口径)对两侧条目均成立。
+    """
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        env._exchange_history.clear()
+        # A 击球: 击球点在 A 半台(世界 -y), 落在 B 半台(世界 +y)
+        env._exchange_history.append({
+            'striker': 'A',
+            'hit': np.array([0.20, -0.80, 1.00], dtype=np.float32),
+            'land': np.array([-0.10, 0.75, 0.78], dtype=np.float32)})
+        # B 击球: 击球点在 B 半台(世界 +y), 落在 A 半台(世界 -y)
+        env._exchange_history.append({
+            'striker': 'B',
+            'hit': np.array([-0.15, 0.85, 1.00], dtype=np.float32),
+            'land': np.array([0.05, -0.70, 0.78], dtype=np.float32)})
+        for viewer in ('A', 'B'):
+            block = env._history_block(viewer)
+            lo = env.OBS_LOW[10:10 + len(block)]
+            hi = env.OBS_HIGH[10:10 + len(block)]
+            oob = np.where((block < lo - 1e-4) | (block > hi + 1e-4))[0]
+            assert oob.size == 0, (viewer, oob.tolist(), block[oob], lo[oob], hi[oob])
+    finally:
+        env.close()
+
+
+def test_hit_detection_registers_contact_and_continues_rally():
+    """拍触球必须被登记并推进回合(碰撞事件竞态回归)。
+
+    此前裁判 `_referee_tick` 先于挥拍 watch 路径消费碰撞转变事件并丢弃拍触球,
+    导致活回合中 `_hit_happened` 恒为假、`_on_paddle_contact` 从不触发、
+    `rally_count` 恒 0。修复后拍触球事件由裁判暂存、经 `_poll_collision_event`
+    返还 watch 路径。本测试用固定种子(确定性仿真, 同 gate A 约定)断言至少
+    一个回合出现登记的拍触球且 `rally_count` 推进到 >=1。
+
+    注: 发球位置取自全局 `np.random`(launch_ball), 不由 `reset(seed)` 的
+    gymnasium RNG 控制, 故每集前显式 `np.random.seed`, 与 gate A 同款处理。
+    """
+    env = CompetitiveRallyEnv(render_mode=None, verbose=False, launch_config=CFG)
+    env.opponent_policy = lambda obs: _deep_pick(obs, env, env.OPPONENT_SIDE)
+    trained = lambda obs: _deep_pick(obs, env, env.TRAINED_SIDE)
+    contact_fires = [0]
+    orig_cb = env._on_paddle_contact
+
+    def counted_cb(agent):
+        contact_fires[0] += 1
+        return orig_cb(agent)
+
+    env._on_paddle_contact = counted_cb
+    max_rally = 0
+    try:
+        for seed in (31, 34, 65, 70, 77):
+            contact_fires[0] = 0
+            np.random.seed(seed)
+            obs, _ = env.reset(seed=seed)
+            done, steps = False, 0
+            while not done and steps < 40:
+                act = (np.zeros(9, dtype=np.float32) if np.allclose(obs, 0.0)
+                       else trained(obs))
+                obs, r, term, trunc, info = env.step(act)
+                done = term or trunc
+                steps += 1
+            max_rally = max(max_rally, env.rally_count)
+            if env.rally_count >= 1:
+                assert contact_fires[0] >= 1, \
+                    'rally 推进但 _on_paddle_contact 未触发'
+                break
+        assert max_rally >= 1, \
+            '5 个固定种子内无回合推进到 >=1: 拍触球登记可能仍失效'
     finally:
         env.close()

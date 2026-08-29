@@ -501,8 +501,7 @@ class HittingEnvBase(gym.Env):
                 except p.error:
                     pass
             if watch_collision and not self._hit_happened:
-                event = self.server.check_and_record_collision(
-                    self.ball_id, self.scene_object_map)
+                event = self._poll_collision_event()
                 if self._is_active_paddle_hit(event, active_agent):
                     self._hit_happened = True
                     _, vel, _ = self._get_ball_state()
@@ -513,6 +512,16 @@ class HittingEnvBase(gym.Env):
 
     def _on_paddle_contact(self, agent):
         """拍触球钩子(v3/v4 空实现; V5 在此做违例检查与残差记录)。"""
+
+    def _poll_collision_event(self):
+        """挥拍期碰撞事件来源钩子。默认直读碰撞记录器, v3/v4 行为不变。
+
+        碰撞记录器基于状态转变投递事件: 接触起始帧只投递给第一个调用者。
+        V5 的物理裁判每个物理步先于挥拍路径检视事件, 若由裁判直接消费,
+        拍触球事件会丢失; V5 覆写本钩子, 裁判把拍触球事件暂存后在此返还。
+        """
+        return self.server.check_and_record_collision(
+            self.ball_id, self.scene_object_map)
 
     def _classify_flight_event(self, event, own):
         """把飞行中的碰撞事件翻译成 outcome; 无关事件返回 None。"""

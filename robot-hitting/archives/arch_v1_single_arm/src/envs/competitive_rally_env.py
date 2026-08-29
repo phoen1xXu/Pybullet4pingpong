@@ -168,6 +168,7 @@ class CompetitiveRallyEnv(HittingEnvBase):
         self._last_obs_oob = 0
         self._step_legal_strikes = 0
         self._step_faulty = False
+        self._pending_paddle_event = None  # 裁判暂存的拍触球事件: (仿真步号, 事件)
 
     def _open_exchange(self, striker):
         """开启一段飞行(发球或回球)。`striker` = 把球打过来的那一方。"""
@@ -193,17 +194,22 @@ class CompetitiveRallyEnv(HittingEnvBase):
     def _referee_tick(self):
         """物理裁判: 检视本步的碰撞/消失事件, 决定是否即时结束回合。
 
-        拍触球事件由基类 watch_collision 专属处理(见 `_on_paddle_contact`),
-        裁判只裁决球与台/网/地的互动。
+        碰撞记录器基于状态转变投递事件, 接触起始帧只投递给第一个调用者。
+        裁判每个物理步先于挥拍路径运行, 因此拍触球('robot')事件在此被
+        暂存而非消费丢弃, 交由挥拍 watch 路径经 `_poll_collision_event` 取回;
+        台/网/地事件由裁判直接裁决。
         """
         if self._point_decided or self.ball_id is None:
             return
         event = self.server.check_and_record_collision(
             self.ball_id, self.scene_object_map)
-        if event is not None and event.get('collided_with') != 'robot':
-            self._on_flight_event(event)
-            if self._point_decided:
-                return
+        if event is not None:
+            if event.get('collided_with') == 'robot':
+                self._pending_paddle_event = (self._sim_ticks, event)
+            else:
+                self._on_flight_event(event)
+                if self._point_decided:
+                    return
         pos, _, _ = self._get_ball_state()
         if pos is None:
             # 球被引擎移除(z<-1)而未决分: 等价于落低事件
@@ -211,6 +217,20 @@ class CompetitiveRallyEnv(HittingEnvBase):
             return
         if pos[2] < -0.1:
             self._on_ball_lost()
+
+    def _poll_collision_event(self):
+        """挥拍 watch 路径事件来源: 优先取裁判同拍暂存的拍触球事件。
+
+        只接受与当前物理步同拍暂存的事件, 跨拍残留视为无效(防止上回合
+        遗留事件串入)。无暂存时回退直读记录器(与基类一致)。
+        """
+        pending = self._pending_paddle_event
+        if pending is not None:
+            tick, event = pending
+            self._pending_paddle_event = None
+            if tick == self._sim_ticks:
+                return event
+        return super()._poll_collision_event()
 
     def _receiver(self):
         return self._other(self._striker) if self._striker is not None else None
@@ -229,6 +249,9 @@ class CompetitiveRallyEnv(HittingEnvBase):
             return
 
     def _on_table_contact(self, event):
+        # 发球/回球在飞行中必然有击球方; striker 为 None 属防御性不可达分支
+        if self._striker is None:
+            return
         lp = np.array(event['position'], dtype=np.float32)
         if self._exchange_land_world is None:
             self._exchange_land_world = lp
@@ -317,10 +340,9 @@ class CompetitiveRallyEnv(HittingEnvBase):
         self._last_flight_class = (self._flight_class
                                    if self._flight_class is not None else 'X')
         if self._pending_entry is not None and self._pending_entry['land'] is None:
-            # 落点未记录的拍随事件落定(取事件位置, 无则置中)
-            land = self._exchange_land_world
-            self._pending_entry['land'] = (land if land is not None
-                                           else np.array([0.0, 0.0, 0.0]))
+            # 落点随事件落定; 无触台事件(触网/直接落地)则保持 None,
+            # 由历史块以零向量编码缺失, 不伪造台中心坐标
+            self._pending_entry['land'] = self._exchange_land_world
 
     # ==================================================================
     # 拍触球: 违例检查 + 交接 + 残差记录
@@ -375,12 +397,16 @@ class CompetitiveRallyEnv(HittingEnvBase):
         block = np.zeros(self.HISTORY_WINDOW * _HIST_PER, dtype=np.float32)
         entries = list(self._exchange_history)[-self.HISTORY_WINDOW:]
         for i, e in enumerate(entries):
-            hit_l = (self._world_to_local(agent, e['hit'])
+            # 条目在【击球方】局部系表达: 击球点在击球方半台、落点在对方半台,
+            # 与观测界(_HIST_LO/_HIST_HI 按击球方口径设定)一致; 观测者是谁不影响
+            # 条目数值, 击球方由 marker 位区分。这样两侧条目都不会越界。
+            striker = e['striker']
+            hit_l = (self._world_to_local(striker, e['hit'])
                      if e['hit'] is not None else np.zeros(3, dtype=np.float32))
-            land_l = (self._world_to_local(agent, e['land'])
+            land_l = (self._world_to_local(striker, e['land'])
                       if e['land'] is not None else np.zeros(3, dtype=np.float32))
             base = i * _HIST_PER
-            block[base] = 1.0 if e['striker'] == agent else 0.0
+            block[base] = 1.0 if striker == agent else 0.0
             block[base + 1] = hit_l[0]
             block[base + 2] = hit_l[1]
             block[base + 3] = land_l[0]
@@ -425,9 +451,10 @@ class CompetitiveRallyEnv(HittingEnvBase):
                     'agent': self.TRAINED_SIDE, 'rally': self.rally_count,
                     'serve': self._serve_agent}
             # 对手回合后球权必须真实回到我方半台(对手挥空时防"过期球"观测)
-            point = self._wait_ball_into_half(self.TRAINED_SIDE)
+            self._wait_ball_into_half(self.TRAINED_SIDE)
             if self._point_decided:
-                self._pending_terminal = (self._other(point[1]), point[0])
+                self._pending_terminal = (self._other(self._point_loser),
+                                          self._point_outcome)
                 return np.zeros(self.observation_space.shape, dtype=np.float32), {
                     'agent': self.TRAINED_SIDE, 'rally': self.rally_count,
                     'serve': self._serve_agent}
@@ -444,7 +471,7 @@ class CompetitiveRallyEnv(HittingEnvBase):
         return self.launcher.launch_ball(mirror_y=(receiver == 'B'))
 
     def _wait_ball_into_half(self, agent):
-        """空转到球进入 agent 半台。期间裁判持续裁决; 返回 None 或 (outcome, loser)。
+        """空转到球进入 agent 半台。期间裁判持续裁决; 返回 (outcome, loser) 或 None。
         仅用于对手回合之后: 对手挥空时球仍在出界飞行, 训练方不能用"过期球"观测。"""
         sign = self._own_side_sign(agent)
         for _ in range(self.WAIT_MAX_STEPS):
@@ -455,8 +482,9 @@ class CompetitiveRallyEnv(HittingEnvBase):
             pos, _, _ = self._get_ball_state()
             if pos is not None and pos[1] * sign > 0:
                 return None
-        # 超时未入界也未决分: 防御性判击球方失误
-        return ('hit_but_no_land', self._striker)
+        # 超时未入界也未决分: 防御性判击球方失误, 当场落定 _point_decided
+        self._decide_point('hit_but_no_land', self._striker)
+        return (self._point_outcome, self._point_loser)
 
     def step(self, action):
         self.step_count += 1
