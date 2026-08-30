@@ -1,0 +1,287 @@
+#src/fidelity_controller.py
+"""ABB 保真控制接口: 独立封装, 供调整/改写后的训练环境直接接入。
+
+定位: 控制器层的独立交付物。不 import 任何 env 模块、不依赖 RobotController,
+自带三件能力:
+  1. 逐轴位置环驱动, 速度/力矩钳制取自 drive profile(physics_profiles.py)
+  2. 轴速感知插值调度: 目标速度本身不超轴限速(执行侧硬钳制的诚实路径)
+  3. 挥拍三段(approach/swing/follow)拼接规划
+
+默认行为由 profile 决定; legacy profile(max_velocity=None)下插值不缩放,
+逐轴驱动参数与主线 RobotController 写死值一致 —— 两轨并存, 主线零改动。
+
+用法示意(未来 env 接入):
+    ctrl = FidelitySwingController(robot_id, cid)
+    plan = ctrl.plan_linear(q_start, q_end, num_steps)
+    for i in range(plan.steps):
+        ctrl.set_joint_positions(plan.targets[i])
+        ...  # env 自己的物理步与裁决
+"""
+from dataclasses import dataclass
+import math
+from typing import List, Optional, Tuple, Union
+
+import numpy as np
+import pybullet as p
+
+from src.physics_profiles import JointDriveProfile, resolve_profile
+
+
+@dataclass
+class PlanResult:
+    """一段插值计划: 目标序列(每行一个 8 关节位姿)与元信息。
+
+    exceeded_requested: 请求步数下目标速度会超轴限速, 已按轴速自动拉长。
+    """
+    targets: np.ndarray        # (N, 8), 行序 = [y_slide, x_slide, joint2..joint7]
+    exceeded_requested: bool
+
+    @property
+    def steps(self) -> int:
+        return int(self.targets.shape[0])
+
+
+class FidelitySwingController:
+    """ABB 保真控制器: 逐轴钳制位置环 + 轴速感知插值调度。
+
+    joint 布局: 8 自由度为 2 滑轨 + 6 臂关节, 顺序与 URDF 可动关节一致
+    (同主线 RobotController 的划分: 前 2 滑轨, 后 6 臂)。
+
+    Args:
+        robot_id: loadURDF 返回的机器人体 id。
+        physics_client_id: pybullet 客户端 id。
+        sim_time_step: 物理步长(插值调度按此折算每步时间)。
+        profile: profile 名或 JointDriveProfile。默认 abb_fidelity_v1;
+                 传 "legacy" 或 LEGACY_PROFILE 得到与主线写死驱动参数一致的
+                 无钳制行为(插值不缩放)。
+    """
+
+    def __init__(self, robot_id, physics_client_id, sim_time_step=1.0 / 240.0,
+                 profile: Union[str, JointDriveProfile] = "abb_fidelity_v1"):
+        self.robot_id = robot_id
+        self.client_id = physics_client_id
+        self.sim_time_step = sim_time_step
+        self.profile = resolve_profile(profile)
+
+        movable = [j for j in range(p.getNumJoints(
+                        robot_id, physicsClientId=self.client_id))
+                   if p.getJointInfo(robot_id, j,
+                                     physicsClientId=self.client_id)[2]
+                   in (p.JOINT_PRISMATIC, p.JOINT_REVOLUTE)]
+        if len(movable) < 8:
+            raise ValueError(f"URDF 可动关节数 {len(movable)} < 8, 不是 2滑轨+6臂布局")
+        self.slider_joint_indices = movable[:2]
+        self.arm_joint_indices = movable[2:8]
+        self.controllable_joint_indices = movable[:8]
+        self.joint_names = [
+            p.getJointInfo(robot_id, j, physicsClientId=self.client_id)[1].decode()
+            for j in self.controllable_joint_indices
+        ]
+
+    # ------------------------------------------------------------------
+    # 1) 关节驱动(逐轴位置环, 速度/力矩钳制自 profile)
+    # ------------------------------------------------------------------
+    def get_joint_states(self):
+        """返回 (位置, 速度) 两个 8 维 float 数组, 顺序 = joint_names。"""
+        states = p.getJointStates(self.robot_id, self.controllable_joint_indices,
+                                  physicsClientId=self.client_id)
+        return (np.array([s[0] for s in states], dtype=float),
+                np.array([s[1] for s in states], dtype=float))
+
+    def set_joint_positions(self, target_positions) -> None:
+        prof = self.profile
+        if len(target_positions) != len(self.controllable_joint_indices):
+            raise ValueError(
+                f"目标位姿长度 {len(target_positions)} != "
+                f"可动关节数 {len(self.controllable_joint_indices)}")
+        for i, (j, tq) in enumerate(
+                zip(self.controllable_joint_indices, target_positions)):
+            kwargs = dict(
+                bodyUniqueId=self.robot_id, jointIndex=j,
+                controlMode=p.POSITION_CONTROL, targetPosition=float(tq),
+                force=prof.max_force[i], positionGain=prof.kp[i],
+                velocityGain=prof.kd[i], physicsClientId=self.client_id)
+            if prof.max_velocity is not None:
+                kwargs["maxVelocity"] = prof.max_velocity[i]
+            p.setJointMotorControl2(**kwargs)
+
+    # ------------------------------------------------------------------
+    # 2) 轴速/加速度感知插值调度(P3-1: 梯形速度剖面)
+    # ------------------------------------------------------------------
+    def feasible_steps(self, q_start, q_end, v_start=None, v_end=None):
+        """满足各轴 |Δq|/Δt <= vmax(且梯形剖面对 amax 可行的最短物理步数。
+
+        v_start/v_end 为该轴段首尾速度(默认静止); 无加速度限制的 profile
+        (max_accel=None)退化为纯轴速口径(None=不钳)。
+        """
+        vmax = self.profile.max_velocity
+        if vmax is None:
+            return None
+        v0 = np.zeros(8) if v_start is None else np.asarray(v_start, float)
+        v1 = np.zeros(8) if v_end is None else np.asarray(v_end, float)
+        dq = np.asarray(q_end, float) - np.asarray(q_start, float)
+        amax = self.profile.max_accel
+        min_t = 0.0
+        for j in range(8):
+            if amax is None:
+                need = abs(dq[j]) / (vmax[j] * self.sim_time_step)
+                min_t = max(min_t, need * self.sim_time_step)
+            else:
+                t = _min_segment_time(abs(dq[j]), abs(v0[j]), abs(v1[j]),
+                                      vmax[j], amax[j])
+                min_t = max(min_t, t)
+        return max(1, int(math.ceil(min_t / self.sim_time_step)))
+
+    def plan_linear(self, q_start, q_end, num_steps: int,
+                    v_start=None, v_end=None) -> PlanResult:
+        """梯形速度剖面的一段插值; 请求时长不足时按轴速/轴加速度拉长。
+
+        每轴在公共时长内做梯形剖面(加速-匀速-减速, 峰值 ≤ vmax、斜率 ≤ amax),
+        段首尾速度由 v_start/v_end 约束(默认静止起止; None=自由端)。
+        无加速度限制的 profile(max_accel=None)退化为纯线性插值(legacy 语义)。
+        """
+        num_steps = max(1, int(num_steps))
+        q0 = np.asarray(q_start, float)
+        q1 = np.asarray(q_end, float)
+        vmax = self.profile.max_velocity
+        amax = self.profile.max_accel
+        if amax is None or vmax is None:
+            return self._plan_linear_naive(q0, q1, num_steps)
+
+        v0 = np.zeros(8) if v_start is None else np.asarray(v_start, float)
+        v1 = np.zeros(8) if v_end is None else np.asarray(v_end, float)
+        dq = q1 - q0
+
+        t_min = 0.0
+        for j in range(8):
+            t_j = _min_segment_time(abs(dq[j]), abs(v0[j]), abs(v1[j]),
+                                    vmax[j], amax[j])
+            t_min = max(t_min, t_j)
+        t_req = num_steps * self.sim_time_step
+        exceeded = bool(float(t_min) > t_req + 1e-12)
+        T = max(t_min, t_req)
+        N = int(math.ceil(T / self.sim_time_step))
+        t_grid = (np.arange(N) + 1.0) / N * T   # 末步=全行程(与旧语义一致)
+
+        targets = np.empty((N, 8))
+        for j in range(8):
+            d_j = abs(dq[j])
+            if d_j <= 1e-9:
+                # 零位移轴: 静态保持(不参与梯形, 避免剖面退化)
+                targets[:, j] = q0[j]
+                continue
+            prof = _ab_profile(d_j, abs(v0[j]), abs(v1[j]),
+                               vmax[j], amax[j], T)
+            if prof is None:
+                # 时间不足的边界: 退化为线性(保守安全)
+                targets[:, j] = q0[j] + (dq[j]) * (t_grid / T)
+                continue
+            vpk, ta, tc, td = prof
+            for i, t in enumerate(t_grid):
+                targets[i, j] = q0[j] + (_ab_pos(abs(v0[j]), vpk, ta, tc, td,
+                                                 amax[j], t)
+                                         if dq[j] >= 0 else
+                                         -_ab_pos(abs(v0[j]), vpk, ta, tc, td,
+                                                  amax[j], t))
+        return PlanResult(targets=targets, exceeded_requested=exceeded)
+
+    def _plan_linear_naive(self, q0, q1, num_steps):
+        """无加速度限制: 原线性插值 + 轴速拉长(兼容 legacy 语义)。"""
+        min_steps = None
+        if self.profile.max_velocity is not None:
+            min_steps = self.feasible_steps(q0, q1)
+        exceeded = False
+        if min_steps is not None and min_steps > num_steps:
+            num_steps, exceeded = min_steps, True
+        progress = (np.arange(num_steps) + 1.0) / num_steps
+        return PlanResult(targets=q0 + (q1 - q0) * progress[:, None],
+                          exceeded_requested=exceeded)
+
+    def plan_swing(self, q_pre, q_hit, q_post,
+                   half_swing_steps: int) -> PlanResult:
+        """挥拍两段拼接: swing(q_pre→q_hit)+follow(q_hit→q_post), 轴速/加速度感知。
+
+        swing 段末速自动衔接给 follow 段首速(速度连续); 段内梯形剖面。
+        approach 段由调用方自行 plan_linear 拼在结果之前。
+        """
+        seg_swing = self.plan_linear(q_pre, q_hit, half_swing_steps)
+        if seg_swing.steps >= 2:
+            v_hit = (seg_swing.targets[-1] - seg_swing.targets[-2]) / \
+                self.sim_time_step
+        else:
+            v_hit = np.zeros(seg_swing.targets.shape[1])
+        seg_follow = self.plan_linear(q_hit, q_post, half_swing_steps,
+                                      v_start=v_hit)
+        return PlanResult(
+            targets=np.vstack([seg_swing.targets, seg_follow.targets]),
+            exceeded_requested=seg_swing.exceeded_requested
+            or seg_follow.exceeded_requested)
+
+    def plan_three_phase(self, q_current, q_pre, q_hit, q_post,
+                         approach_steps: int, half_swing_steps: int) -> PlanResult:
+        """approach(回位, 不缩放)+swing+follow 的完整挥拍轨迹一键规划。"""
+        seg_approach = self.plan_linear(q_current, q_pre, approach_steps)
+        seg_swing = self.plan_swing(q_pre, q_hit, q_post, half_swing_steps)
+        return PlanResult(
+            targets=np.vstack([seg_approach.targets, seg_swing.targets]),
+            exceeded_requested=seg_approach.exceeded_requested
+            or seg_swing.exceeded_requested)
+
+# ------------------------------------------------------------------
+# 梯形速度剖面辅助(单轴, 单调位移; 起止速度绝对值口径)
+# 最短时间最优剖面: 加速(amax) → 匀速(vmax) → 减速(amax)。
+# 解析推导: d = vpk·T + (vpk(v0+v1) − v0² − v1²)/(2·amax), 解得 vpk。
+# ------------------------------------------------------------------
+def _min_segment_time(d, v0, v1, vmax, amax):
+    """位移 d(>0)、初速 v0、末速 v1、限速 vmax、限加速度 amax 的最短时长。
+
+    三角剖面(不达限速): vpk² = amax·d + (v0²+v1²)/2, T = (2·vpk−v0−v1)/amax;
+    超限速则梯形(峰 vmax)。
+    """
+    if d <= 0.0:
+        return 0.0
+    vpk = math.sqrt(max(0.5 * (v0 * v0 + v1 * v1) + amax * d, 0.0))
+    if vpk <= vmax:
+        return (2.0 * vpk - v0 - v1) / amax
+    ta = (vmax - v0) / amax
+    td = (vmax - v1) / amax
+    tc = (d - 0.5 * (v0 + vmax) * ta - 0.5 * (vmax + v1) * td) / vmax
+    return ta + tc + td
+
+
+def _ab_profile(d, v0, v1, vmax, amax, T):
+    """给定公共时长 T 的梯形剖面, 返回 (vpk, ta, tc, td); 不可行返回 None。
+
+    面积守恒方程: vpk² − (amax·T + v0 + v1)·vpk + (amax·d + (v0²+v1²)/2) = 0,
+    取较小根(慢剖面); 过 vmax 时钳制后若匀速段为负视为不可行。
+    """
+    b = amax * T + v0 + v1
+    c = amax * d + 0.5 * (v0 * v0 + v1 * v1)
+    disc = b * b - 4.0 * c
+    if disc < 0.0:
+        return None
+    vpk = 0.5 * (b - math.sqrt(max(disc, 0.0)))
+    vpk = min(max(vpk, 0.0), vmax)
+    ta = max(0.0, (vpk - v0) / amax)
+    td = max(0.0, (vpk - v1) / amax)
+    tc = T - ta - td
+    if tc < 0.0:
+        return None
+    return vpk, ta, tc, td
+
+
+def _ab_pos(v0, vpk, ta, tc, td, amax, t):
+    """梯形剖面在时刻 t 的位移(从 v0 起, 沿正方向), 越过减速段末端后 clamp 到位。"""
+    if t < ta:
+        return v0 * t + 0.5 * amax * t * t
+    t2 = t - ta
+    if t2 < tc:
+        return v0 * ta + 0.5 * amax * ta * ta + vpk * t2
+    t3 = t - ta - tc
+    if t3 >= td:
+        # N=ceil(T/dt) 使采样末帧可能晚于剖面到达时刻 → 保持终点(避免过冲)
+        total = (v0 * ta + 0.5 * amax * ta * ta + vpk * tc
+                 + vpk * td - 0.5 * amax * td * td)
+        return total
+    return v0 * ta + 0.5 * amax * ta * ta + vpk * tc \
+        + (vpk * t3 - 0.5 * amax * t3 * t3)

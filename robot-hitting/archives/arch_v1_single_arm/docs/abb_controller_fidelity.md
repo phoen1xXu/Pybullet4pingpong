@@ -1,0 +1,104 @@
+# ABB 控制器层保真度改进清单
+
+- 状态: **P3-1 梯形速度剖面完成**(2026-08-30): profile 带 max_accel(杠杆+保守系数 2), 插值梯形化, TCP 144 校验通过; P2-2 并行 URDF 完成; 接口(V1)交付, 全套 54 项测试通过
+- 关键结论: 腕部 5/2.9 N·m 力钳的落地形态 = **规划层加速度限制**(电机饱和在 pybullet 位置环/速度环下均不可行, 静态力钳仍真实生效); 并行 URDF 必须 flags=URDF_USE_INERTIA_FROM_FILE 加载
+- 范围: 控制器层与参数体系, 不动训练层面; 主线 `RobotController`/env 一字未改
+- 依据: `E:\2506\PDFs\ABB\3HAC064993 PS IRB 1100-en.pdf`(产品规格, 权威)、`IRB-1100-Presentation_Rev.B`、`IRB1100_datasheet.pdf`
+- 结论基线: 仿真臂 = ABB IRB 1100 4/0.475 型号; URDF 六轴限位/最大轴速与文档逐项精确一致(2026-08-30 核对)
+
+## 0. 定位(2026-08-30 重定)
+
+**交付物是一套独立封装的新版控制接口**, 供后续调整/改写训练环境时直接接入; 不是对现有 env/RobotController 打补丁。接口特性:
+
+- 自包含: 关节识别、逐轴位置环驱动、轴速感知插值调度全部内置, 不 import 任何 env 模块
+- 双 profile 并存: `legacy` 与主线写死驱动参数逐比特一致; `abb_fidelity_v1` 走 ABB 规格
+- 主线零改动: `RobotController`/三套 env/`hitting_env_base` 均未触碰(删除了早先的 profile 透传试验性改动)
+- 测试全在独立小世界: 不依赖 env, 见 `src/tests/test_fidelity_controller.py`
+
+接入示意(未来 env 改写时):
+
+```python
+ctrl = FidelitySwingController(robot_id, cid, profile="abb_fidelity_v1")
+plan = ctrl.plan_three_phase(q_current, q_pre, q_hit, q_post,
+                             approach_steps=80, half_swing_steps=17)
+for i in range(plan.steps):
+    ctrl.set_joint_positions(plan.targets[i])
+    ...  # env 自己的物理步与裁决(球/碰撞监视归 env)
+```
+
+## 1. 接口能力(均已落地)
+
+`src/fidelity_controller.py` — `FidelitySwingController`, 8 自由度(2 滑轨 + 6 臂):
+
+| 能力 | 方法 | 说明 |
+|---|---|---|
+| 关节状态读取 | `get_joint_states()` | (位置, 速度), 顺序 = `joint_names` |
+| 逐轴位置环驱动 | `set_joint_positions(q)` | 逐关节 `setJointMotorControl2`, kp/kd/force/maxVelocity 自 profile |
+| 轴速可行步数 | `feasible_steps(q0, q1)` | `ceil(Δq / (vmax·dt))`, 无钳 profile 返回 None |
+| 线性插值调度 | `plan_linear(q0, q1, n)` | 请求步数不足时按轴速自动拉长(`exceeded_requested` 标记) |
+| 挥拍三段拼接 | `plan_swing(q_pre, q_hit, q_post, half_steps)` | swing/follow 各自轴速缩放 |
+| 完整挥拍规划 | `plan_three_phase(cur, pre, hit, post, ap, half)` | approach(不缩放)+swing+follow 一键 |
+
+`src/physics_profiles.py` — `JointDriveProfile` dataclass + 注册表: `legacy`(全等主线写死值) / `abb_fidelity_v1`(轴速 = ABB 表 [460, 380, 280, 560, 420, 750]°/s ↔ URDF 字段; 滑轨 2/4 m/s).
+
+## 2. 已验证行为(测试证据)
+
+### 2.1 插值调度 = 目标侧钳制, 主轴执行侧完全贴合
+
+任意大步阶下, 计划轨迹每步目标速度 ≤ 各轴限速(数学断言, 20 组随机)。物理执行挥拍(先 approach 80 步到位): **各轴实际峰值转速 ≤ ABB 上限 ×1.05** —— 主轴与腕部都成立(默认 profile 腕部力为名义值)。
+
+注意: 插值调度要求调用方先 approach/settle 到位再发大步阶(与主线 env 流程一致); 从零位姿瞬时发大步阶会以巨大位置误差喂给 PD, 属人为放大, 不在语义内。
+
+### 2.2 legacy 分支逐比特不变
+
+`legacy` profile 与主线 `setJointMotorControlArray` 写死参数(kp/kd/force)全等; 插值不缩放; 物理对照实验证明同场景下 legacy 轴速可远超 ABB 上限(~2 倍以上), 而 fidelity 受钳。
+
+## 3. 边界结论(2026-08-30 完整证据链)
+
+### 3.1 腕部极限环根因 = URDF 惯量标定错误(已定位, 已有修复验证)
+
+曾把 ABB 轴4/5=5.0、轴6=2.9 N·m 放进位置环后腕部失控(bang-bang 极限环, 实测恒 ~4900-5200°/s)。逐层排除后因果链闭环:
+
+1. **腕链有效惯量过小**: 恒定 0.1 N·m 沿 joint6 轴施加, 40 步(0.167 s)内即被加速到 pybullet 速度上限 100 rad/s → 实测有效 I ≈ 3e-5 kg·m²; 而该轴要转动的拍子(0.2 kg, 半径 ~0.1 m)物理惯量至少 ~0.001 kg·m², **差约 30 倍**。URDF 给出的腕链惯性张量(link6/ee_link ~0.0001-0.0005)本身远低于实物, 且 ee_link 惯性张量触发 `Bad inertia tensor ... setting inertia to zero`(importer 清零)。
+2. 5 N·m 对如此小的惯量是"超强": α = 5/3e-5 ≈ 1.6e5 rad/s² → 单物理步(1/240 s)Δv ≈ 667 rad/s, 位置环误差符号每步翻转 → 饱和力满幅交替 → 极限环。贪增益扫描/(kp, kd) 全部无效、VELOCITY_CONTROL/阻尼注入无效, 均被此覆盖。
+3. **修复验证**: 运行时把腕链惯量提高到 0.002 kg·m²(changeDynamics 注入, 与拍子几何相符), 同样 5 N·m + maxVelocity 560°/s 的位置环: 刹停收敛到 0°/s, 阶跃(0.5 rad)峰值仅 63°/s、147 步到位 —— 力矩钳与轴速钳全部真实生效。
+4. **结论**: 控制器参数无错; 腕部力钳落地的前置 = 并行 URDF 惯性/质量标定(见 §4 P2-2)。此前的"maxVelocity 需求侧突破""腕部 5730°/s"等旧结论回归本根因, 主轴(惯量正常、力充足)行为一直正确。
+
+### 3.2 规划层加速度限制(P3-1, TCP 144 m/s² 落地)
+
+- **TCP 144 派生轴加速度**: 杠杆静态 r_j(q=0 姿态到拍心: 0.644/0.560/0.531/0.346/0.213/0.166 m) → α_j=144/r_j 单轴口径; **多轴同挥时 TCP 切向分量叠加实测超限(188 m/s²)→ 系数 2 保守化**(111.5/128.5/135.5/208/337.5/433 rad/s²), 双轴同挥 FK 校验通过(≤144×1.15, 滑轨 72 m/s²)。
+- **梯形剖面实现坑**(均已修并测试): (a) 三角剖面最短时长公式含 v0≠0 时用积分式 (2vpk−v0−v1)/amax, 错误线性化会低估时长致公共 T 过短 → 判别式<0 → fallback 线性 → 首帧速度跳变放大到 TCP; (b) N=ceil(T/dt) 末帧晚于剖面到达点 → 位置过冲 → _ab_pos 减速段末端 clamp 到总位移; (c) 零位移轴线输出静态目标(否则梯形退化 vpk→0); (d) 段间速度衔接: follow 段 v_start=swing 末速; (e) FK 校验必须 computeForwardKinematics=1(pybullet 默认返回缓存姿态, 曾产生 640 m/s² 伪尖峰)。
+- **legacy 语义不变**: max_accel=None → 原线性插值 + 轴速拉长(测试锁定)。
+
+### 3.3 pybullet 3.2.7(Windows)底层事实
+
+- **URDF `<dynamics damping/friction>` 不被读取**: 极简与同构写法均验证 getDynamicsInfo damping=0(关节摩擦需运行时/驱动侧实现)。
+- **惯性张量解析敏感**: 极小张量或缺失 rpy 的 origin 可能触发 importer 清零(`Bad inertia tensor` / `No inertial data` 警告); 三角不等式不过也报 bad(handle 平移项只加 izz 曾触发)。
+- **`VELOCITY_CONTROL` 的 `force=0` 语义 = 不限力**(非关 motor), 轻惯量下会向目标速度强力追逐, 探测脚本易被污染。
+- 主轴(link2-5 惯量正常 + force 充足)验证: 位置环 + 插值调度后执行侧峰值 ≤ ABB 上限 ×1.05, 结论不受腕部问题影响。
+
+## 4. 待办
+
+| 项 | 内容 | 状态 |
+|---|---|---|
+| P2-2 | **并行 URDF 标定**: 已完成 —— `combined_robot_paddle_fidelity.urdf`(生成器 `tools/make_fidelity_urdf.py`): 质量 21.1 kg、腕链惯量按拍子几何预埋平移项、修 ee_link 坏写法(izz="1.6e-0"→1e-4)、FK 几何不变(已验); **加载必须 flags=URDF_USE_INERTIA_FROM_FILE**(默认 flags 下 Bullet 改写惯量) | ✅ |
+| P3-1 | 腕部 5/2.9 N·m 力钳的正确形态 = **规划层加速度限制**(非电机饱和): 位置环饱和→极限环、速度环小力→45 rad/s 平台(均实测); ABB "允许扭矩"是结构强度口径, 伺服内环力矩能力更足 | ✅ 2026-08-30 |
+| P2-1 | 速度控制模式(`VELOCITY_CONTROL`, force 充足时轴速钳精确)与 IK 模式(`solve_ik`)接口化 | 下一版, 未动工 |
+| P1-3 | 摩擦/阻尼: URDF 读取失效 → 驱动侧注入(随 P3-1 规划层一并) | 待做 |
+| P2-5 | 轴6 出厂默认 ±242°(URDF 模型层, 超范围) | 记录, 默认不做 |
+
+## 附录A 单臂 env 挥拍目标被闲置臂 hold 覆盖(主线级隐患, 待决策)
+
+- 现象: 单臂 env(`SingleArmHittingEnv`)下, `_execute_joint_interp` 内每步先 `set_joint_positions(挥拍目标)`, 随后 `_hold_ready(idle_agent)` 以 READY_POSE([0]*8) 覆盖同一台机器人的 8 关节目标 → 实测挥拍期间手臂完全不动(全部关节峰值 0°/s, outcome=missed); 屏蔽 `_hold_ready` 后同一动作真实挥动(j2-j7 峰值 512~1055°/s)。
+- 根因: `_execute_joint_interp` 的闲置臂回位逻辑(PATCH 2, 为 v4 双臂引入)只适合多臂 env; 单臂 env `_active_agent()='A'` 使 idle='B', `_get_controller('B')` 返回同一台机器人 → 覆盖自拍。
+- 影响面: 当前代码下任何走 HittingEnvBase.step 的单臂评估(eval_target_response.py / eval_generalization.py, Stage 0-3 权重)挥拍目标会被清零; v4 双臂/对抗 env 的 controller_a/b 分离, 不受影响。该缺陷在 env 基类抽取(commit 2330522)后存在。
+- 处置建议(未执行, 等用户拍板): 单臂 env 将 idle 回位跳过(如 `_hold_ready` 仅在存在另一台机器人时生效)。属主线变更, 需单独确认后再动。
+
+## 5. 明确不做
+
+- 训练脚本 / 权重 / `runs/` 血缘
+- URDF 臂质量(21.1 kg 口径)、几何臂长复核(0.475 与 0.58 混搭疑点)
+- 重复定位 0.01 mm / 路径精度 1.03 mm 噪声建模
+- TCP 加速度 144 m/s² 规划级约束(插值调度的时间缩放隐含覆盖)
+- 过温保护、ISO 10218 停止距离、气路/IO 接口
+- 腕部 5/2.9 N·m 作为电机饱和钳(位置环/速度环均不可行, 实测; 正确形态 = P3-1 规划层加速度限制)

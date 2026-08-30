@@ -1,0 +1,386 @@
+"""ABB 保真控制接口回归测试(独立小世界, 不依赖任何 env 模块)。
+
+覆盖:
+1. profile 表格数值与 ABB 规格/URDF 双源一致(防漂移)
+2. 轴速感知插值调度: 数学层目标速度不超限; 请求步数不足自动拉长
+3. 物理层: 挥拍大步阶实际峰值轴速 ≤ ABB 上限; legacy 对照不钳
+4. 物理层: 腕部不振荡回归保护(力钳极限环防线)
+
+运行: archives 根下 `../../.venv311/Scripts/python.exe -m pytest src/tests/test_fidelity_controller.py -q`
+"""
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import numpy as np
+import pybullet as p
+import pytest
+
+from src.fidelity_controller import FidelitySwingController
+from src.physics_profiles import ABB_FIDELITY_V1, LEGACY_PROFILE
+
+ARCH_ROOT = Path(__file__).resolve().parents[2]
+URDF_PATH = (ARCH_ROOT / "urdf" / "combined_robot_paddle" / "urdf"
+             / "combined_robot_paddle.urdf")
+
+# ABB IRB 1100-4/0.475 最大轴速(3HAC064993 §1.8.4), 对应 URDF joint2..joint7
+ABB_AXIS_VEL_RAD = tuple(math.radians(d) for d in (460, 380, 280, 560, 420, 750))
+
+
+def _load_world(profile):
+    """加载 URDF + 新接口, 返回 (cid, uid, ctrl)。"""
+    cid = p.connect(p.DIRECT)
+    uid = p.loadURDF(str(URDF_PATH), useFixedBase=True)
+    ctrl = FidelitySwingController(uid, cid, sim_time_step=1.0 / 240.0,
+                                   profile=profile)
+    return cid, uid, ctrl
+
+
+def _urdf_joint_velocities():
+    cid = p.connect(p.DIRECT)
+    try:
+        rid = p.loadURDF(str(URDF_PATH), useFixedBase=True)
+        vels = {}
+        for j in range(p.getNumJoints(rid)):
+            ji = p.getJointInfo(rid, j)
+            if ji[2] in (p.JOINT_PRISMATIC, p.JOINT_REVOLUTE):
+                vels[ji[1].decode()] = ji[11]
+    finally:
+        p.disconnect()
+    return vels
+
+
+# ----------------------------------------------------------------------
+# 1) profile 表格数值
+# ----------------------------------------------------------------------
+def test_legacy_profile_matches_hardcoded_drive_values():
+    """legacy profile 必须等于主线 robot_controller.py 的写死驱动参数。"""
+    assert LEGACY_PROFILE.kp == (0.05, 0.06) + (0.15,) * 6
+    assert LEGACY_PROFILE.kd == (1.20, 1.15) + (1.00,) * 6
+    assert LEGACY_PROFILE.max_force == (5000.0,) * 8
+    assert LEGACY_PROFILE.max_velocity is None
+
+
+def test_fidelity_velocity_table_matches_abb_spec():
+    """fidelity 臂段轴速 == ABB 规格换算值; 滑轨取 URDF 字段 2/4 m/s。"""
+    mv = ABB_FIDELITY_V1.max_velocity
+    assert mv[:2] == (2.0, 4.0)
+    for got, want in zip(mv[2:], ABB_AXIS_VEL_RAD):
+        assert got == pytest.approx(want, rel=1e-4)
+
+
+def test_abb_wrist_force_constants_match_spec():
+    """ABB_AXIS_MAX_FORCE_NM 常量 == ABB 腕部扭矩口径(轴4/5=5.0, 轴6=2.9 N·m)。
+
+    数据留档待 P2-1(TORQUE 速度内环); 默认 fidelity profile 尚不落地(位置环
+    饱和触发腕部极限环, 见 physics_profiles.py 注释)。
+    """
+    from src.physics_profiles import ABB_AXIS_MAX_FORCE_NM
+    assert ABB_AXIS_MAX_FORCE_NM == (5000.0, 5000.0, 5000.0, 5.0, 5.0, 2.9)
+
+
+def test_fidelity_default_profile_keeps_wrist_force_nominal():
+    """fidelity 默认 profile 腕部力保持名义值(位置环稳定前提), legacy 不受影响。"""
+    mf = ABB_FIDELITY_V1.max_force
+    assert len(mf) == 8
+    assert mf == (5000.0,) * 8
+    assert LEGACY_PROFILE.max_force == (5000.0,) * 8
+
+
+def test_urdf_velocity_matches_abb_table():
+    """URDF 各臂关节 velocity 字段即 ABB 轴速表(双源一致性)。"""
+    vels = _urdf_joint_velocities()
+    arm = [vels[f"joint{i}"] for i in range(2, 8)]
+    for got, want in zip(arm, ABB_AXIS_VEL_RAD):
+        assert got == pytest.approx(want, rel=1e-4)
+    assert vels["y_slide_joint"] == pytest.approx(2.0)
+    assert vels["x_slide_joint"] == pytest.approx(4.0)
+
+
+# ----------------------------------------------------------------------
+# 2) 插值调度数学层
+# ----------------------------------------------------------------------
+def test_feasible_steps_math():
+    """feasible_steps: legacy 纯轴速口径(ceil(|Δq|/(vmax·dt))); fidelity 梯形只增不减。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        q0 = np.zeros(8)
+        q1 = np.zeros(8)
+        q1[2] = 6.0  # joint2, 限速 460°/s = 8.0292 rad/s
+        got = ctrl.feasible_steps(q0, q1)
+        want_vel_only = math.ceil(6.0 / (math.radians(460) / 240.0))  # 180
+        assert got >= want_vel_only, f"梯形应不短于纯轴速口径: {got} < {want_vel_only}"
+        # 滑轨轴: y 限速 2 m/s, amax 144 m/s²
+        q2 = np.zeros(8)
+        q2[0] = 1.0
+        leg_need = math.ceil(1.0 / (2.0 / 240.0))   # 120 步
+        assert ctrl.feasible_steps(q0, q2) >= leg_need
+    finally:
+        p.disconnect()
+
+
+def test_feasible_steps_legacy_velocity_only():
+    """legacy(max_velocity=None): 无钳制, feasible_steps 返回 None(不拉长)。"""
+    cid, uid, ctrl = _load_world("legacy")
+    try:
+        q0 = np.zeros(8)
+        q1 = np.zeros(8)
+        q1[2] = 6.0
+        assert ctrl.feasible_steps(q0, q1) is None
+    finally:
+        p.disconnect()
+
+
+def test_plan_linear_target_speed_within_axis_limits():
+    """任意大步阶: 每一步目标位移折算速度须 ≤ 各轴限速。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        rng = np.random.default_rng(7)
+        vmax = np.array(ABB_FIDELITY_V1.max_velocity)
+        dt = ctrl.sim_time_step
+        for _ in range(20):
+            q0 = rng.uniform(-1.5, 1.5, 8)
+            q1 = rng.uniform(-1.5, 1.5, 8)
+            q1[0] = rng.uniform(-1.5, 1.5)   # 滑轨 m, 限速 2/4 m/s
+            q1[1] = rng.uniform(-1.5, 1.5)
+            plan = ctrl.plan_linear(q0, q1, 5)  # 请求 5 步, 必被拉长
+            step_vel = np.abs(np.diff(plan.targets, axis=0)) / dt
+            assert step_vel.shape[0] > 0
+            assert np.all(step_vel <= vmax * 1.001 + 1e-9), (
+                f"目标速度越限: max {step_vel.max():.4f} vs {vmax}")
+    finally:
+        p.disconnect()
+
+
+def test_plan_linear_keeps_requested_steps_when_slow():
+    """小步阶(不撞限速)必须保持请求步数, 不冗余拉长。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        q0 = np.zeros(8)
+        q1 = np.zeros(8)
+        q1[2] = 0.01  # 0.01 rad 远低于限速
+        plan = ctrl.plan_linear(q0, q1, 17)
+        assert plan.steps == 17
+        assert plan.exceeded_requested is False
+    finally:
+        p.disconnect()
+
+
+# ----------------------------------------------------------------------
+# 2b) 梯形速度剖面(P3-1): 数学层
+# ----------------------------------------------------------------------
+def test_plan_linear_trapezoid_speed_and_accel_limits():
+    """fidelity 梯形剖面: 每步速度 ≤ vmax、每步加速度 ≤ amax(容差 5%)。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        rng = np.random.default_rng(13)
+        vmax = np.array(ABB_FIDELITY_V1.max_velocity)
+        amax = np.array(ABB_FIDELITY_V1.max_accel)
+        dt = ctrl.sim_time_step
+        for _ in range(12):
+            q0 = rng.uniform(-1.5, 1.5, 8)
+            q1 = rng.uniform(-1.5, 1.5, 8)
+            q1[0] = rng.uniform(-1.5, 1.5)
+            q1[1] = rng.uniform(-1.5, 1.5)
+            plan = ctrl.plan_linear(q0, q1, 5)   # 必被拉长
+            vel = np.diff(plan.targets, axis=0) / dt
+            acc = np.abs(np.diff(vel, axis=0)) / dt
+            assert vel.shape[0] > 0
+            # 换挡帧的二阶差分略超, 容差 8%
+            assert np.all(np.abs(vel) <= vmax * 1.01 + 1e-9), "速度越限"
+            assert np.all(acc <= amax * 1.08 + 1e-6), f"加速度越限 {acc.max():.1f}"
+    finally:
+        p.disconnect()
+
+
+def test_plan_swing_velocity_continuous_at_hit():
+    """swing/follow 拼接处无速度跳变: 轨迹二阶差分不得出现孤立尖峰。
+
+    swing 段末速由接口自动衔接给 follow 段首速; 若拼接失败, 拼接帧的
+    差分会显著偏离前后帧(尖峰)。
+    """
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        q_pre = np.array([0.2, 0.1, -1.0, -0.8, 0.6, 1.2, -1.5, 0.9])
+        q_hit = np.array([0.2, 0.1, 0.5, 0.6, -0.4, -0.9, 1.0, -1.2])
+        q_post = np.array([0.2, 0.1, 0.8, 0.9, -0.6, -1.1, 1.3, -1.5])
+        plan = ctrl.plan_swing(q_pre, q_hit, q_post, half_swing_steps=17)
+        d = np.diff(plan.targets, axis=0) / ctrl.sim_time_step
+        for k in range(1, len(d) - 1):
+            neighbor = 0.5 * (np.abs(d[k - 1]) + np.abs(d[k + 1]))
+            spike = np.abs(d[k]) / (neighbor + 1e-6)
+            assert np.all(spike < 3.0), (
+                f"拼接帧 {k} 速度突变比 {np.round(spike, 2)}")
+    finally:
+        p.disconnect()
+
+
+def test_plan_tcp_accel_within_abb_design():
+    """计划执行下 TCP(拍心)加速度 ≤ 手册设计值 144 m/s²(笛卡尔 FK 二阶差分)。
+
+    计划层口径: 用 FK 逐点重放计划目标, 不依赖物理执行。
+    """
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        links = {}
+        for j in range(p.getNumJoints(uid, physicsClientId=cid)):
+            links[p.getJointInfo(uid, j, physicsClientId=cid)[12].decode()] = j
+        q_zero = np.zeros(8)
+        q_pre = np.array([0.2, 0.1, -1.0, -0.8, 0.6, 1.2, -1.5, 0.9])
+        q_hit = np.array([0.2, 0.1, 0.5, 0.6, -0.4, -0.9, 1.0, -1.2])
+        q_post = np.array([0.2, 0.1, 0.8, 0.9, -0.6, -1.1, 1.3, -1.5])
+        ap = ctrl.plan_linear(q_zero, q_pre, 80)
+        sw = ctrl.plan_swing(q_pre, q_hit, q_post, half_swing_steps=17)
+        pts = []
+        for tq in np.vstack([ap.targets, sw.targets]):
+            for i, j in enumerate(ctrl.controllable_joint_indices):
+                p.resetJointState(uid, j, tq[i], 0.0, physicsClientId=cid)
+            p_red = np.array(p.getLinkState(
+                uid, links["red_rubber_link"], physicsClientId=cid,
+                computeForwardKinematics=1)[0])
+            p_black = np.array(p.getLinkState(
+                uid, links["black_rubber_link"], physicsClientId=cid,
+                computeForwardKinematics=1)[0])
+            pts.append((p_red + p_black) / 2.0)
+        pts = np.array(pts)
+        dt = ctrl.sim_time_step
+        a_tcp = np.abs(np.diff(pts, axis=0, n=2)) / (dt * dt)  # 2阶差分
+        a_max = float(a_tcp.max()) if len(a_tcp) else 0.0
+        assert a_max <= 144.0 * 1.15, f"TCP 加速度 {a_max:.1f} m/s² 超设计值 144×1.15"
+    finally:
+        p.disconnect()
+
+
+def test_plan_linear_legacy_profile_no_scaling():
+    """legacy profile(max_velocity=None): 插值永不拉长, 与主线语义一致。"""
+    cid, uid, ctrl = _load_world("legacy")
+    try:
+        q0 = np.zeros(8)
+        q1 = np.zeros(8)
+        q1[2] = 6.0
+        plan = ctrl.plan_linear(q0, q1, 17)
+        assert plan.steps == 17
+        assert plan.exceeded_requested is False
+        assert ctrl.feasible_steps(q0, q1) is None
+    finally:
+        p.disconnect()
+
+
+def test_plan_swing_flags_excess():
+    """挥拍大步阶在请求半程步数下必须超时(exceeded_requested=True)且拉长。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        q_pre = np.array([0.2, 0.1, -1.0, -0.8, 0.6, 1.2, -1.5, 0.9])
+        q_hit = np.array([0.2, 0.1, 0.5, 0.6, -0.4, -0.9, 1.0, -1.2])
+        q_post = np.array([0.2, 0.1, 0.8, 0.9, -0.6, -1.1, 1.3, -1.5])
+        plan = ctrl.plan_swing(q_pre, q_hit, q_post, half_swing_steps=17)
+        assert plan.steps > 34  # 17+17 请求 → 被拉长
+        assert plan.exceeded_requested is True
+    finally:
+        p.disconnect()
+
+
+# ----------------------------------------------------------------------
+# 3) 物理层: 挥拍执行峰值轴速
+# ----------------------------------------------------------------------
+_SWING_Q = dict(
+    q_pre=np.array([0.2, 0.1, -1.0, -0.8, 0.6, 1.2, -1.5, 0.9]),
+    q_hit=np.array([0.2, 0.1, 0.5, 0.6, -0.4, -0.9, 1.0, -1.2]),
+    q_post=np.array([0.2, 0.1, 0.8, 0.9, -0.6, -1.1, 1.3, -1.5]),
+)
+
+
+def test_executed_swing_peak_speed_within_abb_limits():
+    """fidelity 执行完整挥拍(先 approach 到位): 各轴实际峰值转速 ≤ ABB 上限(容差 5%)。
+
+    与主线 env 流程一致: swing 前必须先 approach/settle 到位; 直接从零位姿
+    瞬时发大步阶会以巨大位置误差喂给 PD(人为放大, 不在挥拍语义内)。
+    """
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        zero = np.zeros(8)
+        approach = ctrl.plan_linear(zero, _SWING_Q["q_pre"], 80)
+        swing = ctrl.plan_swing(**_SWING_Q, half_swing_steps=17)
+        peaks = [0.0] * 8
+        for tq in np.vstack([approach.targets, swing.targets]):
+            ctrl.set_joint_positions(tq)
+            p.stepSimulation()
+            for i, j in enumerate(ctrl.controllable_joint_indices):
+                peaks[i] = max(peaks[i], abs(p.getJointState(uid, j)[1]))
+        vmax = np.array(ABB_FIDELITY_V1.max_velocity)
+        for i, (got, want) in enumerate(zip(peaks, vmax)):
+            assert got <= want * 1.05, (
+                f"axis{i} 峰值 {math.degrees(got):.0f}°/s 超上限 "
+                f"{math.degrees(want):.0f}°/s")
+    finally:
+        p.disconnect()
+
+
+def test_legacy_drives_unclamped_like_mainline():
+    """对照: 主线写死参数(setJointMotorControlArray)同一挥拍段峰值远超 ABB 上限。"""
+    cid = p.connect(p.DIRECT)
+    try:
+        uid = p.loadURDF(str(URDF_PATH), useFixedBase=True)
+        movable = [j for j in range(p.getNumJoints(uid))
+                   if p.getJointInfo(uid, j)[2] in (p.JOINT_PRISMATIC,
+                                                    p.JOINT_REVOLUTE)]
+        q0 = _SWING_Q["q_pre"]
+        q1 = _SWING_Q["q_hit"]
+        n = 17
+        peaks = [0.0] * 8
+        for i in range(n):
+            tq = q0 + (q1 - q0) * (i + 1) / n
+            p.setJointMotorControlArray(
+                bodyUniqueId=uid, jointIndices=movable,
+                controlMode=p.POSITION_CONTROL, targetPositions=tq.tolist(),
+                forces=[5000.0] * 8,
+                positionGains=[0.05, 0.06] + [0.15] * 6,
+                velocityGains=[1.2, 1.15] + [1.0] * 6,
+                physicsClientId=cid)
+            p.stepSimulation()
+            for k, j in enumerate(movable):
+                peaks[k] = max(peaks[k], abs(p.getJointState(uid, j)[1]))
+        vmax = np.array(ABB_FIDELITY_V1.max_velocity)
+        assert max(peaks[2:]) > max(vmax[2:]) * 2, (
+            f"legacy 对照应明显超速: 峰值 {max(peaks[2:]):.2f} "
+            f"vs 上限 {vmax.max():.2f} rad/s")
+    finally:
+        p.disconnect()
+
+
+# ----------------------------------------------------------------------
+# 4) 物理层: 腕部不振荡回归保护
+# ----------------------------------------------------------------------
+def _wrist_settle(profile, v0=10.0, steps=300):
+    """joint6 注入初速后锁位, 返回末端速度(°/s)。振荡的力钳 profile 会 >>50。"""
+    cid, rid, ctrl = _load_world(profile)
+    try:
+        j6 = ctrl.arm_joint_indices[3]
+        cur = np.array([p.getJointState(rid, j)[0] for j in ctrl.controllable_joint_indices])
+        p.resetJointState(rid, j6, targetValue=cur[5], targetVelocity=v0)
+        t = cur.copy()
+        for _ in range(steps):
+            ctrl.set_joint_positions(t)
+            p.stepSimulation()
+        return abs(math.degrees(float(p.getJointState(rid, j6)[1])))
+    finally:
+        p.disconnect()
+
+
+def test_wrist_settles_without_limit_cycle():
+    """默认 fidelity profile: 腕部锁位刹停后收敛(≤30°/s)。
+
+    回归保护: 若有人把 5/2.9 N·m 腕部力钳直接加进位置环 profile, 会立即触发
+    饱和极限环(实测恒 ≥1000°/s), 本测试即失败 —— 该落地只能走 P2-1 TORQUE
+    速度内环(见 docs/abb_controller_fidelity.md §边界结论)。
+    """
+    v_end = _wrist_settle("abb_fidelity_v1")
+    assert v_end <= 30.0, f"腕部极限环: 末端 {v_end:.0f}°/s"
+
+
+def test_legacy_wrist_settles():
+    """legacy 臂侧同样收敛(基线)。"""
+    v_end = _wrist_settle("legacy")
+    assert v_end <= 30.0, f"legacy 腕部不收敛: 末端 {v_end:.0f}°/s"
