@@ -77,6 +77,24 @@ class FidelitySwingController:
             p.getJointInfo(robot_id, j, physicsClientId=self.client_id)[1].decode()
             for j in self.controllable_joint_indices
         ]
+        # IK 与速度模式需要的关节限位/休止数据
+        info = [p.getJointInfo(robot_id, j, physicsClientId=self.client_id)
+                for j in self.controllable_joint_indices]
+        self.lower_limits = [i[8] for i in info]
+        self.upper_limits = [i[9] for i in info]
+        self.joint_ranges = [i[9] - i[8] for i in info]
+        self.rest_poses = [0.0] * 8
+        # 末端(TCP): 红胶皮 link 索引(与主线 RobotController 一致)
+        name_to_link = {  # joint 索引处 child link 名
+            p.getJointInfo(robot_id, j, physicsClientId=self.client_id)[12]
+            .decode(): j
+            for j in range(p.getNumJoints(robot_id,
+                                          physicsClientId=self.client_id))}
+        self.tcp_link_index = name_to_link.get("red_rubber_link", -1)
+        # URDF 声明关节轴(局部系, 用于驱动侧摩擦/阻尼注入的 LINK_FRAME 力矩)
+        self.urdf_axes = [
+            p.getJointInfo(robot_id, j, physicsClientId=self.client_id)[13]
+            for j in self.controllable_joint_indices]
 
     # ------------------------------------------------------------------
     # 1) 关节驱动(逐轴位置环, 速度/力矩钳制自 profile)
@@ -87,6 +105,29 @@ class FidelitySwingController:
                                   physicsClientId=self.client_id)
         return (np.array([s[0] for s in states], dtype=float),
                 np.array([s[1] for s in states], dtype=float))
+
+    def _apply_joint_dissipative(self) -> None:
+        """驱动侧摩擦/阻尼注入(P1-3): URDF <dynamics> 在 pybullet 3.2.7 不生效,
+        关节实际零摩擦。按 profile 每步向关节局部轴施加 τ = -b·v − f·sign(v)
+        (LINK_FRAME 外力矩, 不占 motor 通道)。低速死区避免库仑摩擦抖动。
+        """
+        prof = self.profile
+        if prof.joint_damping is None and prof.joint_friction is None:
+            return
+        _, vel = self.get_joint_states()
+        for i, j in enumerate(self.controllable_joint_indices):
+            v = float(vel[i])
+            tau = 0.0
+            if prof.joint_damping is not None:
+                tau -= prof.joint_damping[i] * v
+            if prof.joint_friction is not None and abs(v) > 1e-3:
+                tau -= prof.joint_friction[i] * math.copysign(1.0, v)
+            if tau != 0.0:
+                ax = self.urdf_axes[i]
+                p.applyExternalTorque(
+                    self.robot_id, j,
+                    (ax[0] * tau, ax[1] * tau, ax[2] * tau),
+                    flags=p.LINK_FRAME, physicsClientId=self.client_id)
 
     def set_joint_positions(self, target_positions) -> None:
         prof = self.profile
@@ -104,6 +145,48 @@ class FidelitySwingController:
             if prof.max_velocity is not None:
                 kwargs["maxVelocity"] = prof.max_velocity[i]
             p.setJointMotorControl2(**kwargs)
+        self._apply_joint_dissipative()
+
+    def set_joint_velocities(self, target_velocities) -> None:
+        """速度控制模式: 逐轴 VELOCITY_CONTROL, 目标速度钳制到轴速上限。
+
+        force 取 profile.max_force(速度环在 force 充足下求解器可精确钳速,
+        见 docs/abb_controller_fidelity.md §3; 腕部力钳语义走 P3-1 规划层)。
+        legacy(max_velocity=None)不钳制, 目标速度原样下发。
+        """
+        prof = self.profile
+        if len(target_velocities) != len(self.controllable_joint_indices):
+            raise ValueError(
+                f"目标速度长度 {len(target_velocities)} != 可动关节数 "
+                f"{len(self.controllable_joint_indices)}")
+        for i, j in enumerate(self.controllable_joint_indices):
+            vd = float(target_velocities[i])
+            if prof.max_velocity is not None:
+                vd = max(-prof.max_velocity[i],
+                         min(prof.max_velocity[i], vd))
+            p.setJointMotorControl2(
+                bodyUniqueId=self.robot_id, jointIndex=j,
+                controlMode=p.VELOCITY_CONTROL, targetVelocity=vd,
+                force=prof.max_force[i], physicsClientId=self.client_id)
+        self._apply_joint_dissipative()
+
+    def solve_ik(self, target_position, target_orientation) -> np.ndarray:
+        """逆向 IK 模式: TCP(红胶皮)位姿 → 8 关节角(限位内, 带休止偏好)。
+
+        返回与 plan 系列一致的 8 维目标位姿数组。IK 结果可接位置模式
+        (plan_linear/execute)或速度模式(逐轴趋近)执行。
+        """
+        if self.tcp_link_index < 0:
+            raise ValueError("URDF 缺少 red_rubber_link, 无法使用 IK 模式")
+        sol = p.calculateInverseKinematics(
+            bodyUniqueId=self.robot_id,
+            endEffectorLinkIndex=self.tcp_link_index,
+            targetPosition=list(target_position),
+            targetOrientation=list(target_orientation),
+            lowerLimits=self.lower_limits, upperLimits=self.upper_limits,
+            jointRanges=self.joint_ranges, restPoses=self.rest_poses,
+            maxNumIterations=100, physicsClientId=self.client_id)
+        return np.asarray(sol[:8], dtype=float)
 
     # ------------------------------------------------------------------
     # 2) 轴速/加速度感知插值调度(P3-1: 梯形速度剖面)

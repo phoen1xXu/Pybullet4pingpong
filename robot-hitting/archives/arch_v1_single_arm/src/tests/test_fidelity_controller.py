@@ -384,3 +384,129 @@ def test_legacy_wrist_settles():
     """legacy 臂侧同样收敛(基线)。"""
     v_end = _wrist_settle("legacy")
     assert v_end <= 30.0, f"legacy 腕部不收敛: 末端 {v_end:.0f}°/s"
+
+# ----------------------------------------------------------------------
+# 5) P2-1: 速度控制模式 与 IK 模式
+# ----------------------------------------------------------------------
+def _velocity_peak(profile, target_vel, joint_idx=2, steps=240):
+    """单轴速度模式追踪, 返回峰值、追踪窗口均速(rad/s)。注意关节限位会终止追踪。"""
+    cid, rid, ctrl = _load_world(profile)
+    try:
+        j = ctrl.controllable_joint_indices[joint_idx]
+        tq = np.zeros(8)
+        tq[joint_idx] = target_vel
+        ctrl.set_joint_velocities(tq)
+        vpk, window = 0.0, []
+        for k in range(steps):
+            p.stepSimulation()
+            v = abs(p.getJointState(rid, j)[1])
+            vpk = max(vpk, v)
+            if 10 <= k <= 70:   # 越过爬坡段、避开限位终止区间
+                window.append(v)
+        return vpk, float(np.mean(window)) if window else 0.0
+    finally:
+        p.disconnect()
+
+
+def test_velocity_mode_clips_to_abb_axis_limits():
+    """fidelity 速度模式: 目标速度(1000°/s)被钳到 ABB 轴速上限(460°/s, 容差 5%)。"""
+    vpk, _ = _velocity_peak("abb_fidelity_v1", math.radians(1000), joint_idx=2)
+    assert vpk <= math.radians(460) * 1.05, f"峰值 {math.degrees(vpk):.0f}°/s 超 460×1.05"
+
+
+def test_velocity_mode_tracks_command():
+    """fidelity 速度模式: 指令 400°/s(<460) 在限位前稳定追踪(均速 ≥0.95×指令)。"""
+    cmd = math.radians(400)
+    vpk, mean = _velocity_peak("abb_fidelity_v1", cmd, joint_idx=2)
+    assert mean >= cmd * 0.95, f"追踪均速 {math.degrees(mean):.0f}°/s < 400×0.95"
+    assert vpk <= math.radians(460) * 1.05, f"峰值 {math.degrees(vpk):.0f}°/s 超 460×1.05"
+
+
+def test_legacy_velocity_mode_unclamped():
+    """legacy 速度模式不钳制: 指令 1000°/s 实际峰值远超 ABB 上限。"""
+    vpk, _ = _velocity_peak("legacy", math.radians(1000), joint_idx=2)
+    assert vpk > math.radians(460) * 2, f"legacy 峰值 {math.degrees(vpk):.0f}°/s 应远超 460"
+
+
+def test_ik_solution_reaches_tcp_target():
+    """IK 模式: 可及目标位姿 → 关节解回代 FK, TCP 位置误差 < 2 cm, 解在限位内。"""
+    cid, rid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        # 目标位姿取当前 TCP 位姿偏移一点(可及范围)
+        st = p.getLinkState(rid, ctrl.tcp_link_index, physicsClientId=cid,
+                            computeForwardKinematics=1)
+        target_pos = [st[0][0] + 0.05, st[0][1], st[0][2] - 0.03]
+        q = ctrl.solve_ik(target_pos, st[1])
+        assert q.shape == (8,)
+        # 解在限位内
+        for j in range(2, 8):
+            assert ctrl.lower_limits[j] - 1e-6 <= q[j] <= ctrl.upper_limits[j] + 1e-6
+        for i, j in enumerate(ctrl.controllable_joint_indices):
+            p.resetJointState(rid, j, q[i], 0.0, physicsClientId=cid)
+        got = p.getLinkState(rid, ctrl.tcp_link_index, physicsClientId=cid,
+                             computeForwardKinematics=1)[0]
+        err = np.linalg.norm(np.array(got) - np.array(target_pos))
+        assert err < 0.02, f"IK 回代误差 {err:.4f} m ≥ 2 cm"
+    finally:
+        p.disconnect()
+
+
+# ----------------------------------------------------------------------
+# 6) P1-3: 摩擦/阻尼注入(URDF <dynamics> 在 pybullet 不生效, 驱动侧补)
+# ----------------------------------------------------------------------
+def test_friction_damping_profile_table():
+    """fidelity 摩擦/阻尼 = URDF <dynamics> 声明值; legacy 不注入(None)。"""
+    assert LEGACY_PROFILE.joint_damping is None
+    assert LEGACY_PROFILE.joint_friction is None
+    assert ABB_FIDELITY_V1.joint_damping == (28.0, 12.0, 5.0, 5.0, 5.0,
+                                             5.0, 5.0, 5.0)
+    assert ABB_FIDELITY_V1.joint_friction == (18.0, 5.0, 5.0, 5.0, 5.0,
+                                              5.0, 5.0, 5.0)
+
+
+def test_dissipative_stops_free_spin():
+    """注入物理生效: 初速 5 rad/s 仅注入(joint6), 0.5s 内刹停(≤0.1 rad/s)。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        j6 = ctrl.arm_joint_indices[3]
+        pos, _ = ctrl.get_joint_states()
+        p.resetJointState(uid, j6, targetValue=pos[5], targetVelocity=5.0,
+                          physicsClientId=cid)
+        for _ in range(120):   # 0.5 s
+            ctrl._apply_joint_dissipative()
+            p.stepSimulation()
+        v_end = abs(p.getJointState(uid, j6, physicsClientId=cid)[1])
+        assert v_end <= 0.1, f"注入阻尼未刹停: 末端 {v_end:.3f} rad/s"
+    finally:
+        p.disconnect()
+
+
+def test_legacy_dissipative_is_noop():
+    """legacy(joint_damping/friction=None): 注入调用为空操作, 行为不变。"""
+    cid, uid, ctrl = _load_world("legacy")
+    try:
+        ctrl._apply_joint_dissipative()   # 不应报错, 不应施加任何力矩
+        assert ctrl.profile.joint_damping is None
+        assert ctrl.profile.joint_friction is None
+    finally:
+        p.disconnect()
+
+
+def test_wrist_step_still_reaches_with_friction():
+    """注入后位置环不收影响: fidelity 腕部阶跃 0.5 rad 仍收敛(残差 <1e-2)。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        j6 = ctrl.arm_joint_indices[3]
+        q0 = p.getJointState(uid, j6, physicsClientId=cid)[0]
+        tq = np.zeros(8)
+        tq[5] = q0 + 0.5
+        vpk = 0.0
+        for _ in range(400):
+            ctrl.set_joint_positions(tq)
+            p.stepSimulation()
+            vpk = max(vpk, abs(p.getJointState(uid, j6, physicsClientId=cid)[1]))
+        res = abs(p.getJointState(uid, j6, physicsClientId=cid)[0] - (q0 + 0.5))
+        assert res < 1e-2, f"摩擦注入破坏腕部收敛: 残差 {res:.4f} rad"
+        assert vpk <= math.radians(560) * 1.05, f"峰值 {math.degrees(vpk):.0f}°/s 超上限"
+    finally:
+        p.disconnect()

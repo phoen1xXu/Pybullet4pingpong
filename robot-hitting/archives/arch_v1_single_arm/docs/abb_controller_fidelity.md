@@ -1,6 +1,6 @@
 # ABB 控制器层保真度改进清单
 
-- 状态: **P3-1 梯形速度剖面完成**(2026-08-30): profile 带 max_accel(杠杆+保守系数 2), 插值梯形化, TCP 144 校验通过; P2-2 并行 URDF 完成; 接口(V1)交付, 全套 54 项测试通过
+- 状态: **清单全绿**(2026-08-30): 三模式 + 并行 URDF + 梯形调度 + 摩擦阻尼注入全部落地, 全套 62 项测试通过
 - 关键结论: 腕部 5/2.9 N·m 力钳的落地形态 = **规划层加速度限制**(电机饱和在 pybullet 位置环/速度环下均不可行, 静态力钳仍真实生效); 并行 URDF 必须 flags=URDF_USE_INERTIA_FROM_FILE 加载
 - 范围: 控制器层与参数体系, 不动训练层面; 主线 `RobotController`/env 一字未改
 - 依据: `E:\2506\PDFs\ABB\3HAC064993 PS IRB 1100-en.pdf`(产品规格, 权威)、`IRB-1100-Presentation_Rev.B`、`IRB1100_datasheet.pdf`
@@ -26,20 +26,22 @@ for i in range(plan.steps):
     ...  # env 自己的物理步与裁决(球/碰撞监视归 env)
 ```
 
-## 1. 接口能力(均已落地)
+## 1. 接口能力(三模式齐全, 均已落地)
 
 `src/fidelity_controller.py` — `FidelitySwingController`, 8 自由度(2 滑轨 + 6 臂):
 
 | 能力 | 方法 | 说明 |
 |---|---|---|
 | 关节状态读取 | `get_joint_states()` | (位置, 速度), 顺序 = `joint_names` |
-| 逐轴位置环驱动 | `set_joint_positions(q)` | 逐关节 `setJointMotorControl2`, kp/kd/force/maxVelocity 自 profile |
-| 轴速可行步数 | `feasible_steps(q0, q1)` | `ceil(Δq / (vmax·dt))`, 无钳 profile 返回 None |
-| 线性插值调度 | `plan_linear(q0, q1, n)` | 请求步数不足时按轴速自动拉长(`exceeded_requested` 标记) |
-| 挥拍三段拼接 | `plan_swing(q_pre, q_hit, q_post, half_steps)` | swing/follow 各自轴速缩放 |
-| 完整挥拍规划 | `plan_three_phase(cur, pre, hit, post, ap, half)` | approach(不缩放)+swing+follow 一键 |
+| **位置控制模式** | `set_joint_positions(q)` | 逐关节 `setJointMotorControl2`, kp/kd/force/maxVelocity 自 profile |
+| **速度控制模式** | `set_joint_velocities(qd)` | 逐轴 VELOCITY_CONTROL, 目标速度钳到轴速上限, force 自 profile |
+| **逆向 IK 模式** | `solve_ik(tcp_pos, tcp_orn)` | TCP(红胶皮)位姿 → 8 关节角(限位内), 结果接任意模式执行 |
+| 轴速可行步数 | `feasible_steps(q0, q1, v0, v1)` | 梯形(轴速+轴加速度)口径, 无钳 profile 返回 None |
+| 梯形插值调度 | `plan_linear(q0, q1, n, v_start, v_end)` | 梯形速度剖面(accel-hold-decel), 时长不足自动拉长(`exceeded_requested`) |
+| 挥拍两段拼接 | `plan_swing(q_pre, q_hit, q_post, half_steps)` | swing 末速自动衔接 follow 首速(速度连续) |
+| 完整挥拍规划 | `plan_three_phase(cur, pre, hit, post, ap, half)` | approach(静止起止)+swing+follow 一键 |
 
-`src/physics_profiles.py` — `JointDriveProfile` dataclass + 注册表: `legacy`(全等主线写死值) / `abb_fidelity_v1`(轴速 = ABB 表 [460, 380, 280, 560, 420, 750]°/s ↔ URDF 字段; 滑轨 2/4 m/s).
+`src/physics_profiles.py` — `JointDriveProfile` dataclass + 注册表: `legacy`(全等主线写死值) / `abb_fidelity_v1`(轴速 = ABB 表 [460, 380, 280, 560, 420, 750]°/s ↔ URDF 字段; 滑轨 2/4 m/s; 轴加速 = TCP 144 m/s² 杠杆派生保守值 111.5/128.5/135.5/208/337.5/433 rad/s², 滑轨 72).
 
 ## 2. 已验证行为(测试证据)
 
@@ -82,9 +84,9 @@ for i in range(plan.steps):
 | 项 | 内容 | 状态 |
 |---|---|---|
 | P2-2 | **并行 URDF 标定**: 已完成 —— `combined_robot_paddle_fidelity.urdf`(生成器 `tools/make_fidelity_urdf.py`): 质量 21.1 kg、腕链惯量按拍子几何预埋平移项、修 ee_link 坏写法(izz="1.6e-0"→1e-4)、FK 几何不变(已验); **加载必须 flags=URDF_USE_INERTIA_FROM_FILE**(默认 flags 下 Bullet 改写惯量) | ✅ |
-| P3-1 | 腕部 5/2.9 N·m 力钳的正确形态 = **规划层加速度限制**(非电机饱和): 位置环饱和→极限环、速度环小力→45 rad/s 平台(均实测); ABB "允许扭矩"是结构强度口径, 伺服内环力矩能力更足 | ✅ 2026-08-30 |
-| P2-1 | 速度控制模式(`VELOCITY_CONTROL`, force 充足时轴速钳精确)与 IK 模式(`solve_ik`)接口化 | 下一版, 未动工 |
-| P1-3 | 摩擦/阻尼: URDF 读取失效 → 驱动侧注入(随 P3-1 规划层一并) | 待做 |
+| P3-1 | 腕部 5/2.9 N·m 力钳的正确形态 = **规划层加速度限制**(非电机饱和): 位置环饱和→极限环、速度环小力→45 rad/s 平台(均实测); ABB "允许扭矩"是结构强度口径, 伺服内环力矩能力更足。插值升级梯形速度剖面 + max_accel(杠杆派生保守系数 2), TCP 144 FK 校验通过 | ✅ 2026-08-30 |
+| P1-3 | 摩擦/阻尼 profile 化: URDF `<dynamics>` 在 pybullet 不生效(关节零摩擦), 驱动侧注入 —— `joint_damping/joint_friction` 字段 + 每步 LINK_FRAME 沿 URDF 关节轴施加 τ=−b·v−f·sign(v)(低速死区 1e-3); fidelity 值 = URDF 声明值(滑轨 28/12、18/5; 臂 5/5), legacy 不注入; 相对位置环力矩占比 ~1%, 不破坏已验证行为(刹停/阶跃/挥拍全回归) | ✅ 2026-08-30 |
+| P2-1 | 速度控制模式(`set_joint_velocities`, 目标速度钳到轴速上限, 400°/s 追踪/1000°→460 钳验)与 IK 模式(`solve_ik`, 回代误差 <2cm), 三模式齐全 | ✅ 2026-08-30 |
 | P2-5 | 轴6 出厂默认 ±242°(URDF 模型层, 超范围) | 记录, 默认不做 |
 
 ## 附录A 单臂 env 挥拍目标被闲置臂 hold 覆盖(主线级隐患, 待决策)

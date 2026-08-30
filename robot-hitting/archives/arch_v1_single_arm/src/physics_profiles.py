@@ -41,6 +41,8 @@ class JointDriveProfile:
 
     max_velocity=None 表示不传速度钳制(保持 pybullet 内建 100 rad/s 兜底的现行为)。
     max_accel=None 表示插值不加加速度限制(保留现线性插值语义)。
+    joint_damping/joint_friction: 驱动侧注入的粘滞阻尼与库仑摩擦(URDF <dynamics>
+    在 pybullet 3.2.7 不生效, 见 docs/abb_controller_fidelity.md §3.3); None=不注入。
     """
     name: str
     kp: Tuple[float, ...]
@@ -48,6 +50,8 @@ class JointDriveProfile:
     max_force: Tuple[float, ...]
     max_velocity: Optional[Tuple[float, ...]] = None
     max_accel: Optional[Tuple[float, ...]] = None
+    joint_damping: Optional[Tuple[float, ...]] = None
+    joint_friction: Optional[Tuple[float, ...]] = None
 
 
 # 现行硬编码值(robot_controller.py set_joint_positions), 改造后仍原样生效
@@ -71,6 +75,8 @@ ABB_FIDELITY_V1 = JointDriveProfile(
     max_velocity=RAIL_MAX_VEL
     + tuple(_deg_s_to_rad_s(d) for d in ABB_AXIS_MAX_VEL_DEG_PER_S),
     max_accel=RAIL_MAX_ACCEL + ABB_AXIS_MAX_ACCEL_RAD_S2,
+    joint_damping=(28.0, 12.0) + (5.0,) * 6,   # URDF <dynamics> 声明值(P1-3 注入)
+    joint_friction=(18.0, 5.0) + (5.0,) * 6,   # 同上; 腕部轻惯量下过强风险见实验记录
 )
 
 _PROFILES = {p.name: p for p in (LEGACY_PROFILE, ABB_FIDELITY_V1)}
