@@ -43,6 +43,10 @@ class JointDriveProfile:
     max_accel=None 表示插值不加加速度限制(保留现线性插值语义)。
     joint_damping/joint_friction: 驱动侧注入的粘滞阻尼与库仑摩擦(URDF <dynamics>
     在 pybullet 3.2.7 不生效, 见 docs/abb_controller_fidelity.md §3.3); None=不注入。
+    repeat_accuracy_tcp_m: 末端重复定位精度(手册 0.01 mm = 1e-5 m), 按 TCP 杠杆
+    换算各轴目标噪声; None=不加噪声。
+    corner_smooth_s: 路径平滑(加速度斜坡化)的换挡过渡时长, 秒。ABB 未公开 jerk
+    参数, 取工程值; None=不平滑(原生梯形折角)。
     """
     name: str
     kp: Tuple[float, ...]
@@ -52,6 +56,8 @@ class JointDriveProfile:
     max_accel: Optional[Tuple[float, ...]] = None
     joint_damping: Optional[Tuple[float, ...]] = None
     joint_friction: Optional[Tuple[float, ...]] = None
+    repeat_accuracy_tcp_m: Optional[float] = None
+    corner_smooth_s: Optional[float] = None
 
 
 # 现行硬编码值(robot_controller.py set_joint_positions), 改造后仍原样生效
@@ -77,6 +83,10 @@ ABB_FIDELITY_V1 = JointDriveProfile(
     max_accel=RAIL_MAX_ACCEL + ABB_AXIS_MAX_ACCEL_RAD_S2,
     joint_damping=(28.0, 12.0) + (5.0,) * 6,   # URDF <dynamics> 声明值(P1-3 注入)
     joint_friction=(18.0, 5.0) + (5.0,) * 6,   # 同上; 腕部轻惯量下过强风险见实验记录
+    # 重复定位精度 0.01 mm(§1.8.4 前精度表); 拐角平滑时长取工程值 20 ms
+    # (ABB 未公开 jerk 参数, 见 docs/abb_controller_fidelity.md §新增)
+    repeat_accuracy_tcp_m=1e-5,
+    corner_smooth_s=0.02,
 )
 
 _PROFILES = {p.name: p for p in (LEGACY_PROFILE, ABB_FIDELITY_V1)}

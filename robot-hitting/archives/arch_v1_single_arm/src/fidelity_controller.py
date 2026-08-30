@@ -26,6 +26,10 @@ import pybullet as p
 
 from src.physics_profiles import JointDriveProfile, resolve_profile
 
+# q=0 姿态下各臂关节到拍心的静态杠杆臂长(与 physics_profiles.py 中
+# ABB_AXIS_MAX_ACCEL_RAD_S2 的推导同源); 用于把 TCP 精度换算到关节噪声。
+_TCP_LEVER_M = (0.644, 0.560, 0.531, 0.346, 0.213, 0.166)  # joint2..joint7
+
 
 @dataclass
 class PlanResult:
@@ -54,14 +58,17 @@ class FidelitySwingController:
         profile: profile 名或 JointDriveProfile。默认 abb_fidelity_v1;
                  传 "legacy" 或 LEGACY_PROFILE 得到与主线写死驱动参数一致的
                  无钳制行为(插值不缩放)。
+        noise_seed: 重复定位噪声随机种子; None=运行时随机。
     """
 
     def __init__(self, robot_id, physics_client_id, sim_time_step=1.0 / 240.0,
-                 profile: Union[str, JointDriveProfile] = "abb_fidelity_v1"):
+                 profile: Union[str, JointDriveProfile] = "abb_fidelity_v1",
+                 noise_seed=None):
         self.robot_id = robot_id
         self.client_id = physics_client_id
         self.sim_time_step = sim_time_step
         self.profile = resolve_profile(profile)
+        self._noise_rng = np.random.default_rng(noise_seed)
 
         movable = [j for j in range(p.getNumJoints(
                         robot_id, physicsClientId=self.client_id))
@@ -129,17 +136,34 @@ class FidelitySwingController:
                     (ax[0] * tau, ax[1] * tau, ax[2] * tau),
                     flags=p.LINK_FRAME, physicsClientId=self.client_id)
 
+    def _repeat_noise(self):
+        """重复定位精度噪声(位置模式指令侧): 手册 0.01 mm 精度按杠杆换算各轴 σ。
+
+        以每步独立的目标噪声近似"同一指令的到达位置散布"(工程简化口径,
+        见 docs/abb_controller_fidelity.md); legacy(repeat_accuracy_tcp_m=None)
+        不注入。
+        """
+        acc = self.profile.repeat_accuracy_tcp_m
+        if acc is None:
+            return np.zeros(8)
+        sigma = np.empty(8)
+        sigma[:2] = acc                      # 滑轨直线运动: TCP 误差 = 平移误差
+        sigma[2:] = [acc / r for r in _TCP_LEVER_M]
+        return self._noise_rng.normal(0.0, sigma)
+
     def set_joint_positions(self, target_positions) -> None:
         prof = self.profile
         if len(target_positions) != len(self.controllable_joint_indices):
             raise ValueError(
                 f"目标位姿长度 {len(target_positions)} != "
                 f"可动关节数 {len(self.controllable_joint_indices)}")
+        noise = self._repeat_noise()
         for i, (j, tq) in enumerate(
                 zip(self.controllable_joint_indices, target_positions)):
             kwargs = dict(
                 bodyUniqueId=self.robot_id, jointIndex=j,
-                controlMode=p.POSITION_CONTROL, targetPosition=float(tq),
+                controlMode=p.POSITION_CONTROL,
+                targetPosition=float(tq) + float(noise[i]),
                 force=prof.max_force[i], positionGain=prof.kp[i],
                 velocityGain=prof.kd[i], physicsClientId=self.client_id)
             if prof.max_velocity is not None:
@@ -220,9 +244,18 @@ class FidelitySwingController:
         """梯形速度剖面的一段插值; 请求时长不足时按轴速/轴加速度拉长。
 
         每轴在公共时长内做梯形剖面(加速-匀速-减速, 峰值 ≤ vmax、斜率 ≤ amax),
-        段首尾速度由 v_start/v_end 约束(默认静止起止; None=自由端)。
+        段首尾速度由 v_start/v_end 约束(默认静止起止; None=自由端)。返回前按
+        profile.corner_smooth_s 做拐角平滑(加速度斜坡化)。
         无加速度限制的 profile(max_accel=None)退化为纯线性插值(legacy 语义)。
         """
+        raw = self._plan_linear_raw(q_start, q_end, num_steps,
+                                    v_start=v_start, v_end=v_end)
+        return PlanResult(targets=self.smooth_trajectory(raw.targets),
+                          exceeded_requested=raw.exceeded_requested)
+
+    def _plan_linear_raw(self, q_start, q_end, num_steps: int,
+                         v_start=None, v_end=None) -> PlanResult:
+        """原生梯形剖面(无拐角平滑), plan_linear / plan_swing 的内部基元。"""
         num_steps = max(1, int(num_steps))
         q0 = np.asarray(q_start, float)
         q1 = np.asarray(q_end, float)
@@ -284,17 +317,23 @@ class FidelitySwingController:
                    half_swing_steps: int) -> PlanResult:
         """挥拍两段拼接: swing(q_pre→q_hit)+follow(q_hit→q_post), 轴速/加速度感知。
 
-        swing 段末速自动衔接给 follow 段首速(速度连续); 段内梯形剖面。
+        swing 段末速自动衔接给 follow 段首速(速度连续); 拼接后的整条再统一做
+        拐角平滑(平滑覆盖拼接点, 避免段内独立平滑在 q_hit 处产生加速度断点)。
         approach 段由调用方自行 plan_linear 拼在结果之前。
         """
-        seg_swing = self.plan_linear(q_pre, q_hit, half_swing_steps)
+        raw = self._plan_swing_raw(q_pre, q_hit, q_post, half_swing_steps)
+        return PlanResult(targets=self.smooth_trajectory(raw.targets),
+                          exceeded_requested=raw.exceeded_requested)
+
+    def _plan_swing_raw(self, q_pre, q_hit, q_post, half_swing_steps):
+        seg_swing = self._plan_linear_raw(q_pre, q_hit, half_swing_steps)
         if seg_swing.steps >= 2:
             v_hit = (seg_swing.targets[-1] - seg_swing.targets[-2]) / \
                 self.sim_time_step
         else:
             v_hit = np.zeros(seg_swing.targets.shape[1])
-        seg_follow = self.plan_linear(q_hit, q_post, half_swing_steps,
-                                      v_start=v_hit)
+        seg_follow = self._plan_linear_raw(q_hit, q_post, half_swing_steps,
+                                           v_start=v_hit)
         return PlanResult(
             targets=np.vstack([seg_swing.targets, seg_follow.targets]),
             exceeded_requested=seg_swing.exceeded_requested
@@ -302,13 +341,42 @@ class FidelitySwingController:
 
     def plan_three_phase(self, q_current, q_pre, q_hit, q_post,
                          approach_steps: int, half_swing_steps: int) -> PlanResult:
-        """approach(回位, 不缩放)+swing+follow 的完整挥拍轨迹一键规划。"""
-        seg_approach = self.plan_linear(q_current, q_pre, approach_steps)
-        seg_swing = self.plan_swing(q_pre, q_hit, q_post, half_swing_steps)
+        """approach(静止起止)+swing+follow 的完整挥拍轨迹一键规划, 整条平滑一次。"""
+        seg_approach = self._plan_linear_raw(q_current, q_pre, approach_steps)
+        seg_swing = self._plan_swing_raw(q_pre, q_hit, q_post, half_swing_steps)
+        joined = np.vstack([seg_approach.targets, seg_swing.targets])
         return PlanResult(
-            targets=np.vstack([seg_approach.targets, seg_swing.targets]),
+            targets=self.smooth_trajectory(joined),
             exceeded_requested=seg_approach.exceeded_requested
             or seg_swing.exceeded_requested)
+
+    def smooth_trajectory(self, targets):
+        """拐角平滑(路径 smoothing): 把梯形剖面的加速度阶跃斜坡化。
+
+        对每轴独立做低通 + 端点残差三次纠正(端点与端点速度保持, 段间拼接
+        语义不变); 若某些轴平滑轮廓峰值速度超 profile 轴速, 用全轴最大超速
+        比统一时间拉长再采样(公共时长语义, 各轴长度保持一致; 拉长即平滑的
+        用时代价, 等价 S 曲线)。profile.corner_smooth_s=None 时原样返回。
+        """
+        tau = self.profile.corner_smooth_s
+        if tau is None:
+            return targets
+        vmax = self.profile.max_velocity
+        cols = [_smooth_axis(targets[:, j], self.sim_time_step, tau)
+                for j in range(targets.shape[1])]
+        if vmax is None:
+            return np.column_stack(cols)
+        ratio = 1.0
+        for j, q_s in enumerate(cols):
+            vpk = float(np.abs(np.diff(q_s)).max() / self.sim_time_step)
+            ratio = max(ratio, vpk / vmax[j])
+        if ratio <= 1.001:
+            return np.column_stack(cols)
+        n, n2 = targets.shape[0], max(targets.shape[0] + 1,
+                                      int(np.ceil(targets.shape[0] * ratio)) + 1)
+        x_old = np.linspace(0.0, 1.0, n, endpoint=True)
+        x_new = np.linspace(0.0, 1.0, n2, endpoint=True)
+        return np.column_stack([np.interp(x_new, x_old, c) for c in cols])
 
 # ------------------------------------------------------------------
 # 梯形速度剖面辅助(单轴, 单调位移; 起止速度绝对值口径)
@@ -368,3 +436,35 @@ def _ab_pos(v0, vpk, ta, tc, td, amax, t):
         return total
     return v0 * ta + 0.5 * amax * ta * ta + vpk * tc \
         + (vpk * t3 - 0.5 * amax * t3 * t3)
+
+
+def _smooth_axis(q, dt, tau):
+    """单轴拐角平滑: 加速度阶跃斜坡化, 端点精确保持、端点速度保持。
+
+    步骤: (1) 由二阶差分取每帧加速度; (2) 用时长 tau 对应的 hann 窗低通
+    (窗宽自动截断到段长一半, 防短段被抹平); (3) 重新积分回速度与位移;
+    (4) 端点残差按三次多项式(3u²−2u³)分布摊回 —— 两端修正值与修正速度
+    均为 0, 保持 v_start/v_end 语义与段间拼接的速度连续性。
+    时间拉伸(超速兜底)由 smooth_trajectory 统一负责(公共时长)。
+    零位移等退化输入原样返回。
+    """
+    n = len(q)
+    if n < 3 or tau <= 0.0:
+        return q
+    w = int(2 * round(tau / dt)) + 1
+    half = n // 2
+    cap = half if half % 2 == 1 else half - 1   # 最大奇数窗口 ≤ 段长一半
+    if cap < 3 or w < 3:
+        return q
+    if w > cap:
+        w = cap
+    a = np.concatenate([[0.0], np.diff(q, n=2) / dt ** 2, [0.0]])
+    kern = np.hanning(w)
+    kern /= kern.sum()
+    a_s = np.convolve(a, kern, mode="same")
+    v = np.zeros(n)
+    v[1:] = np.cumsum(a_s[:-1]) * dt
+    s = np.cumsum(v) * dt
+    e = (q[-1] - q[0]) - s[-1]
+    u = np.linspace(0.0, 1.0, n, endpoint=True)
+    return q[0] + s + e * (3.0 * u * u - 2.0 * u * u * u)

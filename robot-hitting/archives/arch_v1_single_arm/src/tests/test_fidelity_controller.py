@@ -5,6 +5,10 @@
 2. 轴速感知插值调度: 数学层目标速度不超限; 请求步数不足自动拉长
 3. 物理层: 挥拍大步阶实际峰值轴速 ≤ ABB 上限; legacy 对照不钳
 4. 物理层: 腕部不振荡回归保护(力钳极限环防线)
+5. P2-1: 速度/IK 模式
+6. P1-3: 摩擦/阻尼注入
+7. 重复定位精度(手册 0.01 mm → 关节噪声, 杠杆换算)
+8. 路径平滑(拐角加速度斜坡化, jerk 削减 + 用时代价 + 端点保持)
 
 运行: archives 根下 `../../.venv311/Scripts/python.exe -m pytest src/tests/test_fidelity_controller.py -q`
 """
@@ -508,5 +512,95 @@ def test_wrist_step_still_reaches_with_friction():
         res = abs(p.getJointState(uid, j6, physicsClientId=cid)[0] - (q0 + 0.5))
         assert res < 1e-2, f"摩擦注入破坏腕部收敛: 残差 {res:.4f} rad"
         assert vpk <= math.radians(560) * 1.05, f"峰值 {math.degrees(vpk):.0f}°/s 超上限"
+    finally:
+        p.disconnect()
+
+
+# ----------------------------------------------------------------------
+# 7) 重复定位精度噪声(手册 0.01 mm, 按 TCP 杠杆换算到关节)
+# ----------------------------------------------------------------------
+def test_fidelity_repeat_accuracy_and_smooth_fields():
+    """profile 新字段: fidelity 有值(0.01 mm / 20 ms), legacy 不启用(None)。"""
+    assert ABB_FIDELITY_V1.repeat_accuracy_tcp_m == 1e-5
+    assert ABB_FIDELITY_V1.corner_smooth_s == 0.02
+    assert LEGACY_PROFILE.repeat_accuracy_tcp_m is None
+    assert LEGACY_PROFILE.corner_smooth_s is None
+
+
+def test_repeat_accuracy_noise_stats():
+    """位置模式目标噪声: 统计 σ 与手册 0.01 mm 经杠杆换算一致(容差 10%)。"""
+    from src.fidelity_controller import _TCP_LEVER_M
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        ctrl = FidelitySwingController(uid, cid, profile="abb_fidelity_v1",
+                                       noise_seed=3)
+        acc = 1e-5
+        want = np.array([acc, acc] + [acc / r for r in _TCP_LEVER_M])
+        samples = np.array([ctrl._repeat_noise() for _ in range(4000)])
+        got = samples.std(axis=0)
+        assert np.all(got > 0), "噪声未生效"
+        assert np.allclose(got, want, rtol=0.10), (
+            f"噪声 σ 偏离手册换算值: {np.round(got, 8)} vs {np.round(want, 8)}")
+        # 杠杆反比: 远端关节(杠杆短)噪声应按比例更大
+        assert got[7] > got[2] * 2.5, f"杠杆映射异常: joint7 {got[7]:.2e} vs joint2 {got[2]:.2e}"
+    finally:
+        p.disconnect()
+
+
+def test_legacy_no_repeat_noise_or_smoothing():
+    """legacy: 无噪声注入, 平滑为原样返回(行为不变)。"""
+    cid, uid, ctrl = _load_world("legacy")
+    try:
+        assert np.all(ctrl._repeat_noise() == 0.0)
+        q0, q1 = np.zeros(8), np.zeros(8)
+        q1[2] = 1.0
+        raw = ctrl._plan_linear_raw(q0, q1, 17)
+        assert np.array_equal(ctrl.smooth_trajectory(raw.targets), raw.targets)
+    finally:
+        p.disconnect()
+
+
+# ----------------------------------------------------------------------
+# 8) 路径平滑(P1-4: 拐角加速度斜坡化)
+# ----------------------------------------------------------------------
+def _swing_jerk(tracks, dt):
+    v = np.diff(tracks, axis=0) / dt
+    a = np.diff(v, axis=0) / dt
+    return np.abs(np.diff(a, axis=0)).max(axis=0)
+
+
+def test_smooth_reduces_jerk_peaks():
+    """大步阶: 平滑后加速度阶跃(jerk)峰值 ≤ 原生一半, 端点精确保持。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        q0, q1 = np.zeros(8), np.zeros(8)
+        q1[2], q1[3] = 6.0, -4.0
+        raw = ctrl._plan_linear_raw(q0, q1, 5)
+        sm = ctrl.smooth_trajectory(raw.targets)
+        jr = _swing_jerk(raw.targets, ctrl.sim_time_step)
+        js = _swing_jerk(sm, ctrl.sim_time_step)
+        active = jr > 1.0
+        assert active.sum() >= 2, "测试前提: 大步阶至少两根主轴有换挡阶跃"
+        assert np.all(js[active] <= jr[active] * 0.5 + 1e-9), (
+            f"jerk 未削减: {jr[active]} -> {js[active]}")
+        # 端点保持: 平滑不改变轨迹首末目标(首帧即第一步行程, 末帧=q1)
+        assert np.allclose(sm[0], raw.targets[0]), "起点漂移"
+        assert np.allclose(sm[-1], q1), "终点漂移"
+    finally:
+        p.disconnect()
+
+
+def test_smooth_swing_uses_more_time_when_fast():
+    """平滑用时代价: 触及限速的挥拍, 平滑后步数 ≥ 原生(等价 S 曲线拉长)。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        raw = ctrl._plan_swing_raw(**_SWING_Q, half_swing_steps=17)
+        sm = ctrl.plan_swing(**_SWING_Q, half_swing_steps=17)
+        assert sm.steps >= raw.steps, f"平滑不应缩短时长: {sm.steps} < {raw.steps}"
+        assert sm.exceeded_requested is True
+        # 平滑后目标速度仍服从各轴限速(拉伸兜底)
+        v = np.abs(np.diff(sm.targets, axis=0)) / ctrl.sim_time_step
+        vmax = np.array(ABB_FIDELITY_V1.max_velocity)
+        assert np.all(v <= vmax * 1.001 + 1e-9), "平滑后速度越限"
     finally:
         p.disconnect()
