@@ -69,6 +69,20 @@ class FidelitySwingController:
         self.sim_time_step = sim_time_step
         self.profile = resolve_profile(profile)
         self._noise_rng = np.random.default_rng(noise_seed)
+        # 路径精度跟踪滞后时间常数(每轴): τ_j = path_acc / (轴速·杠杆),
+        # 使全速下 TCP 偏差峰值为手册值; None = 不建模。
+        self._path_tau = None
+        if self.profile.path_accuracy_tcp_m is not None:
+            acc = float(self.profile.path_accuracy_tcp_m)
+            tau = np.zeros(8)
+            for j in range(8):
+                if j < 2:
+                    tau[j] = acc / max(self.profile.max_velocity[j], 1e-9)
+                else:
+                    tau[j] = acc / (max(self.profile.max_velocity[j], 1e-9)
+                                    * _TCP_LEVER_M[j - 2])
+            self._path_tau = tau
+        self._last_target = None
 
         movable = [j for j in range(p.getNumJoints(
                         robot_id, physicsClientId=self.client_id))
@@ -137,11 +151,11 @@ class FidelitySwingController:
                     flags=p.LINK_FRAME, physicsClientId=self.client_id)
 
     def _repeat_noise(self):
-        """重复定位精度噪声(位置模式指令侧): 手册 0.01 mm 精度按杠杆换算各轴 σ。
+        """重复定位散布(位置模式指令侧): 手册 0.01 mm 精度按杠杆换算各轴 σ。
 
-        以每步独立的目标噪声近似"同一指令的到达位置散布"(工程简化口径,
-        见 docs/abb_controller_fidelity.md); legacy(repeat_accuracy_tcp_m=None)
-        不注入。
+        以每步独立的目标噪声近似"同一指令的到达位置散布"(与运动状态无关,
+        静止时同样存在 —— 这就是散布的语义; 见 docs/abb_controller_fidelity.md §3.4);
+        legacy(repeat_accuracy_tcp_m=None)不注入。
         """
         acc = self.profile.repeat_accuracy_tcp_m
         if acc is None:
@@ -151,13 +165,25 @@ class FidelitySwingController:
         sigma[2:] = [acc / r for r in _TCP_LEVER_M]
         return self._noise_rng.normal(0.0, sigma)
 
+    def _path_lag(self, target_positions):
+        """路径精度动态建模: 一阶跟踪滞后(指令速度 · τ, 反向)。
+
+        参数 τ 由 1.03 mm / (轴速·杠杆) 标定, 使全速时 TCP 偏差峰值 ≈ 手册值;
+        静止(指令速度≈0)时滞后趋零, 与运动无关的散布由 _repeat_noise 负责。
+        """
+        if self._path_tau is None or self._last_target is None:
+            return np.zeros(len(target_positions))
+        qd = (np.asarray(target_positions, float) - self._last_target) \
+            / self.sim_time_step
+        return -qd * self._path_tau
+
     def set_joint_positions(self, target_positions) -> None:
         prof = self.profile
         if len(target_positions) != len(self.controllable_joint_indices):
             raise ValueError(
                 f"目标位姿长度 {len(target_positions)} != "
                 f"可动关节数 {len(self.controllable_joint_indices)}")
-        noise = self._repeat_noise()
+        noise = self._repeat_noise() + self._path_lag(target_positions)
         for i, (j, tq) in enumerate(
                 zip(self.controllable_joint_indices, target_positions)):
             kwargs = dict(
@@ -169,6 +195,7 @@ class FidelitySwingController:
             if prof.max_velocity is not None:
                 kwargs["maxVelocity"] = prof.max_velocity[i]
             p.setJointMotorControl2(**kwargs)
+        self._last_target = np.asarray(target_positions, float).copy()
         self._apply_joint_dissipative()
 
     def set_joint_velocities(self, target_velocities) -> None:

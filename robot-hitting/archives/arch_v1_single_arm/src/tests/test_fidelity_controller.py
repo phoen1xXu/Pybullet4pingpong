@@ -8,7 +8,7 @@
 5. P2-1: 速度/IK 模式
 6. 奇异检测(腕部奇异规避, 解析 margin + 阈值)
 7. P1-3: 摩擦/阻尼注入
-8. 重复定位精度(手册 0.01 mm → 关节噪声, 杠杆换算)
+8. 重复定位散布(手册 0.01 mm → 关节噪声, 杠杆换算) + 路径精度滞后(1.03 mm 跟踪滞后模型)
 9. 路径平滑(拐角加速度斜坡化, jerk 削减 + 用时代价 + 端点保持)
 
 运行: archives 根下 `../../.venv311/Scripts/python.exe -m pytest src/tests/test_fidelity_controller.py -q`
@@ -567,11 +567,13 @@ def test_swing_poses_far_from_singularity():
 # 8) 重复定位精度噪声(手册 0.01 mm, 按 TCP 杠杆换算到关节)
 # ----------------------------------------------------------------------
 def test_fidelity_repeat_accuracy_and_smooth_fields():
-    """profile 新字段: fidelity 有值(0.01 mm / 20 ms), legacy 不启用(None)。"""
+    """profile 新字段: fidelity 有值(0.01 mm / 20 ms / 1.03 mm), legacy 不启用(None)。"""
     assert ABB_FIDELITY_V1.repeat_accuracy_tcp_m == 1e-5
     assert ABB_FIDELITY_V1.corner_smooth_s == 0.02
+    assert ABB_FIDELITY_V1.path_accuracy_tcp_m == 1.03e-3
     assert LEGACY_PROFILE.repeat_accuracy_tcp_m is None
     assert LEGACY_PROFILE.corner_smooth_s is None
+    assert LEGACY_PROFILE.path_accuracy_tcp_m is None
 
 
 def test_repeat_accuracy_noise_stats():
@@ -603,6 +605,64 @@ def test_legacy_no_repeat_noise_or_smoothing():
         q1[2] = 1.0
         raw = ctrl._plan_linear_raw(q0, q1, 17)
         assert np.array_equal(ctrl.smooth_trajectory(raw.targets), raw.targets)
+    finally:
+        p.disconnect()
+
+
+# ----------------------------------------------------------------------
+# 8b) 路径精度动态建模(手册 1.03 mm, 一阶跟踪滞后)
+# ----------------------------------------------------------------------
+def test_path_accuracy_tau_table():
+    """τ 表 = 精度/(轴速·杠杆), 滑轨直接除轴速; legacy 不建模。"""
+    from src.fidelity_controller import _TCP_LEVER_M
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        acc = 1.03e-3
+        vmax = np.array(ABB_FIDELITY_V1.max_velocity)
+        want = np.empty(8)
+        want[:2] = acc / vmax[:2]
+        want[2:] = [acc / (vmax[i] * _TCP_LEVER_M[i - 2]) for i in range(2, 8)]
+        assert ctrl._path_tau is not None
+        assert np.allclose(ctrl._path_tau, want, rtol=1e-6), \
+            f"τ 表偏离: {ctrl._path_tau} vs {want}"
+    finally:
+        p.disconnect()
+
+
+def test_path_lag_scales_with_command_speed():
+    """滞后 = −指令速度·τ: 静止为零, 运动反向, 全速时 TCP 偏差 ≤ 手册 1.03 mm。"""
+    from src.fidelity_controller import _TCP_LEVER_M
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        tq = _SWING_Q["q_hit"].copy()
+        ctrl.set_joint_positions(tq)          # 首次调用: 无 previous, 滞后 0
+        assert np.all(ctrl._path_lag(tq) == 0.0), "静止滞后应为零"
+        tq2 = tq + 0.1
+        lag = ctrl._path_lag(tq2)             # 指令速度 = 0.1/dt, 相对 _last_target
+        qd = 0.1 / ctrl.sim_time_step
+        assert np.allclose(lag, -qd * ctrl._path_tau, rtol=1e-9), \
+            f"滞后与指令速度不线性: {lag}"
+        assert np.all(lag < 0), "滞后应与运动反向"
+        ctrl.set_joint_positions(tq2)         # 到位后: 重复同一目标无滞后
+        assert np.all(ctrl._path_lag(tq2) == 0.0), "重复同一目标(静止)应无滞后"
+        # 全速指令: 各臂轴 TCP 滞后 ≤ 1.03 mm × 1.05
+        vmax = np.array(ABB_FIDELITY_V1.max_velocity)
+        full = ctrl._path_lag(tq2 + vmax * ctrl.sim_time_step)
+        tcp = np.abs(full[2:]) * np.array(_TCP_LEVER_M)
+        assert tcp.max() <= 1.03e-3 * 1.05, \
+            f"全速 TCP 滞后 {tcp.max()*1e3:.3f} mm 超手册 1.03 mm"
+    finally:
+        p.disconnect()
+
+
+def test_path_lag_disabled_returns_zero():
+    """legacy(path_accuracy=None): 任意指令速度下滞后恒为零。"""
+    cid, uid, ctrl = _load_world("legacy")
+    try:
+        tq = _SWING_Q["q_hit"].copy()
+        ctrl.set_joint_positions(tq)
+        ctrl.set_joint_positions(tq + 0.5)
+        assert np.all(ctrl._path_lag(tq + 0.5) == 0.0)
     finally:
         p.disconnect()
 

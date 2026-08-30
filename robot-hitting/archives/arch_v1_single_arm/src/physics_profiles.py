@@ -47,6 +47,9 @@ class JointDriveProfile:
     换算各轴目标噪声; None=不加噪声。
     corner_smooth_s: 路径平滑(加速度斜坡化)的换挡过渡时长, 秒。ABB 未公开 jerk
     参数, 取工程值; None=不平滑(原生梯形折角)。
+    path_accuracy_tcp_m: 路径精度(ISO 9283 类, 手册 1.03 mm = 1.03e-3 m), 以
+    一阶跟踪滞后模型注入: 目标沿运动反方向偏移 ±指令速度·τ, τ = 精度/(轴速×
+    杠杆) 使全速下 TCP 偏差峰值为该值; None=不加滞后。
     """
     name: str
     kp: Tuple[float, ...]
@@ -58,6 +61,7 @@ class JointDriveProfile:
     joint_friction: Optional[Tuple[float, ...]] = None
     repeat_accuracy_tcp_m: Optional[float] = None
     corner_smooth_s: Optional[float] = None
+    path_accuracy_tcp_m: Optional[float] = None
 
 
 # 现行硬编码值(robot_controller.py set_joint_positions), 改造后仍原样生效
@@ -84,9 +88,11 @@ ABB_FIDELITY_V1 = JointDriveProfile(
     joint_damping=(28.0, 12.0) + (5.0,) * 6,   # URDF <dynamics> 声明值(P1-3 注入)
     joint_friction=(18.0, 5.0) + (5.0,) * 6,   # 同上; 腕部轻惯量下过强风险见实验记录
     # 重复定位精度 0.01 mm(§1.8.4 前精度表); 拐角平滑时长取工程值 20 ms
-    # (ABB 未公开 jerk 参数, 见 docs/abb_controller_fidelity.md §新增)
+    # (ABB 未公开 jerk 参数, 见 docs/abb_controller_fidelity.md §新增);
+    # 路径精度 1.03 mm(ISO 9283 类)以跟踪滞后模型落地
     repeat_accuracy_tcp_m=1e-5,
     corner_smooth_s=0.02,
+    path_accuracy_tcp_m=1.03e-3,
 )
 
 _PROFILES = {p.name: p for p in (LEGACY_PROFILE, ABB_FIDELITY_V1)}
