@@ -10,10 +10,55 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import numpy as np
+import pybullet
 
 from src.envs.hitting_env_base import MirrorTransform
 from src.envs.single_arm_hitting_env import SingleArmHittingEnv
 from src.envs.dual_arm_rally_env import DualArmRallyEnv
+
+
+def _degrees_rad(v):
+    return v * 180.0 / np.pi
+
+
+class _SwingWatchEnv(SingleArmHittingEnv):
+    """真实子类: 全程记录挥拍期 arm 关节峰值速度。"""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.peak_arm_speed_dps = 0.0
+
+    def _sim_step(self):
+        super()._sim_step()
+        ctrl = self.robot_controller
+        for j in ctrl.controllable_joint_indices:
+            v = abs(pybullet.getJointState(
+                ctrl.robot_id, j,
+                physicsClientId=self.physics_client_id)[1])
+            self.peak_arm_speed_dps = max(self.peak_arm_speed_dps,
+                                          _degrees_rad(v))
+
+
+def test_single_arm_swing_not_frozen():
+    """附录A 回归: 单臂挥拍期关节必须真实运动, 不被闲置臂回位冻结。
+
+    2330522 抽取后基类 _execute_joint_interp 每步 _hold_ready('B') 覆盖同一
+    本体挥拍目标 → 单臂挥拍峰值 0°/s; 修复后应回到抽取前行为(数百°/s)。
+    """
+    env = _SwingWatchEnv(render_mode=None, verbose=False)
+    try:
+        env.reset()
+        traj = getattr(env, 'predicted_trajectory', None)
+        if traj is not None and len(traj):
+            mid = np.array(traj[len(traj) // 2], dtype=float)
+        else:
+            mid = np.array([0.0, 0.5, 0.05])
+        action = np.concatenate([mid, [0.0, 1.0, 0.1], [0.0, -6.0, 0.0]])
+        env.step(action)
+        assert env.peak_arm_speed_dps >= 200.0, (
+            f"单臂挥拍疑似被冻结: 峰值仅 {env.peak_arm_speed_dps:.0f}°/s")
+    finally:
+        env.close()
 
 
 def test_shim_module_paths_resolve():

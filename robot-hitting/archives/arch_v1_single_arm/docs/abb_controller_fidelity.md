@@ -89,12 +89,15 @@ for i in range(plan.steps):
 | P2-1 | 速度控制模式(`set_joint_velocities`, 目标速度钳到轴速上限, 400°/s 追踪/1000°→460 钳验)与 IK 模式(`solve_ik`, 回代误差 <2cm), 三模式齐全 | ✅ 2026-08-30 |
 | P2-5 | 轴6 出厂默认 ±242°(URDF 模型层, 超范围) | 记录, 默认不做 |
 
-## 附录A 单臂 env 挥拍目标被闲置臂 hold 覆盖(主线级隐患, 待决策)
+## 附录A 单臂 env 挥拍目标被闲置臂 hold 覆盖(已修复)
 
 - 现象: 单臂 env(`SingleArmHittingEnv`)下, `_execute_joint_interp` 内每步先 `set_joint_positions(挥拍目标)`, 随后 `_hold_ready(idle_agent)` 以 READY_POSE([0]*8) 覆盖同一台机器人的 8 关节目标 → 实测挥拍期间手臂完全不动(全部关节峰值 0°/s, outcome=missed); 屏蔽 `_hold_ready` 后同一动作真实挥动(j2-j7 峰值 512~1055°/s)。
 - 根因: `_execute_joint_interp` 的闲置臂回位逻辑(PATCH 2, 为 v4 双臂引入)只适合多臂 env; 单臂 env `_active_agent()='A'` 使 idle='B', `_get_controller('B')` 返回同一台机器人 → 覆盖自拍。
-- 影响面: 当前代码下任何走 HittingEnvBase.step 的单臂评估(eval_target_response.py / eval_generalization.py, Stage 0-3 权重)挥拍目标会被清零; v4 双臂/对抗 env 的 controller_a/b 分离, 不受影响。该缺陷在 env 基类抽取(commit 2330522)后存在。
-- 处置建议(未执行, 等用户拍板): 单臂 env 将 idle 回位跳过(如 `_hold_ready` 仅在存在另一台机器人时生效)。属主线变更, 需单独确认后再动。
+- 时间线(2026-08-30 复核): 抽取前 v3 单体 `hitting_env_v3.py` 的 `_execute_joint_interp` 无任何回位逻辑, 单臂一直正常; 缺陷由 env 基类抽取(commit 2330522, 2026-08-29 12:44)引入并静默存在。之前评估/权重血缘均产自抽取前的 v3 单体, 故"之前跑通"与"现在冻结"不矛盾。
+- 影响面: 抽取后任何走 HittingEnvBase.step 的单臂评估(eval_target_response.py / eval_generalization.py, Stage 0-3 权重)挥拍目标会被清零; v4 双臂/对抗 env 的 controller_a/b 分离, 不受影响。
+- 修复(2026-08-30): `SingleArmHittingEnv._hold_ready` 覆写为 no-op(回位由 reset 的 `_reset_robot_pose` 负责), 一次覆盖挥拍期 hold 与回合末 `_hold_ready_all` 两处调用。验收: 真实 step 冒烟 3/3 局挥拍峰值 854~928°/s(与屏蔽对照同量级); 新增回归测试 `test_single_arm_swing_not_frozen`, 全套 63 项通过。
+- 评估口径复测(2026-08-30, 真实权重 sac_stage3_target_random, 60 局/目标): center **100%** / right_deep 70.0% / left_short 8.3%(该目标通道本就 WEAK, 与冻结无关); 对比 8-18 基线(4b 双臂 96.7% / 2a 单臂 sim_runner 99%)—— 基线均产自抽取回归之前, 不受冻结污染。注: 早期冒烟的"落自己半台"系手搓动作参数, 不代表评估口径, 以策略动作评估为准。
+- 遗留: Stage 0-3 单臂评估的 8-18 基线为抽取前指纹, 修复后如需确认行为漂移 ±2% 内, 可按 2026-08-18_baseline 流程重跑。
 
 ## 5. 明确不做
 

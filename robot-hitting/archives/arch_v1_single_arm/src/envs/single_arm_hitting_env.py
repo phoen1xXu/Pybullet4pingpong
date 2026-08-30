@@ -63,6 +63,15 @@ class SingleArmHittingEnv(HittingEnvBase):
     def _get_controller(self, agent):
         return self.robot_controller
 
+    def _hold_ready(self, agent):
+        """单臂无第二台机器人: 基类回位逻辑(PATCH 2, 双臂专用)跳过。
+
+        基类 _execute_joint_interp 每步以 idle='B' 调 _hold_ready, 而单臂的
+        _get_controller('B') 返回同一台本体 → 挥拍目标每步被 READY_POSE 覆盖,
+        挥拍期间手臂完全不动(env 基类抽取 commit 2330522 引入, 见
+        docs/abb_controller_fidelity.md 附录A)。回位由 reset(_reset_robot_pose)负责。
+        """
+
     def _get_robot_id(self, agent):
         return self.robot_id
 
