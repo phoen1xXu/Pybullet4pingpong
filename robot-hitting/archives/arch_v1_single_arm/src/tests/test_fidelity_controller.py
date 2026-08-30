@@ -6,9 +6,10 @@
 3. 物理层: 挥拍大步阶实际峰值轴速 ≤ ABB 上限; legacy 对照不钳
 4. 物理层: 腕部不振荡回归保护(力钳极限环防线)
 5. P2-1: 速度/IK 模式
-6. P1-3: 摩擦/阻尼注入
-7. 重复定位精度(手册 0.01 mm → 关节噪声, 杠杆换算)
-8. 路径平滑(拐角加速度斜坡化, jerk 削减 + 用时代价 + 端点保持)
+6. 奇异检测(腕部奇异规避, 解析 margin + 阈值)
+7. P1-3: 摩擦/阻尼注入
+8. 重复定位精度(手册 0.01 mm → 关节噪声, 杠杆换算)
+9. 路径平滑(拐角加速度斜坡化, jerk 削减 + 用时代价 + 端点保持)
 
 运行: archives 根下 `../../.venv311/Scripts/python.exe -m pytest src/tests/test_fidelity_controller.py -q`
 """
@@ -456,7 +457,7 @@ def test_ik_solution_reaches_tcp_target():
 
 
 # ----------------------------------------------------------------------
-# 6) P1-3: 摩擦/阻尼注入(URDF <dynamics> 在 pybullet 不生效, 驱动侧补)
+# 7) P1-3: 摩擦/阻尼注入(URDF <dynamics> 在 pybullet 不生效, 驱动侧补)
 # ----------------------------------------------------------------------
 def test_friction_damping_profile_table():
     """fidelity 摩擦/阻尼 = URDF <dynamics> 声明值; legacy 不注入(None)。"""
@@ -517,7 +518,53 @@ def test_wrist_step_still_reaches_with_friction():
 
 
 # ----------------------------------------------------------------------
-# 7) 重复定位精度噪声(手册 0.01 mm, 按 TCP 杠杆换算到关节)
+# 6) 奇异检测(腕部奇异规避, P2-1 IK 配套)
+# ----------------------------------------------------------------------
+def test_singularity_margin_math():
+    """腕部奇异距离: 轴对齐度 min(|j6|, π−|j6|); 0/±π 为奇异, 负角取绝对值。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        q = np.zeros(8)
+        for bad, want in [(0.0, 0.0), (math.pi, 0.0),
+                          (-math.pi, 0.0), (0.5, 0.5),
+                          (-1.2, 1.2), (1.2, 1.2), (2.0, math.pi - 2.0)]:
+            q[5] = bad
+            assert ctrl.singularity_margin(q) == pytest.approx(want, abs=1e-12), \
+                f"j6={bad} 期望 margin={want}, 得 {ctrl.singularity_margin(q)}"
+    finally:
+        p.disconnect()
+
+
+def test_is_singular_threshold():
+    """默认阈值 10°: 0.05 rad 判奇异, 1.2 rad 判正常; 可传自定义阈值。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        q = np.zeros(8)
+        q[5] = 0.05          # 2.9°, 在默认 10° 内
+        assert ctrl.is_singular(q) is True
+        assert ctrl.is_singular(q, threshold_rad=math.radians(1.0)) is False
+        q[5] = 1.2           # 68.8°, 远离奇异
+        assert ctrl.is_singular(q) is False
+        assert ctrl.is_singular(q, threshold_rad=math.radians(80.0)) is True
+    finally:
+        p.disconnect()
+
+
+def test_swing_poses_far_from_singularity():
+    """挥拍三段常态位形远离腕部奇异(回归保护): joint6 全程不落入 10° 奇异区。"""
+    cid, uid, ctrl = _load_world("abb_fidelity_v1")
+    try:
+        for key in ("q_pre", "q_hit", "q_post"):
+            q = _SWING_Q[key]
+            margin = ctrl.singularity_margin(q)
+            assert not ctrl.is_singular(q), \
+                f"{key} 落入奇异区: margin {margin:.3f} rad"
+    finally:
+        p.disconnect()
+
+
+# ----------------------------------------------------------------------
+# 8) 重复定位精度噪声(手册 0.01 mm, 按 TCP 杠杆换算到关节)
 # ----------------------------------------------------------------------
 def test_fidelity_repeat_accuracy_and_smooth_fields():
     """profile 新字段: fidelity 有值(0.01 mm / 20 ms), legacy 不启用(None)。"""
@@ -561,7 +608,7 @@ def test_legacy_no_repeat_noise_or_smoothing():
 
 
 # ----------------------------------------------------------------------
-# 8) 路径平滑(P1-4: 拐角加速度斜坡化)
+# 9) 路径平滑(P1-4: 拐角加速度斜坡化)
 # ----------------------------------------------------------------------
 def _swing_jerk(tracks, dt):
     v = np.diff(tracks, axis=0) / dt

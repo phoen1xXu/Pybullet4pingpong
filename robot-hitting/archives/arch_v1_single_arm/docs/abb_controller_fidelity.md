@@ -1,6 +1,6 @@
 # ABB 控制器层保真度改进清单
 
-- 状态: **清单全绿**(2026-08-30): 三模式 + 并行 URDF + 梯形调度 + 摩擦阻尼注入 + 重复定位精度 + 路径平滑全部落地, 全套 68 项测试通过
+- 状态: **清单全绿**(2026-08-30): 三模式 + 并行 URDF + 梯形调度 + 摩擦阻尼注入 + 重复定位精度 + 路径平滑 + 奇异规避全部落地, 全套 71 项测试通过
 - 关键结论: 腕部 5/2.9 N·m 力钳的落地形态 = **规划层加速度限制**(电机饱和在 pybullet 位置环/速度环下均不可行, 静态力钳仍真实生效); 并行 URDF 必须 flags=URDF_USE_INERTIA_FROM_FILE 加载
 - 范围: 控制器层与参数体系, 不动训练层面; 主线 `RobotController`/env 一字未改
 - 依据: `E:\2506\PDFs\ABB\3HAC064993 PS IRB 1100-en.pdf`(产品规格, 权威)、`IRB-1100-Presentation_Rev.B`、`IRB1100_datasheet.pdf`
@@ -36,6 +36,7 @@ for i in range(plan.steps):
 | **位置控制模式** | `set_joint_positions(q)` | 逐关节 `setJointMotorControl2`, kp/kd/force/maxVelocity 自 profile |
 | **速度控制模式** | `set_joint_velocities(qd)` | 逐轴 VELOCITY_CONTROL, 目标速度钳到轴速上限, force 自 profile |
 | **逆向 IK 模式** | `solve_ik(tcp_pos, tcp_orn)` | TCP(红胶皮)位姿 → 8 关节角(限位内), 结果接任意模式执行 |
+| **奇异检测** | `singularity_margin(q)` / `is_singular(q, thr)` | 腕部奇异距离 = min(\|joint6\|, π−\|joint6\|), 默认 10° 阈值; 供 IK 解后的规避判断 |
 | 轴速可行步数 | `feasible_steps(q0, q1, v0, v1)` | 梯形(轴速+轴加速度)口径, 无钳 profile 返回 None |
 | 梯形插值调度 | `plan_linear(q0, q1, n, v_start, v_end)` | 梯形速度剖面(accel-hold-decel), 时长不足自动拉长(`exceeded_requested`) |
 | 挥拍两段拼接 | `plan_swing(q_pre, q_hit, q_post, half_steps)` | swing 末速自动衔接 follow 首速(速度连续) |
@@ -94,6 +95,10 @@ for i in range(plan.steps):
 4. **实测效果**: 大步阶(6 rad, 197 步)jerk 峰值 79/95 → 21/20 rad/s³ 级(削减 ~75%), 步数 197 → 209(+6% 用时代价), 速度/加速度/TCP FK 约束全部保持。
 5. 注意: 平滑会微移 q_hit 中间点(击球时刻位置), 训练环境接入时若追求击球几何精确, 可把 corner_smooth_s 调小或按需求关停。
 
+### 3.5 奇异规避(2026-08-30)
+
+腕部奇异 = 球形腕轴 4/6 共线(URDF joint6 ↔ ABB 轴5 为 0 或 ±π), TCP 姿态降 1 自由度。落地为**解析检测**: `singularity_margin(q) = min(|joint6|, π−|joint6|)`, `is_singular(q, threshold)` 默认阈值 10°(ABB 未公开奇异区半径)。语义为报告型不拒绝: IK 模式接入方拿到解后用 margin 判断, 必要时换 restPose 重解或交给规划层。注意 **URDF 零位(READY_POSE)恰为奇异位形**(joint6=0), 工作区间(挥拍三段)全程远离 ≥10°(测试回归保护)。实测 6×6 雅可比条件数在奇异点仅 29→36(区分度差, 与理论无穷不符——pybullet 数值雅可比原因待考), 故不设条件数阈值, 以解析 margin 为准。
+
 ## 4. 待办
 
 | 项 | 内容 | 状态 |
@@ -141,7 +146,7 @@ for i in range(plan.steps):
 | 路径精度 | 1.03 mm | ⚠️ | 动态精度需轨迹跟随误差模型, 收益低; 静态项已做 |
 | 控制周期 | OmniCore 4 ms 伺服 | ♻️ | 仿真 1/240 s ≈ 4.17 ms, 同量级未显式建模 |
 | 路径平滑 | 实际运动 Smoothing/zone | ✅ | 拐角加速斜坡化(工程值 20 ms), 等价 S 曲线用时代价(P1-4) |
-| 姿态/腕部约束 | 手册姿态相关限制 | ⚠️ | IK 解算加姿态边界即可, 单拍挥拍基本用不到, 工程预留 |
+| 姿态/腕部限制 | 腕部奇异规避(控制器层行为) | ✅ | `singularity_margin`/`is_singular`, 解析轴对齐度 + 10° 阈值(§3.5); 轴6 出厂 ±242° 仍 ⚠️(P2-5) |
 | 电机级动力学 | 未公开 | ✖ | 手册无电机扭矩/惯量/饱和; 规划层已是可到最深(§3.2) |
 | 重复定位散布式建模 | 0.01 mm | ⚠️ | 当前目标侧噪声近似; 严格到位散布建模收益低 |
 | 过温保护/ISO 10218 停止距离/气路/IO/噪声/防护/功耗/手动模式 | 运维语义 | ✖ | 纯仿真无对应语义 |

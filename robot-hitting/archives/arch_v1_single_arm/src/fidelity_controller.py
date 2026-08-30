@@ -213,6 +213,25 @@ class FidelitySwingController:
         return np.asarray(sol[:8], dtype=float)
 
     # ------------------------------------------------------------------
+    # 3) 奇异检测(腕部奇异规避, 工程预留)
+    # ------------------------------------------------------------------
+    def singularity_margin(self, q) -> float:
+        """腕部奇异距离(rad): 球形腕轴对齐度 = min(|joint6|, π−|joint6|)。
+
+        URDF joint6 ↔ ABB 轴5; 其角度为 0 或 ±π 时轴4 与轴6 共线, TCP
+        姿态降 1 自由度(标准腕部奇异)。0 = 完全奇异; ABB 未公开奇异区半径,
+        默认阈值取 10°。调用方(如 IK 模式接入方)拿到解后据此决定重解或
+        交给规划层处理。
+        """
+        t = abs(float(q[5])) % math.pi
+        return min(t, math.pi - t)
+
+    def is_singular(self, q, threshold_rad=None) -> bool:
+        threshold = (math.radians(10.0) if threshold_rad is None
+                     else float(threshold_rad))
+        return self.singularity_margin(q) < threshold
+
+    # ------------------------------------------------------------------
     # 2) 轴速/加速度感知插值调度(P3-1: 梯形速度剖面)
     # ------------------------------------------------------------------
     def feasible_steps(self, q_start, q_end, v_start=None, v_end=None):
