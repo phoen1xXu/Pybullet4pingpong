@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<robot name="ball_hollow">
+  <!-- 方案三: 基元球几何(解析碰撞) + 显式空心壳转动惯量(2/3·m·r²)
+       m=2.7g, r=20mm, I = 7.2e-7 kg·m²;
+       加载必须 flags=URDF_USE_INERTIA_FROM_FILE(防 pybullet 重算改写) -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.0027"/>
+      <inertia ixx="7.2e-7" ixy="0" ixz="0"
+               iyy="7.2e-7" iyz="0"
+               izz="7.2e-7"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.02"/>
+      </geometry>
+      <material name="white">
+        <color rgba="0.98 0.98 0.98 1"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.02"/>
+      </geometry>
+    </collision>
+  </link>
+</robot>
