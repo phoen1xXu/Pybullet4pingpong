@@ -97,7 +97,7 @@ for i in range(plan.steps):
 - 影响面: 抽取后任何走 HittingEnvBase.step 的单臂评估(eval_target_response.py / eval_generalization.py, Stage 0-3 权重)挥拍目标会被清零; v4 双臂/对抗 env 的 controller_a/b 分离, 不受影响。
 - 修复(2026-08-30): `SingleArmHittingEnv._hold_ready` 覆写为 no-op(回位由 reset 的 `_reset_robot_pose` 负责), 一次覆盖挥拍期 hold 与回合末 `_hold_ready_all` 两处调用。验收: 真实 step 冒烟 3/3 局挥拍峰值 854~928°/s(与屏蔽对照同量级); 新增回归测试 `test_single_arm_swing_not_frozen`, 全套 63 项通过。
 - 评估口径复测(2026-08-30, 真实权重 sac_stage3_target_random, 60 局/目标): center **100%** / right_deep 70.0% / left_short 8.3%(该目标通道本就 WEAK, 与冻结无关); 对比 8-18 基线(4b 双臂 96.7% / 2a 单臂 sim_runner 99%)—— 基线均产自抽取回归之前, 不受冻结污染。注: 早期冒烟的"落自己半台"系手搓动作参数, 不代表评估口径, 以策略动作评估为准。
-- 遗留: Stage 0-3 单臂评估的 8-18 基线为抽取前指纹, 修复后如需确认行为漂移 ±2% 内, 可按 2026-08-18_baseline 流程重跑。
+- 遗留: 按 8-18 基线流程重跑对照 **已完成(2026-08-30)**: `gui/sim_runner.py` 200 集, success 0.985(基线 0.99, −0.5% 在 ±2% 内)、reward 74.30±13.53(基线 73.9±12.5)、landing err 0.252(基线 0.269) —— 修复后单臂行为与抽取前指纹一致, 无行为漂移。
 
 ## 5. 明确不做
 
