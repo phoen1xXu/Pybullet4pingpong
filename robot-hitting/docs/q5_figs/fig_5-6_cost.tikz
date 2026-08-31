@@ -1,0 +1,198 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{darkorange25512714}{RGB}{255,127,14}
+\definecolor{forestgreen4416044}{RGB}{44,160,44}
+\definecolor{grey}{RGB}{128,128,128}
+\definecolor{lightgrey204}{RGB}{204,204,204}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{axis}[
+height=0.622\textwidth,
+legend cell align={left},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+log basis x={10},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={400 发总耗时 (s)},
+xmajorgrids,
+xmin=0.068219207650254, xmax=307.533924295775,
+xminorgrids,
+xmode=log,
+xtick style={color=black},
+xtick={0.01,0.1,1,10,100,1000},
+xticklabels={
+  $\mathrm{10^{-2}}$,
+  $\mathrm{10^{-1}}$,
+  $\mathrm{10^{0}}$,
+  $\mathrm{10^{1}}$,
+  $\mathrm{10^{2}}$,
+  $\mathrm{10^{3}}$
+},
+y grid style={darkgrey176},
+ylabel={落点误差中位数 (mm)},
+ymajorgrids,
+ymin=4.09812561706588, ymax=196.199465365491,
+yminorgrids,
+ytick style={color=black}
+]
+\addplot [line width=0.52pt, steelblue31119180, mark=*, mark size=2, mark options={solid}]
+table {%
+0.0999993000004906 91.3715898998466
+0.205668300004618 52.4337119852386
+0.482821499994316 33.1744043904917
+0.848687900004734 23.5253695478141
+1.65498550000484 18.6932843525958
+};
+\addlegendentry{euler}
+\addplot [line width=0.52pt, darkorange25512714, mark=*, mark size=2, mark options={solid}]
+table {%
+0.169554000000062 12.8300046965398
+0.508695899996383 13.5286284613
+0.756608700001379 13.7950356511075
+1.46209690000251 13.8464340718895
+2.98110749999614 13.8527092104852
+};
+\addlegendentry{mid}
+\addplot [line width=0.52pt, forestgreen4416044, mark=*, mark size=2, mark options={solid}]
+table {%
+0.405961699994805 13.1600641008624
+0.846737399995618 13.606503545845
+1.59116509999876 13.8156833150267
+3.21045850000519 13.8514119672492
+6.19422469999699 13.8539545619581
+};
+\addlegendentry{rk4}
+\addplot [line width=0.48pt, crimson2143940, dashed, mark=square*, mark size=3, mark options={solid}]
+table {%
+9.46280939999997 187.467586286017
+43.7219230000046 128.160044077163
+209.798675000005 31.8617059987934
+};
+\addlegendentry{RKF45(自适应)}
+\addplot [line width=0.32pt, grey, dashed, forget plot]
+table {%
+0.068219207650254 15.1415435461866
+307.533924295776 15.1415435461866
+};
+\draw (axis cs:0.0999993000004906,91.3715898998466) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.03333};
+\draw (axis cs:0.205668300004618,52.4337119852386) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.01667};
+\draw (axis cs:0.482821499994316,33.1744043904917) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.008333};
+\draw (axis cs:0.848687900004734,23.5253695478141) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.004167};
+\draw (axis cs:1.65498550000484,18.6932843525958) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.002083};
+\draw (axis cs:0.169554000000062,12.8300046965398) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.03333};
+\draw (axis cs:0.508695899996383,13.5286284613) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.01667};
+\draw (axis cs:0.756608700001379,13.7950356511075) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.008333};
+\draw (axis cs:1.46209690000251,13.8464340718895) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.004167};
+\draw (axis cs:2.98110749999614,13.8527092104852) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.002083};
+\draw (axis cs:0.405961699994805,13.1600641008624) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.03333};
+\draw (axis cs:0.846737399995618,13.606503545845) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.01667};
+\draw (axis cs:1.59116509999876,13.8156833150267) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.008333};
+\draw (axis cs:3.21045850000519,13.8514119672492) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.004167};
+\draw (axis cs:6.19422469999699,13.8539545619581) ++(3pt,3pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{dt=0.002083};
+\draw (axis cs:9.46280939999997,187.467586286017) ++(3pt,-10pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{tol=1e-02};
+\draw (axis cs:43.7219230000046,128.160044077163) ++(3pt,-10pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{tol=1e-03};
+\draw (axis cs:209.798675000005,31.8617059987934) ++(3pt,-10pt) node[
+  scale=0.35,
+  anchor=base west,
+  text=black,
+  rotate=0.0
+]{tol=1e-04};
+\draw (axis cs:1.2,13.5) node[
+  scale=0.4,
+  anchor=base west,
+  text=grey,
+  rotate=0.0
+]{模型失配地板≈14 mm};
+\end{axis}
+
+\end{tikzpicture}

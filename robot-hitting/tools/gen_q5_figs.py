@@ -1,15 +1,21 @@
 """报告五 Q5 插图生成: 图 5-1..5-10 + 图 5-3 复用。
 
-数据: data/q5/*.npz(q5_exp_* 输出); 输出: docs/q5_figs/*.png(200dpi)。
+数据: data/q5/*.npz(q5_exp_* 输出); 输出: docs/q5_figs/ 下双格式:
+  *.png(200dpi, markdown 预览用) + *.tikz(UTF-8, LaTeX 矢量嵌入, caption 见 fig_captions.md)。
 图 5-3 出射角偏折 = 复用报告三 图 4-4(不重画, 复制带引用)。
+tikz 管线依赖 tools/tikz_compat.py 兼容层(mpl 3.11 × tikzplotlib 0.10.1)。
 """
 import os
+import re
 import shutil
 
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+
+import tikz_compat  # noqa: F401  必须先于 tikzplotlib import
+import tikzplotlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'data', 'q5')
@@ -22,14 +28,132 @@ plt.rcParams['figure.dpi'] = 200
 
 BLUE, ORANGE, GREEN, RED = '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728'
 
+CAPTIONS = {}
+
 
 def load(name):
     return np.load(os.path.join(DATA, name), allow_pickle=True)
 
 
-def save(fig, name):
+def _clean_tikz(path):
+    """修 tikzplotlib 0.10.1 输出 bug:
+    1. log 轴生成 pgfplots 不存在的 minor xticklabels/yticklabels 键 -> 整键删除,
+       删除多行值时须吞掉值尾换行, 否则与前一行拼出空行(触发 Runaway);
+    2. axis 选项区内的空行 -> 删除(pgfplots 不接受, 触发 Paragraph ended)。
+    注: 初版还有"ticklabel 列表内裸逗号空条目删除", 实测该正则危害大于收益, 已移除。
+    """
+    with open(path, encoding='utf-8') as fh:
+        t = fh.read()
+
+    def drop_axis_blank(t):
+        """axis/groupplot 选项区(第一个 [..] 平衡括号)内空行触发 Runaway, 删除。"""
+        start = t.find('[')
+        if start < 0:
+            return t
+        depth, j = 1, start + 1
+        seg = []
+        while j < len(t) and depth:
+            ch = t[j]
+            if ch == '[':
+                depth += 1
+            elif ch == ']':
+                depth -= 1
+            if depth == 0:
+                break
+            seg.append(ch)
+            j += 1
+        body = re.sub(r'\n\s*\n', '\n', ''.join(seg))
+        return t[:start] + '[' + body + t[j:]
+
+    def drop_key(t, key):
+        out, i, n = [], 0, len(t)
+        pat = key + '='
+        while True:
+            j = t.find(pat, i)
+            if j < 0:
+                out.append(t[i:])
+                break
+            out.append(t[i:j])
+            k = j + len(pat)
+            if k < n and t[k] == '{':
+                depth, k = 1, k + 1
+                while k < n and depth:
+                    if t[k] == '{':
+                        depth += 1
+                    elif t[k] == '}':
+                        depth -= 1
+                    k += 1
+                i = k
+            else:
+                k2 = t.find(',', k)
+                i = k2 + 1 if k2 >= 0 else n
+            # 吞掉删除边界的分隔符与换行, 防止与前一行拼出空行
+            while i < n and t[i] in ', \n':
+                i += 1
+        return ''.join(out)
+
+    for key in ('minor xticklabels', 'minor yticklabels'):
+        t = drop_key(t, key)
+    t = drop_axis_blank(t)
+    t = _escape_text_underscore(t)
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write(t)
+
+
+def _esc_underscore(s):
+    """文本内裸下划线/百分号转义 \\_ \\%, $..$ 内的数学下标保持不动。"""
+    out, in_math, esc = [], False, False
+    for ch in s:
+        if esc:
+            out.append(ch)
+            esc = False
+        elif ch == '\\':
+            out.append(ch)
+            esc = True
+        elif ch == '$':
+            in_math = not in_math
+            out.append(ch)
+        elif ch in '_%' and not in_math:
+            out.append('\\' + ch)
+        else:
+            out.append(ch)
+    return ''.join(out)
+
+
+def _escape_text_underscore(t):
+    """node 文本( ]{...}; )与 label/ticklabels 值内的裸 _ -> \_。
+    addplot graphics 文件名行跳过(_ 在 includegraphics 路径中无需转义)。"""
+    t = re.sub(r'(\])\{([^}]*)\}',
+               lambda m: m.group(1) + '{' + _esc_underscore(m.group(2)) + '}', t,
+               flags=re.S)
+    t = re.sub(r'((?:x|y)?label|ticklabels|title)=\{([^}]*)\}',
+               lambda m: m.group(1) + '={' + _esc_underscore(m.group(2)) + '}', t,
+               flags=re.S)
+    out = []
+    for ln in t.split('\n'):
+        if re.search(r'\\addplot\b.*\bgraphics\b', ln):
+            out.append(ln)
+            continue
+        ln = re.sub(r'((?:x|y)?label|ticklabels|title)=\{([^}\n]*)\}',
+                    lambda m: m.group(1) + '={' + _esc_underscore(m.group(2)) + '}', ln)
+        ln = re.sub(r'\\addlegendentry\{([^}\n]*)\}',
+                    lambda m: r'\addlegendentry{' + _esc_underscore(m.group(1)) + '}',
+                    ln)
+        out.append(ln)
+    return '\n'.join(out)
+
+
+def save(fig, name, caption=None):
     fig.tight_layout()
     fig.savefig(os.path.join(OUT, name + '.png'), bbox_inches='tight')
+    w, h = fig.get_size_inches()
+    tikzplotlib.save(os.path.join(OUT, name + '.tikz'),
+                     axis_width=r'\textwidth',
+                     axis_height=r'%.3f\textwidth' % (h / w),
+                     encoding='utf-8')
+    _clean_tikz(os.path.join(OUT, name + '.tikz'))
+    if caption is not None:
+        CAPTIONS[name] = caption
     plt.close(fig)
     print('saved', name)
 
@@ -54,7 +178,6 @@ def fig51():
             ha='center', fontsize=9, color=RED)
     ax.set_xlabel('y (m)'); ax.set_ylabel('z (m)')
     ax.set_xlim(1.6, -1.0)
-    ax.set_title('同一初速[y=%.3f m/s] 有无风阻轨迹对' % m['serve_vel'][1], fontsize=10)
     ax.legend(fontsize=8)
     ax.grid(alpha=0.3)
     ax2 = axes[1]
@@ -65,9 +188,10 @@ def fig51():
              '中位 %.0f mm' % np.median(off), fontsize=9, color=RED)
     ax2.set_xlabel('反解目标落点与实际落点偏差 (mm)')
     ax2.set_ylabel('发球数')
-    ax2.set_title('100 发弹道反解发球: 风阻造成的落点偏移', fontsize=10)
     ax2.grid(alpha=0.3)
-    save(fig, 'fig_5-1_aero_pair')
+    save(fig, 'fig_5-1_aero_pair',
+         caption='有无风阻弹道反解回台对比与风阻致落点偏移分布(同一初速 y=%.3f m/s)'
+                 % m['serve_vel'][1])
 
 
 def fig52():
@@ -85,7 +209,6 @@ def fig52():
     ax.axhline(0.78, color='gray', lw=0.6, ls='--')
     ax.set_xlabel('飞行序号(0=下落段)')
     ax.set_ylabel('飞行峰值高度 (m)')
-    ax.set_title('竖直落球连弹(起点高 1.2 m): 峰值高度衰减 vs 理论线', fontsize=10)
     ax.legend(fontsize=8)
     ax.grid(alpha=0.3)
     ax = axes[1]
@@ -95,10 +218,11 @@ def fig52():
                label='落高法 e=%.3f' % m['e_ref_meas'])
     ax.set_xlabel('弹跳序号')
     ax.set_ylabel('反测 e = √(h$_{n+1}$/h$_n$)')
-    ax.set_title('由峰值序列反测恢复系数(中位 %.3f)' % np.median(er), fontsize=10)
     ax.legend(fontsize=8)
     ax.grid(alpha=0.3)
-    save(fig, 'fig_5-2_decay')
+    save(fig, 'fig_5-2_decay',
+         caption='竖直落球连弹(起点高 1.2 m)峰值高度衰减与理论衰减线对比; 右图由峰值序列反测'
+                 '恢复系数(中位 %.3f)' % np.median(er))
 
 
 def fig53():
@@ -123,17 +247,17 @@ def fig54():
         ax.text(1 / dt[2], err[2] * 1.6, '实测阶 %.2f' % sl, fontsize=9, color=col)
     ax.set_xlabel('积分步长 dt 的倒数 (1/s)')
     ax.set_ylabel('0.5 s 飞行端点位置误差 (m)')
-    ax.set_title('收敛阶: 无弹跳纯飞行(RK4@dt=1e-4 为参考)', fontsize=10)
     ax.legend(fontsize=8)
     ax.grid(True, which='both', alpha=0.3)
-    save(fig, 'fig_5-4_order')
+    save(fig, 'fig_5-4_order',
+         caption='三种积分器收敛阶双对数图(RK4@dt=1e-4 为参考, 实测阶见曲线标注)')
 
 
 def fig55():
     """图 5-5 改进前后: 首落点误差(不变地板)与弹跳后窗轨迹误差(收益)。"""
     m = load('integrators.npz')
 
-    def bars(ax, keys, title):
+    def bars(ax, keys):
         names = ['现行', '改进A', '改进A+B']
         med, p95 = [], []
         for k in keys:
@@ -150,16 +274,15 @@ def fig55():
                     color='k')
         ax.set_xticks(xpos)
         ax.set_xticklabels(names)
-        ax.set_title(title, fontsize=10)
         ax.set_ylabel('误差中位数 (mm)')
         ax.grid(alpha=0.3)
 
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.1))
-    bars(axes[0], ['land_cur_dt240', 'land_impA_dt240', 'land_impAB_dt240'],
-         '首落点误差(触台前, 与弹跳律无关, 即模型失配地板)')
-    bars(axes[1], ['bw_cur_dt240', 'bw_impA_dt240', 'bw_impAB_dt240'],
-         '弹跳后 0.25 s 轨迹误差(dt=1/240, 改进作用段)')
-    save(fig, 'fig_5-5_improve')
+    bars(axes[0], ['land_cur_dt240', 'land_impA_dt240', 'land_impAB_dt240'])
+    bars(axes[1], ['bw_cur_dt240', 'bw_impA_dt240', 'bw_impAB_dt240'])
+    save(fig, 'fig_5-5_improve',
+         caption='积分器改进前后误差对比(柱为中位数, 标注为 95 分位): 左图首落点误差与弹跳律无关'
+                 '(即模型失配地板), 右图为弹跳后 0.25 s 轨迹误差(dt=1/240, 改进作用段)')
 
 
 def fig56():
@@ -182,14 +305,15 @@ def fig56():
                     textcoords='offset points', xytext=(3, -10))
     ax.set_xlabel('400 发总耗时 (s)')
     ax.set_ylabel('落点误差中位数 (mm)')
-    ax.set_title('性价比: 误差对计算时间(对数轴)', fontsize=10)
     ax.set_xscale('log')
     ax.axhline(np.median(m['bw_cur_dt240']) * 1000 if 'bw_cur_dt240' in m.files else 14,
                color='gray', ls='--', lw=0.8)
     ax.text(1.2, 13.5, '模型失配地板≈14 mm', fontsize=8, color='gray')
     ax.legend(fontsize=8)
     ax.grid(True, which='both', alpha=0.3)
-    save(fig, 'fig_5-6_cost')
+    save(fig, 'fig_5-6_cost',
+         caption='积分器耗时-误差性价比(对数轴): 每积分器一条步长扫描轨迹 + RKF45 自适应容差档'
+                 '(标注 dt/tol 值; 灰色虚线为模型失配地板)')
 
 
 def fig57():
@@ -203,18 +327,18 @@ def fig57():
     for ax, lv, yy, title, sstr in pairs:
         ax.plot(lv, yy, 'o-', color=BLUE, ms=4, lw=1.4)
         ax.set_xlabel('参数扰动 (%)'); ax.set_ylabel('落点偏移中位数 (mm)')
-        ax.set_title(title + '  ' + sstr, fontsize=9)
         ax.grid(alpha=0.3)
     ax = axes[1, 1]
     lv_m = np.concatenate([m['levels'], m['mag_extra']]) * 100
     ax.plot(lv_m, m['dl_mag_spin'] * 1000, 'o-', color=RED, ms=4, lw=1.4)
     ax.set_xlabel('Magnus 系数扰动 (%)')
     ax.set_ylabel('落点偏移中位数 (mm)')
-    ax.set_title('Magnus(ω_x=±50 rad/s 旋度口径)  S=%.2f\n无旋口径响应恒为零' % m['S_magnus'],
-                 fontsize=9)
     ax.grid(alpha=0.3)
-    fig.suptitle('参数敏感性(±20% 扰动扫档, 中位数)', fontsize=11)
-    save(fig, 'fig_5-7_sensitivity')
+    save(fig, 'fig_5-7_sensitivity',
+         caption=('参数敏感性响应曲线(±20%% 扰动扫档, 中位数): β(风阻 C_D)-首落点口径 S=%.2f; '
+                  '台面恢复系数 e-第二落点口径 S=%.2f; 切向保留系数 κ-第二落点口径 S=%.2f; '
+                  'Magnus(ω_x=±50 rad/s 旋度口径) S=%.2f, 无旋口径响应恒为零'
+                  % (m['S_beta'], m['S_e'], m['S_kappa'], m['S_magnus'])))
 
 
 def fig58():
@@ -231,10 +355,10 @@ def fig58():
         for j in range(3):
             ax.text(j, i, '%.0f' % mat[i, j], ha='center', va='center', fontsize=10,
                     color='k' if mat[i, j] > 60 else 'white')
-    ax.set_title('落点误差中位数 (mm), 400 发 @dt=1/240\n闭式解基线(一维分离): %.0f mm'
-                 % (np.nanmedian(m['cf_base_land']) * 1000), fontsize=10)
     fig.colorbar(im, ax=ax, label='mm')
-    save(fig, 'fig_5-8_matrix')
+    save(fig, 'fig_5-8_matrix',
+         caption='模型×数值误差矩阵热图: 落点误差中位数(mm), 400 发 @dt=1/240; '
+                 '闭式解基线(一维分离) %.0f mm' % (np.nanmedian(m['cf_base_land']) * 1000))
 
 
 def fig59():
@@ -253,7 +377,6 @@ def fig59():
             transform=ax.transAxes, ha='right', fontsize=9)
     ax.set_xlabel('弹跳后 0.25 s 轨迹误差 (mm)')
     ax.set_ylabel('发球数')
-    ax.set_title('重标定前后对比(400 发批量)', fontsize=10)
     ax.legend(fontsize=8)
     ax.grid(alpha=0.3)
     ax = axes[1]
@@ -269,8 +392,10 @@ def fig59():
     tb.auto_set_font_size(False)
     tb.set_fontsize(9)
     tb.scale(1.0, 1.5)
-    ax.set_title('逐发触台速度对拟合标定值', fontsize=10)
-    save(fig, 'fig_5-9_recalib')
+    save(fig, 'fig_5-9_recalib',
+         caption='重标定前后弹跳窗误差直方图对比(现行 e=0.90/κ=0.76 对数据驱动标定 '
+                 'e=%.3f/κ=%.3f, 中位误差见标注); 右表为逐发触台速度拟合标定值及分布'
+                 % (m['e_med'], m['kappa_med']))
 
 
 def fig510():
@@ -279,17 +404,30 @@ def fig510():
     fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.2))
     for ax, xvec, mean, p95, xlab, title in (
             (axes[0], m['sigma_p'] * 1000, m['err_p_mean'] * 1000, m['err_p_p95'] * 1000,
-             '位置噪声 σ_p (mm)', '位置观测噪声'),
+             '位置噪声 $\\sigma_p$ (mm)', '位置观测噪声'),
             (axes[1], m['sigma_v'] * 1000, m['err_v_mean'] * 1000, m['err_v_p95'] * 1000,
-             '速度噪声 σ_v (mm/s)', '速度观测噪声')):
+             '速度噪声 $\\sigma_v$ (mm/s)', '速度观测噪声')):
         ax.plot(xvec, mean, 'o-', color=BLUE, ms=4, lw=1.4, label='均值')
         ax.plot(xvec, p95, 's--', color=RED, ms=4, lw=1.1, label='95 分位')
         ax.set_xlabel(xlab)
         ax.set_ylabel('落点误差 (mm)')
-        ax.set_title(title + '(200 发 × 5 噪声实现)', fontsize=10)
         ax.legend(fontsize=8)
         ax.grid(alpha=0.3)
-    save(fig, 'fig_5-10_noise')
+    save(fig, 'fig_5-10_noise',
+         caption='观测噪声对落点误差的传播(200 发 × 5 噪声实现): 左图位置噪声 $\\sigma_p$, '
+                 '右图速度噪声 $\\sigma_v$; 曲线为均值与 95 分位')
+
+
+def dump_captions():
+    if not CAPTIONS:
+        return
+    path = os.path.join(OUT, 'fig_captions.md')
+    md = ['# Q5 图注建议(从图内标题迁移, 供报告 LaTeX caption 直接引用)\n', '']
+    for name in sorted(CAPTIONS):
+        md.append('- `%s.tikz`: %s' % (name, CAPTIONS[name].replace('%', '\\%')))
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(md))
+    print('captions ->', path)
 
 
 def main():
@@ -303,6 +441,7 @@ def main():
     fig58()
     fig59()
     fig510()
+    dump_captions()
 
 
 if __name__ == '__main__':

@@ -1,0 +1,218 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{forestgreen4416044}{RGB}{44,160,44}
+\definecolor{lightgrey204}{RGB}{204,204,204}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{groupplot}[group style={group size=2 by 1}]
+\nextgroupplot[
+height=0.348\textwidth,
+legend cell align={left},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={回合步数},
+xmajorgrids,
+xmin=-4.4, xmax=92.4,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={频次},
+ymajorgrids,
+ymin=0, ymax=30.45,
+ytick style={color=black}
+]
+\path [draw=steelblue31119180, line width=0.64pt]
+(axis cs:0,0)
+--(axis cs:0,0)
+--(axis cs:4,0)
+--(axis cs:4,0)
+--(axis cs:8,0)
+--(axis cs:8,0)
+--(axis cs:12,0)
+--(axis cs:12,0)
+--(axis cs:16,0)
+--(axis cs:16,0)
+--(axis cs:20,0)
+--(axis cs:20,0)
+--(axis cs:24,0)
+--(axis cs:24,0)
+--(axis cs:28,0)
+--(axis cs:28,1)
+--(axis cs:32,1)
+--(axis cs:32,2)
+--(axis cs:36,2)
+--(axis cs:36,1)
+--(axis cs:40,1)
+--(axis cs:40,1)
+--(axis cs:44,1)
+--(axis cs:44,26)
+--(axis cs:48,26)
+--(axis cs:48,9)
+--(axis cs:52,9)
+--(axis cs:52,0)
+--(axis cs:56,0)
+--(axis cs:56,0)
+--(axis cs:60,0)
+--(axis cs:60,0)
+--(axis cs:64,0)
+--(axis cs:64,0)
+--(axis cs:68,0)
+--(axis cs:68,0)
+--(axis cs:72,0)
+--(axis cs:72,0)
+--(axis cs:76,0)
+--(axis cs:76,0)
+--(axis cs:80,0)
+--(axis cs:80,0)
+--(axis cs:84,0)
+--(axis cs:84,0)
+--(axis cs:88,0)
+--(axis cs:88,0);
+\addlegendimage{line legend, draw=steelblue31119180, line width=0.64pt}
+\addlegendentry{INIT 位姿·静止: μ=45.6}
+
+\path [draw=crimson2143940, line width=0.64pt]
+(axis cs:0,0)
+--(axis cs:0,0)
+--(axis cs:4,0)
+--(axis cs:4,0)
+--(axis cs:8,0)
+--(axis cs:8,0)
+--(axis cs:12,0)
+--(axis cs:12,0)
+--(axis cs:16,0)
+--(axis cs:16,0)
+--(axis cs:20,0)
+--(axis cs:20,0)
+--(axis cs:24,0)
+--(axis cs:24,0)
+--(axis cs:28,0)
+--(axis cs:28,0)
+--(axis cs:32,0)
+--(axis cs:32,0)
+--(axis cs:36,0)
+--(axis cs:36,1)
+--(axis cs:40,1)
+--(axis cs:40,2)
+--(axis cs:44,2)
+--(axis cs:44,29)
+--(axis cs:48,29)
+--(axis cs:48,8)
+--(axis cs:52,8)
+--(axis cs:52,0)
+--(axis cs:56,0)
+--(axis cs:56,0)
+--(axis cs:60,0)
+--(axis cs:60,0)
+--(axis cs:64,0)
+--(axis cs:64,0)
+--(axis cs:68,0)
+--(axis cs:68,0)
+--(axis cs:72,0)
+--(axis cs:72,0)
+--(axis cs:76,0)
+--(axis cs:76,0)
+--(axis cs:80,0)
+--(axis cs:80,0)
+--(axis cs:84,0)
+--(axis cs:84,0)
+--(axis cs:88,0)
+--(axis cs:88,0);
+\addlegendimage{line legend, draw=crimson2143940, line width=0.64pt}
+\addlegendentry{全零位姿·静止: μ=46.4}
+
+\path [draw=forestgreen4416044, line width=0.64pt]
+(axis cs:0,0)
+--(axis cs:0,0)
+--(axis cs:4,0)
+--(axis cs:4,0)
+--(axis cs:8,0)
+--(axis cs:8,0)
+--(axis cs:12,0)
+--(axis cs:12,0)
+--(axis cs:16,0)
+--(axis cs:16,0)
+--(axis cs:20,0)
+--(axis cs:20,0)
+--(axis cs:24,0)
+--(axis cs:24,0)
+--(axis cs:28,0)
+--(axis cs:28,7)
+--(axis cs:32,7)
+--(axis cs:32,3)
+--(axis cs:36,3)
+--(axis cs:36,0)
+--(axis cs:40,0)
+--(axis cs:40,3)
+--(axis cs:44,3)
+--(axis cs:44,20)
+--(axis cs:48,20)
+--(axis cs:48,6)
+--(axis cs:52,6)
+--(axis cs:52,1)
+--(axis cs:56,1)
+--(axis cs:56,0)
+--(axis cs:60,0)
+--(axis cs:60,0)
+--(axis cs:64,0)
+--(axis cs:64,0)
+--(axis cs:68,0)
+--(axis cs:68,0)
+--(axis cs:72,0)
+--(axis cs:72,0)
+--(axis cs:76,0)
+--(axis cs:76,0)
+--(axis cs:80,0)
+--(axis cs:80,0)
+--(axis cs:84,0)
+--(axis cs:84,0)
+--(axis cs:88,0)
+--(axis cs:88,0);
+\addlegendimage{line legend, draw=forestgreen4416044, line width=0.64pt}
+\addlegendentry{INIT·随机策略: μ=42.6}
+
+
+\nextgroupplot[
+height=0.348\textwidth,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmin=-0.375, xmax=2.375,
+xtick style={color=black},
+xtick={0,1,2},
+xticklabels={INIT 位姿·静止,全零位姿·静止,INIT·随机策略},
+y grid style={darkgrey176},
+ylabel={被动触球率 (\%)},
+ymin=0, ymax=30,
+ytick style={color=black}
+]
+\draw[draw=none,fill=steelblue31119180] (axis cs:-0.25,0) rectangle (axis cs:0.25,12.5);
+\draw[draw=none,fill=crimson2143940] (axis cs:0.75,0) rectangle (axis cs:1.25,0);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:1.75,0) rectangle (axis cs:2.25,5);
+\draw (axis cs:0,12.9) node[
+  scale=0.5,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{12\%};
+\draw (axis cs:1,0.4) node[
+  scale=0.5,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0\%};
+\draw (axis cs:2,5.4) node[
+  scale=0.5,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{5\%};
+\end{groupplot}
+
+\end{tikzpicture}

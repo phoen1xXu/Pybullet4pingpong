@@ -1,0 +1,86 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{darkgrey176}{RGB}{176,176,176}
+
+\begin{axis}[
+colorbar,
+colorbar style={ylabel={mm}},
+colormap={mymap}{[1pt]
+  rgb(0pt)=(0.501960784313725,0,0.149019607843137);
+  rgb(1pt)=(0.741176470588235,0,0.149019607843137);
+  rgb(2pt)=(0.890196078431372,0.101960784313725,0.109803921568627);
+  rgb(3pt)=(0.988235294117647,0.305882352941176,0.164705882352941);
+  rgb(4pt)=(0.992156862745098,0.552941176470588,0.235294117647059);
+  rgb(5pt)=(0.996078431372549,0.698039215686274,0.298039215686275);
+  rgb(6pt)=(0.996078431372549,0.850980392156863,0.462745098039216);
+  rgb(7pt)=(1,0.929411764705882,0.627450980392157);
+  rgb(8pt)=(1,1,0.8)
+},
+height=0.697\textwidth,
+point meta max=322.793504598778,
+point meta min=13.8464340718895,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmin=-0.5, xmax=2.5,
+xtick style={color=black},
+xtick={0,1,2},
+xticklabels={欧拉,显式中点,RK4(现行)},
+y dir=reverse,
+y grid style={darkgrey176},
+ymin=-0.5, ymax=2.5,
+ytick style={color=black},
+ytick={0,1,2},
+yticklabels={抛物线(无阻力),仅风阻,风阻+Magnus}
+]
+\addplot graphics [includegraphics cmd=\pgfimage,xmin=-0.5, xmax=2.5, ymin=2.5, ymax=-0.5] {fig_5-8_matrix-013.png};
+\draw (axis cs:0,0) node[
+  scale=0.5,
+  text=black,
+  rotate=0.0
+]{323};
+\draw (axis cs:1,0) node[
+  scale=0.5,
+  text=black,
+  rotate=0.0
+]{310};
+\draw (axis cs:2,0) node[
+  scale=0.5,
+  text=black,
+  rotate=0.0
+]{310};
+\draw (axis cs:0,1) node[
+  scale=0.5,
+  text=white,
+  rotate=0.0
+]{24};
+\draw (axis cs:1,1) node[
+  scale=0.5,
+  text=white,
+  rotate=0.0
+]{14};
+\draw (axis cs:2,1) node[
+  scale=0.5,
+  text=white,
+  rotate=0.0
+]{14};
+\draw (axis cs:0,2) node[
+  scale=0.5,
+  text=white,
+  rotate=0.0
+]{24};
+\draw (axis cs:1,2) node[
+  scale=0.5,
+  text=white,
+  rotate=0.0
+]{14};
+\draw (axis cs:2,2) node[
+  scale=0.5,
+  text=white,
+  rotate=0.0
+]{14};
+\end{axis}
+
+\end{tikzpicture}

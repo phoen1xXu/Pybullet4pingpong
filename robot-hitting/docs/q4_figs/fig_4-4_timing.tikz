@@ -1,0 +1,92 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{forestgreen4416044}{RGB}{44,160,44}
+\definecolor{skyblue127179216}{RGB}{127,179,216}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{axis}[
+height=0.406\textwidth,
+hide x axis,
+hide y axis,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmin=-0.02, xmax=1.32,
+xtick style={color=black},
+y grid style={darkgrey176},
+ymin=0, ymax=1.5,
+ytick style={color=black}
+]
+\addplot [line width=0.64pt, crimson2143940]
+table {%
+0.47 -6.93889390390723e-18
+0.47 1.5
+};
+\addplot [line width=0.32pt, crimson2143940, dotted]
+table {%
+0.4 -6.93889390390723e-18
+0.4 1.5
+};
+\draw (axis cs:0.16,0.75) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{approach
+(线性插值 80\%)};
+\draw (axis cs:0.36,0.75) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{settle
+(保持 q\_pre 20\%)};
+\draw (axis cs:0.435,0.75) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{swing
+(pre→hit)};
+\draw (axis cs:0.505,0.75) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{follow
+(hit→post)};
+\draw (axis cs:0.915,0.75) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{observe
+(≤1.5 s)};
+\draw (axis cs:0.47,1.32) node[
+  scale=0.425,
+  anchor=base,
+  text=crimson2143940,
+  rotate=0.0,
+  align=center
+]{t\_contact
+(球到达 hit\_point)};
+\draw[->,draw=crimson2143940] (axis cs:0.47,1.12) -- (axis cs:0.47,1.28);
+\draw (axis cs:0.16,0.15) node[
+  scale=0.425,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{approach ≥ 0.2 s(不足则判 missed\_insufficient\_time)};
+\draw (axis cs:0.47,0.15) node[
+  scale=0.425,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{轨迹距 hit\_point ≤ 0.20 m(超出则判 missed\_far\_from\_traj)};
+\end{axis}
+
+\end{tikzpicture}

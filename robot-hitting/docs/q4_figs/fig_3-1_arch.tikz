@@ -1,0 +1,162 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{aliceblue238244251}{RGB}{238,244,251}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{dimgrey102}{RGB}{102,102,102}
+\definecolor{linen246241231}{RGB}{246,241,231}
+\definecolor{peru17614074}{RGB}{176,140,74}
+\definecolor{steelblue74120174}{RGB}{74,120,174}
+
+\begin{axis}[
+height=0.340\textwidth,
+hide x axis,
+hide y axis,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmin=0, xmax=10,
+xtick style={color=black},
+y grid style={darkgrey176},
+ymin=0, ymax=3.6,
+ytick style={color=black}
+]
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:0.2,1.988)
+--(axis cs:2.1,1.988)
+.. controls (axis cs:2.108,1.988) and (axis cs:2.112,1.992) .. (axis cs:2.112,2)
+--(axis cs:2.112,3.2)
+.. controls (axis cs:2.112,3.208) and (axis cs:2.108,3.212) .. (axis cs:2.1,3.212)
+--(axis cs:0.2,3.212)
+.. controls (axis cs:0.192,3.212) and (axis cs:0.188,3.208) .. (axis cs:0.188,3.2)
+--(axis cs:0.188,2)
+.. controls (axis cs:0.188,1.992) and (axis cs:0.192,1.988) .. (axis cs:0.2,1.988)
+--cycle;
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:2.8,1.988)
+--(axis cs:4.7,1.988)
+.. controls (axis cs:4.708,1.988) and (axis cs:4.712,1.992) .. (axis cs:4.712,2)
+--(axis cs:4.712,3.2)
+.. controls (axis cs:4.712,3.208) and (axis cs:4.708,3.212) .. (axis cs:4.7,3.212)
+--(axis cs:2.8,3.212)
+.. controls (axis cs:2.792,3.212) and (axis cs:2.788,3.208) .. (axis cs:2.788,3.2)
+--(axis cs:2.788,2)
+.. controls (axis cs:2.788,1.992) and (axis cs:2.792,1.988) .. (axis cs:2.8,1.988)
+--cycle;
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:5.6,1.988)
+--(axis cs:7.5,1.988)
+.. controls (axis cs:7.508,1.988) and (axis cs:7.512,1.992) .. (axis cs:7.512,2)
+--(axis cs:7.512,3.2)
+.. controls (axis cs:7.512,3.208) and (axis cs:7.508,3.212) .. (axis cs:7.5,3.212)
+--(axis cs:5.6,3.212)
+.. controls (axis cs:5.592,3.212) and (axis cs:5.588,3.208) .. (axis cs:5.588,3.2)
+--(axis cs:5.588,2)
+.. controls (axis cs:5.588,1.992) and (axis cs:5.592,1.988) .. (axis cs:5.6,1.988)
+--cycle;
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:8,1.988)
+--(axis cs:9.9,1.988)
+.. controls (axis cs:9.908,1.988) and (axis cs:9.912,1.992) .. (axis cs:9.912,2)
+--(axis cs:9.912,3.2)
+.. controls (axis cs:9.912,3.208) and (axis cs:9.908,3.212) .. (axis cs:9.9,3.212)
+--(axis cs:8,3.212)
+.. controls (axis cs:7.992,3.212) and (axis cs:7.988,3.208) .. (axis cs:7.988,3.2)
+--(axis cs:7.988,2)
+.. controls (axis cs:7.988,1.992) and (axis cs:7.992,1.988) .. (axis cs:8,1.988)
+--cycle;
+\draw[-latex,draw=dimgrey102] (axis cs:2.15,2.6) -- (axis cs:2.75,2.6);
+\draw[-latex,draw=dimgrey102] (axis cs:4.75,2.6) -- (axis cs:5.55,2.6);
+\draw[-latex,draw=dimgrey102] (axis cs:7.55,2.6) -- (axis cs:7.95,2.6);
+\path [draw=peru17614074, fill=linen246241231, line width=0.48pt]
+(axis cs:5.4,0.288)
+--(axis cs:7.5,0.288)
+.. controls (axis cs:7.508,0.288) and (axis cs:7.512,0.292) .. (axis cs:7.512,0.3)
+--(axis cs:7.512,1.45)
+.. controls (axis cs:7.512,1.458) and (axis cs:7.508,1.462) .. (axis cs:7.5,1.462)
+--(axis cs:5.4,1.462)
+.. controls (axis cs:5.392,1.462) and (axis cs:5.388,1.458) .. (axis cs:5.388,1.45)
+--(axis cs:5.388,0.3)
+.. controls (axis cs:5.388,0.292) and (axis cs:5.392,0.288) .. (axis cs:5.4,0.288)
+--cycle;
+\path [draw=peru17614074, fill=linen246241231, line width=0.48pt]
+(axis cs:7.9,0.288)
+--(axis cs:10,0.288)
+.. controls (axis cs:10.008,0.288) and (axis cs:10.012,0.292) .. (axis cs:10.012,0.3)
+--(axis cs:10.012,1.45)
+.. controls (axis cs:10.012,1.458) and (axis cs:10.008,1.462) .. (axis cs:10,1.462)
+--(axis cs:7.9,1.462)
+.. controls (axis cs:7.892,1.462) and (axis cs:7.888,1.458) .. (axis cs:7.888,1.45)
+--(axis cs:7.888,0.3)
+.. controls (axis cs:7.888,0.292) and (axis cs:7.892,0.288) .. (axis cs:7.9,0.288)
+--cycle;
+\draw[-latex,draw=peru17614074] (axis cs:8.9,1.95) -- (axis cs:8.9,1.52);
+\draw[-latex,draw=peru17614074] (axis cs:8.05,1.95) -- (axis cs:6.85,1.52);
+\draw[-latex,draw=peru17614074] (axis cs:1.15,0.15) -- (axis cs:1.15,1.98);
+\addplot [line width=0.44pt, peru17614074]
+table {%
+8.05 0.55
+8.05 0.15
+1.15 0.15
+};
+\draw (axis cs:1.15,2.6) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{策略 MLP 256×256
+(SAC, 无时间记忆)};
+\draw (axis cs:3.75,2.6) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{高层意图 9D
+hit\_point(3) + normal(3)
++ swing\_velocity(3)};
+\draw (axis cs:6.55,2.6) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{执行器(确定性)
+RK4 预测 → t\_contact
+→ IK → 四段运动};
+\draw (axis cs:8.95,2.6) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{PyBullet 世界
+240Hz · 球/台/网/拍};
+\draw (axis cs:6.45,0.875) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{outcome 8 类判定
+(落点/网/地面/漏接)
+→ 奖励/终止(bandit)};
+\draw (axis cs:8.95,0.875) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{观测 10D 重构
+预测特征(7) + 目标(3)};
+\draw (axis cs:4.6,0.02) node[
+  scale=0.4,
+  anchor=base,
+  text=peru17614074,
+  rotate=0.0
+]{观测(每回合重构): 来球预测特征 → 策略输入};
+\draw (axis cs:4.6,3.42) node[
+  scale=0.475,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{决策-执行分离: 策略容量只用于击球点/拍面朝向/挥拍速度的语义决策, 执行由确定性管线保障};
+\end{axis}
+
+\end{tikzpicture}

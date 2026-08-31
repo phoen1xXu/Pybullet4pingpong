@@ -1,0 +1,122 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{darkorange25512714}{RGB}{255,127,14}
+\definecolor{forestgreen4416044}{RGB}{44,160,44}
+\definecolor{grey}{RGB}{128,128,128}
+\definecolor{lightgrey204}{RGB}{204,204,204}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{groupplot}[group style={group size=2 by 1}]
+\nextgroupplot[
+height=0.400\textwidth,
+legend cell align={left},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={飞行序号(0=下落段)},
+xmajorgrids,
+xmin=-0.45, xmax=9.45,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={飞行峰值高度 (m)},
+ymajorgrids,
+ymin=0.173480543795332, ymax=1.24888187886689,
+ytick style={color=black}
+]
+\addplot [line width=0.56pt, steelblue31119180, mark=*, mark size=2, mark options={solid}]
+table {%
+0 1.2
+1 1.0871590133748
+2 0.996088100952683
+3 0.931474899167129
+4 0.899735872856351
+5 0.87115438552489
+6 0.849144066426342
+7 0.838157245371341
+8 0.810082088013483
+9 0.805645420586544
+};
+\addlegendentry{仿真连弹峰值高度}
+\addplot [line width=0.56pt, forestgreen4416044, dashed]
+table {%
+1 1.2
+2 1.0898508
+3 0.9898123052172
+4 0.898956443909008
+5 0.816440332966156
+6 0.74149845836286
+7 0.673435573371274
+8 0.611620248655951
+9 0.555479014411573
+};
+\addlegendentry{理论衰减线 e=0.953(报告三落高法实测)}
+\addplot [line width=0.56pt, crimson2143940, dotted]
+table {%
+1 1.2
+2 0.972
+3 0.78732
+4 0.6377292
+5 0.516560652
+6 0.41841412812
+7 0.3389154437772
+8 0.274521509459532
+9 0.222362422662221
+};
+\addlegendentry{理论衰减线 e=0.90(预测器现行)}
+\addplot [line width=0.24pt, grey, dashed, forget plot]
+table {%
+-0.45 0.78
+9.45 0.78
+};
+
+\nextgroupplot[
+height=0.400\textwidth,
+legend cell align={left},
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.97)},
+  anchor=north west,
+  draw=lightgrey204
+},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={弹跳序号},
+xmajorgrids,
+xmin=0.6, xmax=9.4,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={反测 e = √(h$_{n+1}$/h$_n$)},
+ymajorgrids,
+ymin=0.949550608068525, ymax=0.999529606857584,
+ytick style={color=black}
+]
+\addplot [line width=0.48pt, darkorange25512714, mark=square*, mark size=2, mark options={solid}, forget plot]
+table {%
+1 0.951822380740755
+2 0.957199230155252
+3 0.967022773897235
+4 0.982815370778189
+5 0.983988551347971
+6 0.987286334953365
+7 0.993509586842961
+8 0.983109206015754
+9 0.997257834185354
+};
+\addplot [line width=0.48pt, forestgreen4416044, dashed]
+table {%
+0.6 0.953
+9.4 0.953
+};
+\addlegendentry{落高法 e=0.953}
+\end{groupplot}
+
+\end{tikzpicture}

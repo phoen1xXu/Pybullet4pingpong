@@ -1,0 +1,97 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{lightgrey204}{RGB}{204,204,204}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{groupplot}[group style={group size=2 by 1}]
+\nextgroupplot[
+height=0.412\textwidth,
+legend cell align={left},
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.97)},
+  anchor=north west,
+  draw=lightgrey204
+},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={位置噪声 $\sigma_p$ (mm)},
+xmajorgrids,
+xmin=-0.5, xmax=10.5,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={落点误差 (mm)},
+ymajorgrids,
+ymin=13.2589712311072, ymax=28.5377614381968,
+ytick style={color=black}
+]
+\addplot [line width=0.56pt, steelblue31119180, mark=*, mark size=2, mark options={solid}]
+table {%
+0 13.9793329913789
+1 13.9534616950658
+2 13.9663625507269
+5 15.0476438874001
+10 19.3250029562724
+};
+\addlegendentry{均值}
+\addplot [line width=0.44pt, crimson2143940, dashed, mark=square*, mark size=2, mark options={solid}]
+table {%
+0 16.9828382381713
+1 16.9953379015058
+2 17.8130015189537
+5 20.3678637677065
+10 27.8432709742382
+};
+\addlegendentry{95 分位}
+
+\nextgroupplot[
+height=0.412\textwidth,
+legend cell align={left},
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.97)},
+  anchor=north west,
+  draw=lightgrey204
+},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={速度噪声 $\sigma_v$ (mm/s)},
+xmajorgrids,
+xmin=-5, xmax=105,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={落点误差 (mm)},
+ymajorgrids,
+ymin=9.76836210826519, ymax=102.409721536767,
+ytick style={color=black}
+]
+\addplot [line width=0.56pt, steelblue31119180, mark=*, mark size=2, mark options={solid}]
+table {%
+0 13.9793329913789
+20 18.4675358408455
+50 36.9046837120532
+100 72.1099689426348
+};
+\addlegendentry{均值}
+\addplot [line width=0.44pt, crimson2143940, dashed, mark=square*, mark size=2, mark options={solid}]
+table {%
+0 16.9828382381713
+20 26.7632015929689
+50 54.0622317052919
+100 98.1987506536529
+};
+\addlegendentry{95 分位}
+\end{groupplot}
+
+\end{tikzpicture}

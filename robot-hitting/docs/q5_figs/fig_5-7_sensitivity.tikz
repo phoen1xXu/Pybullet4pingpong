@@ -1,0 +1,109 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{groupplot}[group style={group size=2 by 2}]
+\nextgroupplot[
+height=0.783\textwidth,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={参数扰动 (\%)},
+xmajorgrids,
+xmin=-22, xmax=22,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={落点偏移中位数 (mm)},
+ymajorgrids,
+ymin=23.0168288416841, ymax=52.7401576310429,
+ytick style={color=black}
+]
+\addplot [line width=0.56pt, steelblue31119180, mark=*, mark size=2, mark options={solid}]
+table {%
+-20 51.3890972315266
+-10 25.2344874869919
+10 24.3678892412004
+20 47.9063107012569
+};
+
+\nextgroupplot[
+height=0.783\textwidth,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={参数扰动 (\%)},
+xmajorgrids,
+xmin=-22, xmax=22,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={落点偏移中位数 (mm)},
+ymajorgrids,
+ymin=78.8816189501299, ymax=183.365471042058,
+ytick style={color=black}
+]
+\addplot [line width=0.56pt, steelblue31119180, mark=*, mark size=2, mark options={solid}]
+table {%
+-20 178.61620503788
+-10 87.3975395472483
+10 83.6308849543084
+20 163.630185188836
+};
+
+\nextgroupplot[
+height=0.783\textwidth,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={参数扰动 (\%)},
+xmajorgrids,
+xmin=-22, xmax=22,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={落点偏移中位数 (mm)},
+ymajorgrids,
+ymin=88.7550714039231, ymax=196.614490966625,
+ytick style={color=black}
+]
+\addplot [line width=0.56pt, steelblue31119180, mark=*, mark size=2, mark options={solid}]
+table {%
+-20 191.711790077411
+-10 95.1233370341369
+10 93.6577722931368
+20 185.866329564444
+};
+
+\nextgroupplot[
+height=0.783\textwidth,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={Magnus 系数扰动 (\%)},
+xmajorgrids,
+xmin=-57.5, xmax=107.5,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={落点偏移中位数 (mm)},
+ymajorgrids,
+ymin=0.358657389092084, ymax=6.77421047407053,
+ytick style={color=black}
+]
+\addplot [line width=0.56pt, crimson2143940, mark=*, mark size=2, mark options={solid}]
+table {%
+-20 1.30353447594794
+-10 0.651268857829921
+10 0.650273438409286
+20 1.29955279601982
+-50 3.25764053443511
+50 3.24143973666247
+100 6.48259442475333
+};
+\end{groupplot}
+
+\end{tikzpicture}

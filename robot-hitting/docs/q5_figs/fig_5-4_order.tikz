@@ -1,0 +1,102 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{darkorange25512714}{RGB}{255,127,14}
+\definecolor{forestgreen4416044}{RGB}{44,160,44}
+\definecolor{lightgrey204}{RGB}{204,204,204}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{axis}[
+height=0.639\textwidth,
+legend cell align={left},
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.03)},
+  anchor=south west,
+  draw=lightgrey204
+},
+log basis x={10},
+log basis y={10},
+minor xtick={20,30,40,50,60,70,80,90,200,300,400,500,600,700,800,900},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={积分步长 dt 的倒数 (1/s)},
+xmajorgrids,
+xmin=26.1165168988837, xmax=551.375210398577,
+xminorgrids,
+xmode=log,
+xtick style={color=black},
+xtick={10,100,1000},
+xticklabels={$\mathrm{10^{1}}$,$\mathrm{10^{2}}$,$\mathrm{10^{3}}$},
+y grid style={darkgrey176},
+ylabel={0.5 s 飞行端点位置误差 (m)},
+ymajorgrids,
+ymin=3.3826062413822e-13, ymax=0.249958134498494,
+yminorgrids,
+ymode=log,
+ytick style={color=black},
+ytick={1e-14,1e-12,1e-10,1e-08,1e-06,0.0001,0.01,1},
+yticklabels={
+  $\mathrm{10^{-14}}$,
+  $\mathrm{10^{-12}}$,
+  $\mathrm{10^{-10}}$,
+  $\mathrm{10^{-8}}$,
+  $\mathrm{10^{-6}}$,
+  $\mathrm{10^{-4}}$,
+  $\mathrm{10^{-2}}$,
+  $\mathrm{10^{0}}$
+}
+]
+\addplot [line width=0.56pt, steelblue31119180, mark=*, mark size=2.5, mark options={solid}]
+table {%
+30 0.0721746584036587
+60 0.0359280487206113
+120 0.0179248377147683
+240 0.00895269934653176
+480 0.00447392931669141
+};
+\addlegendentry{Euler}
+\addplot [line width=0.56pt, darkorange25512714, mark=*, mark size=2.5, mark options={solid}]
+table {%
+30 0.000346753734102687
+60 8.55875780648617e-05
+120 2.12672985631043e-05
+240 5.30111768377637e-06
+480 1.32334657227001e-06
+};
+\addlegendentry{中点 RK2}
+\addplot [line width=0.56pt, forestgreen4416044, mark=*, mark size=2.5, mark options={solid}]
+table {%
+30 7.90406100764097e-08
+60 4.86943203974444e-09
+120 3.02103498469462e-10
+240 1.8808284002468e-11
+480 1.17147758581702e-12
+};
+\addlegendentry{RK4(现行)}
+\draw (axis cs:120,0.0286797403436293) node[
+  scale=0.45,
+  anchor=base west,
+  text=steelblue31119180,
+  rotate=0.0
+]{实测阶 -1.00};
+\draw (axis cs:120,3.40276777009669e-05) node[
+  scale=0.45,
+  anchor=base west,
+  text=darkorange25512714,
+  rotate=0.0
+]{实测阶 -2.01};
+\draw (axis cs:120,4.83365597551139e-10) node[
+  scale=0.45,
+  anchor=base west,
+  text=forestgreen4416044,
+  rotate=0.0
+]{实测阶 -4.01};
+\end{axis}
+
+\end{tikzpicture}

@@ -1,0 +1,314 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{forestgreen4416044}{RGB}{44,160,44}
+\definecolor{lightgrey204}{RGB}{204,204,204}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{groupplot}[group style={group size=3 by 1}]
+\nextgroupplot[
+colorbar,
+colorbar style={ylabel={}},
+colormap={mymap}{[1pt]
+  rgb(0pt)=(1,1,0.850980392156863);
+  rgb(1pt)=(0.929411764705882,0.972549019607843,0.694117647058824);
+  rgb(2pt)=(0.780392156862745,0.913725490196078,0.705882352941177);
+  rgb(3pt)=(0.498039215686275,0.803921568627451,0.733333333333333);
+  rgb(4pt)=(0.254901960784314,0.713725490196078,0.768627450980392);
+  rgb(5pt)=(0.113725490196078,0.568627450980392,0.752941176470588);
+  rgb(6pt)=(0.133333333333333,0.368627450980392,0.658823529411765);
+  rgb(7pt)=(0.145098039215686,0.203921568627451,0.580392156862745);
+  rgb(8pt)=(0.0313725490196078,0.113725490196078,0.345098039215686)
+},
+height=0.286\textwidth,
+point meta max=1.05,
+point meta min=0.4,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={球 restitution},
+xmin=-0.5, xmax=3.5,
+xtick style={color=black},
+xtick={0,1,2,3},
+xticklabels={0.7,0.8,0.9,1.0},
+y dir=reverse,
+y grid style={darkgrey176},
+ylabel={表面 restitution},
+ymin=-0.5, ymax=3.5,
+ytick style={color=black},
+ytick={0,1,2,3},
+yticklabels={0.7,0.8,0.9,1.0}
+]
+\addplot graphics [includegraphics cmd=\pgfimage,xmin=-0.5, xmax=3.5, ymin=3.5, ymax=-0.5] {fig_4-3_combo-014.png};
+\draw (axis cs:0,0) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.452};
+\draw (axis cs:1,0) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.521};
+\draw (axis cs:2,0) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.590};
+\draw (axis cs:3,0) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.658};
+\draw (axis cs:0,1) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.521};
+\draw (axis cs:1,1) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.600};
+\draw (axis cs:2,1) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.678};
+\draw (axis cs:3,1) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.757};
+\draw (axis cs:0,2) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.590};
+\draw (axis cs:1,2) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.678};
+\draw (axis cs:2,2) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.766};
+\draw (axis cs:3,2) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.855};
+\draw (axis cs:0,3) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.658};
+\draw (axis cs:1,3) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.757};
+\draw (axis cs:2,3) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.855};
+\draw (axis cs:3,3) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.953};
+
+\nextgroupplot[
+colorbar,
+colorbar style={ylabel={}},
+colormap={mymap}{[1pt]
+  rgb(0pt)=(1,1,0.850980392156863);
+  rgb(1pt)=(0.929411764705882,0.972549019607843,0.694117647058824);
+  rgb(2pt)=(0.780392156862745,0.913725490196078,0.705882352941177);
+  rgb(3pt)=(0.498039215686275,0.803921568627451,0.733333333333333);
+  rgb(4pt)=(0.254901960784314,0.713725490196078,0.768627450980392);
+  rgb(5pt)=(0.113725490196078,0.568627450980392,0.752941176470588);
+  rgb(6pt)=(0.133333333333333,0.368627450980392,0.658823529411765);
+  rgb(7pt)=(0.145098039215686,0.203921568627451,0.580392156862745);
+  rgb(8pt)=(0.0313725490196078,0.113725490196078,0.345098039215686)
+},
+height=0.286\textwidth,
+point meta max=1.05,
+point meta min=0.4,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={球 restitution},
+xmin=-0.5, xmax=3.5,
+xtick style={color=black},
+xtick={0,1,2,3},
+xticklabels={0.7,0.8,0.9,1.0},
+y dir=reverse,
+y grid style={darkgrey176},
+ylabel={表面 restitution},
+ymin=-0.5, ymax=3.5,
+ytick style={color=black},
+ytick={0,1,2,3},
+yticklabels={0.7,0.8,0.9,1.0}
+]
+\addplot graphics [includegraphics cmd=\pgfimage,xmin=-0.5, xmax=3.5, ymin=3.5, ymax=-0.5] {fig_4-3_combo-015.png};
+\draw (axis cs:0,0) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.501};
+\draw (axis cs:1,0) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.570};
+\draw (axis cs:2,0) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.639};
+\draw (axis cs:3,0) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.707};
+\draw (axis cs:0,1) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.570};
+\draw (axis cs:1,1) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.648};
+\draw (axis cs:2,1) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.727};
+\draw (axis cs:3,1) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.805};
+\draw (axis cs:0,2) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.639};
+\draw (axis cs:1,2) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.727};
+\draw (axis cs:2,2) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.815};
+\draw (axis cs:3,2) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.903};
+\draw (axis cs:0,3) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.707};
+\draw (axis cs:1,3) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.805};
+\draw (axis cs:2,3) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{0.903};
+\draw (axis cs:3,3) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0
+]{1.001};
+
+\nextgroupplot[
+height=0.286\textwidth,
+legend cell align={left},
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.97)},
+  anchor=north west,
+  draw=lightgrey204
+},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={乘积律 $e_s\cdot e_b$},
+xmajorgrids,
+xmin=0.4645, xmax=1.0255,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={实测 $e_{eff}$ @6.5 m/s},
+ymajorgrids,
+ymin=0.424981686968237, ymax=1.02878929353344,
+ytick style={color=black}
+]
+\addplot [line width=0.32pt, black, dashed, forget plot]
+table {%
+0.5 0.5
+1 1
+};
+\addplot [semithick, forestgreen4416044, mark=*, mark size=2.5, mark options={solid}, only marks]
+table {%
+0.49 0.452427487266655
+0.56 0.521110897445128
+0.63 0.589786076973135
+0.7 0.658453025850676
+0.56 0.521110897445128
+0.64 0.599596145015873
+0.72 0.678070642349276
+0.8 0.756534389445335
+0.63 0.589786076973135
+0.72 0.678070642349276
+0.81 0.766341601956279
+0.9 0.854598955794146
+0.7 0.658453025850676
+0.8 0.756534389445335
+0.9 0.854598955794146
+1 0.952646724897109
+};
+\addlegendentry{table}
+\addplot [semithick, steelblue31119180, mark=*, mark size=2.5, mark options={solid}, only marks]
+table {%
+0.49 0.501167570863967
+0.56 0.569845058267189
+0.63 0.638514314260908
+0.7 0.707175338845974
+0.56 0.569845003628319
+0.64 0.648323483943211
+0.72 0.72679121315648
+0.8 0.805248191268272
+0.63 0.638514202007342
+0.72 0.726791155653985
+0.81 0.815054502561817
+0.9 0.903304242730486
+0.7 0.707175166002705
+0.8 0.805248073400597
+0.9 0.903304182477616
+1 1.00134349323502
+};
+\addlegendentry{paddle}
+\end{groupplot}
+
+\end{tikzpicture}

@@ -1,0 +1,244 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{darkorange25512714}{RGB}{255,127,14}
+\definecolor{forestgreen4416044}{RGB}{44,160,44}
+\definecolor{lightgrey204}{RGB}{204,204,204}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{groupplot}[group style={group size=2 by 1}]
+\nextgroupplot[
+height=0.344\textwidth,
+legend cell align={left},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmin=-0.796, xmax=8.796,
+xtick style={color=black},
+xtick={0,1,2,3,4,5,6,7,8},
+xticklabels={hit\_x,hit\_y,hit\_z,n\_x,n\_y,n\_z,swing\_x,swing\_y,swing\_z},
+y grid style={darkgrey176},
+ylabel={动作分布 std},
+ymajorgrids,
+ymin=0, ymax=1.14443444609642,
+ytick style={color=black}
+]
+\draw[draw=none,fill=steelblue31119180] (axis cs:-0.36,0) rectangle (axis cs:0,0.451806277036667);
+\addlegendimage{ybar,ybar legend,draw=none,fill=steelblue31119180}
+\addlegendentry{2a 单臂}
+
+\draw[draw=none,fill=steelblue31119180] (axis cs:0.64,0) rectangle (axis cs:1,0.173949643969536);
+\draw[draw=none,fill=steelblue31119180] (axis cs:1.64,0) rectangle (axis cs:2,0.0255473535507917);
+\draw[draw=none,fill=steelblue31119180] (axis cs:2.64,0) rectangle (axis cs:3,0.160994619131088);
+\draw[draw=none,fill=steelblue31119180] (axis cs:3.64,0) rectangle (axis cs:4,0.0435887537896633);
+\draw[draw=none,fill=steelblue31119180] (axis cs:4.64,0) rectangle (axis cs:5,0.192534640431404);
+\draw[draw=none,fill=steelblue31119180] (axis cs:5.64,0) rectangle (axis cs:6,1.08993756771088);
+\draw[draw=none,fill=steelblue31119180] (axis cs:6.64,0) rectangle (axis cs:7,0.0454838871955872);
+\draw[draw=none,fill=steelblue31119180] (axis cs:7.64,0) rectangle (axis cs:8,0.197046160697937);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:-2.77555756156289e-17,0) rectangle (axis cs:0.36,0.172712564468384);
+\addlegendimage{ybar,ybar legend,draw=none,fill=forestgreen4416044}
+\addlegendentry{4b 双臂对打}
+
+\draw[draw=none,fill=forestgreen4416044] (axis cs:1,0) rectangle (axis cs:1.36,0.179513618350029);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:2,0) rectangle (axis cs:2.36,0.0233230832964182);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:3,0) rectangle (axis cs:3.36,0.0688200294971466);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:4,0) rectangle (axis cs:4.36,5.82690590817947e-05);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:5,0) rectangle (axis cs:5.36,0.0829800143837929);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:6,0) rectangle (axis cs:6.36,0.951778888702393);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:7,0) rectangle (axis cs:7.36,0.000363440165529028);
+\draw[draw=none,fill=forestgreen4416044] (axis cs:8,0) rectangle (axis cs:8.36,0.282866179943085);
+\addplot [crimson2143940, dashed, forget plot]
+table {%
+-0.796 0.05
+8.796 0.05
+};
+\draw (axis cs:-0.18,0.471806277036667) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.452};
+\draw (axis cs:0.18,0.192712564468384) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.173};
+\draw (axis cs:0.82,0.193949643969536) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.174};
+\draw (axis cs:1.18,0.199513618350029) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.180};
+\draw (axis cs:1.82,0.0455473535507917) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.026};
+\draw (axis cs:2.18,0.0433230832964182) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.023};
+\draw (axis cs:2.82,0.180994619131088) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.161};
+\draw (axis cs:3.18,0.0888200294971466) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.069};
+\draw (axis cs:3.82,0.0635887537896633) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.044};
+\draw (axis cs:4.18,0.0200582690590818) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.000};
+\draw (axis cs:4.82,0.212534640431404) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.193};
+\draw (axis cs:5.18,0.102980014383793) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.083};
+\draw (axis cs:5.82,1.10993756771088) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{1.090};
+\draw (axis cs:6.18,0.971778888702393) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.952};
+\draw (axis cs:6.82,0.0654838871955872) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.045};
+\draw (axis cs:7.18,0.020363440165529) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.000};
+\draw (axis cs:7.82,0.217046160697937) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.197};
+\draw (axis cs:8.18,0.302866179943085) node[
+  scale=0.375,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{0.283};
+\draw (axis cs:8.6,0.07) node[
+  scale=0.4,
+  anchor=base east,
+  text=crimson2143940,
+  rotate=0.0,
+  align=right
+]{std=0.05 阈值
+(准死旋钮)};
+
+\nextgroupplot[
+height=0.344\textwidth,
+legend cell align={left},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmin=-0.796, xmax=8.796,
+xtick style={color=black},
+xtick={0,1,2,3,4,5,6,7,8},
+xticklabels={hit\_x,hit\_y,hit\_z,n\_x,n\_y,n\_z,swing\_x,swing\_y,swing\_z},
+y grid style={darkgrey176},
+ylabel={边界触达率 (\%)},
+ymajorgrids,
+ymin=0, ymax=110,
+ytick style={color=black}
+]
+\draw[draw=none,fill=crimson2143940] (axis cs:-0.36,0) rectangle (axis cs:0,0);
+\addlegendimage{ybar,ybar legend,draw=none,fill=crimson2143940}
+\addlegendentry{贴下界 \%}
+
+\draw[draw=none,fill=crimson2143940] (axis cs:0.64,0) rectangle (axis cs:1,0.943396226415094);
+\draw[draw=none,fill=crimson2143940] (axis cs:1.64,0) rectangle (axis cs:2,0);
+\draw[draw=none,fill=crimson2143940] (axis cs:2.64,0) rectangle (axis cs:3,0);
+\draw[draw=none,fill=crimson2143940] (axis cs:3.64,0) rectangle (axis cs:4,0);
+\draw[draw=none,fill=crimson2143940] (axis cs:4.64,0) rectangle (axis cs:5,0);
+\draw[draw=none,fill=crimson2143940] (axis cs:5.64,0) rectangle (axis cs:6,21.6981132075472);
+\draw[draw=none,fill=crimson2143940] (axis cs:6.64,0) rectangle (axis cs:7,100);
+\draw[draw=none,fill=crimson2143940] (axis cs:7.64,0) rectangle (axis cs:8,0);
+\draw[draw=none,fill=darkorange25512714] (axis cs:-2.77555756156289e-17,0) rectangle (axis cs:0.36,0);
+\addlegendimage{ybar,ybar legend,draw=none,fill=darkorange25512714}
+\addlegendentry{贴上界 \%}
+
+\draw[draw=none,fill=darkorange25512714] (axis cs:1,0) rectangle (axis cs:1.36,0);
+\draw[draw=none,fill=darkorange25512714] (axis cs:2,0) rectangle (axis cs:2.36,0);
+\draw[draw=none,fill=darkorange25512714] (axis cs:3,0) rectangle (axis cs:3.36,0);
+\draw[draw=none,fill=darkorange25512714] (axis cs:4,0) rectangle (axis cs:4.36,100);
+\draw[draw=none,fill=darkorange25512714] (axis cs:5,0) rectangle (axis cs:5.36,0);
+\draw[draw=none,fill=darkorange25512714] (axis cs:6,0) rectangle (axis cs:6.36,0);
+\draw[draw=none,fill=darkorange25512714] (axis cs:7,0) rectangle (axis cs:7.36,0);
+\draw[draw=none,fill=darkorange25512714] (axis cs:8,0) rectangle (axis cs:8.36,0);
+\draw (axis cs:0.82,0.471698113207547) node[
+  scale=0.4,
+  anchor=base,
+  text=white,
+  rotate=0.0
+]{1\%};
+\draw (axis cs:4.18,50) node[
+  scale=0.4,
+  anchor=base,
+  text=white,
+  rotate=0.0
+]{100\%};
+\draw (axis cs:5.82,10.8490566037736) node[
+  scale=0.4,
+  anchor=base,
+  text=white,
+  rotate=0.0
+]{22\%};
+\draw (axis cs:6.82,50) node[
+  scale=0.4,
+  anchor=base,
+  text=white,
+  rotate=0.0
+]{100\%};
+\end{groupplot}
+
+\end{tikzpicture}
