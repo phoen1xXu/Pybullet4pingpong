@@ -1,0 +1,167 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{aliceblue238244251}{RGB}{238,244,251}
+\definecolor{beige233246228}{RGB}{233,246,228}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{dimgrey102}{RGB}{102,102,102}
+\definecolor{grey136}{RGB}{136,136,136}
+\definecolor{linen246241231}{RGB}{246,241,231}
+\definecolor{peru17614074}{RGB}{176,140,74}
+\definecolor{seagreen7415874}{RGB}{74,158,74}
+\definecolor{steelblue74120174}{RGB}{74,120,174}
+
+\begin{axis}[
+height=0.373\textwidth,
+hide x axis,
+hide y axis,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmin=0, xmax=10.2,
+xtick style={color=black},
+y grid style={darkgrey176},
+ymin=0, ymax=3.8,
+ytick style={color=black}
+]
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:0.2,2.988)
+--(axis cs:2.6,2.988)
+.. controls (axis cs:2.608,2.988) and (axis cs:2.612,2.992) .. (axis cs:2.612,3)
+--(axis cs:2.612,3.7)
+.. controls (axis cs:2.612,3.708) and (axis cs:2.608,3.712) .. (axis cs:2.6,3.712)
+--(axis cs:0.2,3.712)
+.. controls (axis cs:0.192,3.712) and (axis cs:0.188,3.708) .. (axis cs:0.188,3.7)
+--(axis cs:0.188,3)
+.. controls (axis cs:0.188,2.992) and (axis cs:0.192,2.988) .. (axis cs:0.2,2.988)
+--cycle;
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:3.2,2.988)
+--(axis cs:5.6,2.988)
+.. controls (axis cs:5.608,2.988) and (axis cs:5.612,2.992) .. (axis cs:5.612,3)
+--(axis cs:5.612,3.7)
+.. controls (axis cs:5.612,3.708) and (axis cs:5.608,3.712) .. (axis cs:5.6,3.712)
+--(axis cs:3.2,3.712)
+.. controls (axis cs:3.192,3.712) and (axis cs:3.188,3.708) .. (axis cs:3.188,3.7)
+--(axis cs:3.188,3)
+.. controls (axis cs:3.188,2.992) and (axis cs:3.192,2.988) .. (axis cs:3.2,2.988)
+--cycle;
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:0.2,1.338)
+--(axis cs:2.8,1.338)
+.. controls (axis cs:2.808,1.338) and (axis cs:2.812,1.342) .. (axis cs:2.812,1.35)
+--(axis cs:2.812,2.55)
+.. controls (axis cs:2.812,2.558) and (axis cs:2.808,2.562) .. (axis cs:2.8,2.562)
+--(axis cs:0.2,2.562)
+.. controls (axis cs:0.192,2.562) and (axis cs:0.188,2.558) .. (axis cs:0.188,2.55)
+--(axis cs:0.188,1.35)
+.. controls (axis cs:0.188,1.342) and (axis cs:0.192,1.338) .. (axis cs:0.2,1.338)
+--cycle;
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:3.8,1.338)
+--(axis cs:6.4,1.338)
+.. controls (axis cs:6.408,1.338) and (axis cs:6.412,1.342) .. (axis cs:6.412,1.35)
+--(axis cs:6.412,2.55)
+.. controls (axis cs:6.412,2.558) and (axis cs:6.408,2.562) .. (axis cs:6.4,2.562)
+--(axis cs:3.8,2.562)
+.. controls (axis cs:3.792,2.562) and (axis cs:3.788,2.558) .. (axis cs:3.788,2.55)
+--(axis cs:3.788,1.35)
+.. controls (axis cs:3.788,1.342) and (axis cs:3.792,1.338) .. (axis cs:3.8,1.338)
+--cycle;
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:7.4,1.338)
+--(axis cs:10,1.338)
+.. controls (axis cs:10.008,1.338) and (axis cs:10.012,1.342) .. (axis cs:10.012,1.35)
+--(axis cs:10.012,2.55)
+.. controls (axis cs:10.012,2.558) and (axis cs:10.008,2.562) .. (axis cs:10,2.562)
+--(axis cs:7.4,2.562)
+.. controls (axis cs:7.392,2.562) and (axis cs:7.388,2.558) .. (axis cs:7.388,2.55)
+--(axis cs:7.388,1.35)
+.. controls (axis cs:7.388,1.342) and (axis cs:7.392,1.338) .. (axis cs:7.4,1.338)
+--cycle;
+\path [draw=peru17614074, fill=linen246241231, line width=0.48pt]
+(axis cs:3.2,0.238)
+--(axis cs:5.6,0.238)
+.. controls (axis cs:5.608,0.238) and (axis cs:5.612,0.242) .. (axis cs:5.612,0.25)
+--(axis cs:5.612,1)
+.. controls (axis cs:5.612,1.008) and (axis cs:5.608,1.012) .. (axis cs:5.6,1.012)
+--(axis cs:3.2,1.012)
+.. controls (axis cs:3.192,1.012) and (axis cs:3.188,1.008) .. (axis cs:3.188,1)
+--(axis cs:3.188,0.25)
+.. controls (axis cs:3.188,0.242) and (axis cs:3.192,0.238) .. (axis cs:3.2,0.238)
+--cycle;
+\path [draw=seagreen7415874, fill=beige233246228, line width=0.48pt]
+(axis cs:6.6,0.238)
+--(axis cs:10,0.238)
+.. controls (axis cs:10.008,0.238) and (axis cs:10.012,0.242) .. (axis cs:10.012,0.25)
+--(axis cs:10.012,1)
+.. controls (axis cs:10.012,1.008) and (axis cs:10.008,1.012) .. (axis cs:10,1.012)
+--(axis cs:6.6,1.012)
+.. controls (axis cs:6.592,1.012) and (axis cs:6.588,1.008) .. (axis cs:6.588,1)
+--(axis cs:6.588,0.25)
+.. controls (axis cs:6.588,0.242) and (axis cs:6.592,0.238) .. (axis cs:6.6,0.238)
+--cycle;
+\draw[-latex,draw=dimgrey102] (axis cs:2.65,3.35) -- (axis cs:3.15,3.35);
+\draw[-latex,draw=grey136] (axis cs:4.4,2.95) -- (axis cs:1.5,2.6);
+\draw[-latex,draw=grey136] (axis cs:6.4,2.95) -- (axis cs:5,2.6);
+\draw[-latex,draw=grey136] (axis cs:8.7,2.95) -- (axis cs:8,2.6);
+\draw (axis cs:1.4,3.35) node[
+  scale=0.4,
+  text=black,
+  rotate=0.0,
+  align=center
+]{调用方(训练/评估 env)
+不 import env 内部, 接口自包含};
+\draw (axis cs:4.4,3.35) node[
+  scale=0.4,
+  text=black,
+  rotate=0.0,
+  align=center
+]{FidelitySwingController
+8 自由度(2 滑轨 + 6 臂)};
+\draw (axis cs:1.5,1.95) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{位置控制模式
+set\_joint\_positions};
+\draw (axis cs:5.1,1.95) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{速度控制模式
+set\_joint\_velocities};
+\draw (axis cs:8.7,1.95) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{逆向 IK 模式
+solve\_ik};
+\draw (axis cs:4.4,0.625) node[
+  scale=0.4,
+  text=black,
+  rotate=0.0,
+  align=center
+]{JointDriveProfile 注册表
+legacy(与主线逐比特一致)
+abb\_fidelity\_v1(ABB 规格)};
+\draw (axis cs:8.3,0.625) node[
+  scale=0.4,
+  text=black,
+  rotate=0.0,
+  align=center
+]{插值调度/拐角平滑/精度/奇异
+(plan\_three\_phase → smooth → execute)};
+\draw (axis cs:5.1,0.02) node[
+  scale=0.4,
+  anchor=base,
+  text=seagreen7415874,
+  rotate=0.0
+]{执行结果经轴速钳制与精度建模后回读};
+\end{axis}
+
+\end{tikzpicture}

@@ -1,0 +1,113 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{aliceblue238244251}{RGB}{238,244,251}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{dimgrey102}{RGB}{102,102,102}
+\definecolor{lavender241231246}{RGB}{241,231,246}
+\definecolor{linen246241231}{RGB}{246,241,231}
+\definecolor{peru17614074}{RGB}{176,140,74}
+\definecolor{slateblue12274174}{RGB}{122,74,174}
+\definecolor{steelblue74120174}{RGB}{74,120,174}
+
+\begin{axis}[
+height=0.286\textwidth,
+hide x axis,
+hide y axis,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmin=0, xmax=10.5,
+xtick style={color=black},
+y grid style={darkgrey176},
+ymin=0, ymax=3,
+ytick style={color=black}
+]
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:0.2,0.988)
+--(axis cs:2.7,0.988)
+.. controls (axis cs:2.708,0.988) and (axis cs:2.712,0.992) .. (axis cs:2.712,1)
+--(axis cs:2.712,2.5)
+.. controls (axis cs:2.712,2.508) and (axis cs:2.708,2.512) .. (axis cs:2.7,2.512)
+--(axis cs:0.2,2.512)
+.. controls (axis cs:0.192,2.512) and (axis cs:0.188,2.508) .. (axis cs:0.188,2.5)
+--(axis cs:0.188,1)
+.. controls (axis cs:0.188,0.992) and (axis cs:0.192,0.988) .. (axis cs:0.2,0.988)
+--cycle;
+\path [draw=steelblue74120174, fill=aliceblue238244251, line width=0.48pt]
+(axis cs:3.6,0.988)
+--(axis cs:6.1,0.988)
+.. controls (axis cs:6.108,0.988) and (axis cs:6.112,0.992) .. (axis cs:6.112,1)
+--(axis cs:6.112,2.5)
+.. controls (axis cs:6.112,2.508) and (axis cs:6.108,2.512) .. (axis cs:6.1,2.512)
+--(axis cs:3.6,2.512)
+.. controls (axis cs:3.592,2.512) and (axis cs:3.588,2.508) .. (axis cs:3.588,2.5)
+--(axis cs:3.588,1)
+.. controls (axis cs:3.588,0.992) and (axis cs:3.592,0.988) .. (axis cs:3.6,0.988)
+--cycle;
+\path [draw=peru17614074, fill=linen246241231, line width=0.48pt]
+(axis cs:7,0.988)
+--(axis cs:9.5,0.988)
+.. controls (axis cs:9.508,0.988) and (axis cs:9.512,0.992) .. (axis cs:9.512,1)
+--(axis cs:9.512,2.5)
+.. controls (axis cs:9.512,2.508) and (axis cs:9.508,2.512) .. (axis cs:9.5,2.512)
+--(axis cs:7,2.512)
+.. controls (axis cs:6.992,2.512) and (axis cs:6.988,2.508) .. (axis cs:6.988,2.5)
+--(axis cs:6.988,1)
+.. controls (axis cs:6.988,0.992) and (axis cs:6.992,0.988) .. (axis cs:7,0.988)
+--cycle;
+\path [draw=slateblue12274174, fill=lavender241231246, line width=0.48pt]
+(axis cs:4.05,0.038)
+--(axis cs:6.45,0.038)
+.. controls (axis cs:6.458,0.038) and (axis cs:6.462,0.042) .. (axis cs:6.462,0.05)
+--(axis cs:6.462,0.75)
+.. controls (axis cs:6.462,0.758) and (axis cs:6.458,0.762) .. (axis cs:6.45,0.762)
+--(axis cs:4.05,0.762)
+.. controls (axis cs:4.042,0.762) and (axis cs:4.038,0.758) .. (axis cs:4.038,0.75)
+--(axis cs:4.038,0.05)
+.. controls (axis cs:4.038,0.042) and (axis cs:4.042,0.038) .. (axis cs:4.05,0.038)
+--cycle;
+\draw[-latex,draw=dimgrey102] (axis cs:2.75,1.75) -- (axis cs:3.55,1.75);
+\draw[-latex,draw=dimgrey102] (axis cs:6.15,1.75) -- (axis cs:6.95,1.75);
+\draw[-latex,draw=peru17614074] (axis cs:7,1) -- (axis cs:5.25,0.78);
+\draw (axis cs:1.45,1.75) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{阶段一 系统建模
+URDF 加载 · 关节接口
+位置/速度控制原理 · 逆运动学基础};
+\draw (axis cs:4.85,1.75) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{阶段二 控制方案
+三层结构: 位置外环
+速度伺服 · 阻尼最小二乘 IK};
+\draw (axis cs:8.25,1.75) node[
+  scale=0.45,
+  text=black,
+  rotate=0.0,
+  align=center
+]{阶段三 控制器保真化
+ABB IRB 1100 规格基准
+调度/摩擦/精度/奇异};
+\draw (axis cs:5.25,0.4) node[
+  scale=0.4,
+  text=black,
+  rotate=0.0,
+  align=center
+]{RL 决策层(报告五)
+可信执行通道};
+\draw (axis cs:5.25,0.02) node[
+  scale=0.4,
+  anchor=base,
+  text=slateblue12274174,
+  rotate=0.0
+]{保真接口为调整/改写训练环境提供自包含底座};
+\end{axis}
+
+\end{tikzpicture}
