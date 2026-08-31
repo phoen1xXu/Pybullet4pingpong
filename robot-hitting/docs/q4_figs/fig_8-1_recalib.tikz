@@ -1,0 +1,120 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
+\definecolor{darkcyan0158115}{RGB}{0,158,115}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+
+\begin{groupplot}[group style={group size=2 by 1}]
+\nextgroupplot[
+height=0.335\textwidth,
+legend cell align={left},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=none},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={弹跳后 0.25 s 轨迹误差 (mm)},
+xmajorgrids,
+xmin=1.46579179696148, xmax=41.2122087146686,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={发球数},
+ymajorgrids,
+ymin=0, ymax=91.35,
+ytick style={color=black}
+]
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:6.19623074610256,0) rectangle (axis cs:7.80036315745491,30);
+\addlegendimage{ybar,ybar legend,draw=none,fill=darkcyan0114178,fill opacity=0.6}
+\addlegendentry{现行 e=0.90/κ=0.76}
+
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:7.80036315745491,0) rectangle (axis cs:9.40449556880725,23);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:9.40449556880726,0) rectangle (axis cs:11.0086279801596,35);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:11.0086279801596,0) rectangle (axis cs:12.612760391512,28);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:12.612760391512,0) rectangle (axis cs:14.2168928028643,53);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:14.2168928028643,0) rectangle (axis cs:15.8210252142166,58);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:15.8210252142166,0) rectangle (axis cs:17.425157625569,57);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:17.425157625569,0) rectangle (axis cs:19.0292900369213,56);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:19.0292900369213,0) rectangle (axis cs:20.6334224482737,24);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:20.6334224482737,0) rectangle (axis cs:22.237554859626,2);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:22.237554859626,0) rectangle (axis cs:23.8416872709784,4);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:23.8416872709784,0) rectangle (axis cs:25.4458196823307,5);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:25.4458196823307,0) rectangle (axis cs:27.0499520936831,1);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:27.0499520936831,0) rectangle (axis cs:28.6540845050354,6);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:28.6540845050354,0) rectangle (axis cs:30.2582169163878,3);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:30.2582169163878,0) rectangle (axis cs:31.8623493277401,2);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:31.8623493277401,0) rectangle (axis cs:33.4664817390925,2);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:33.4664817390925,0) rectangle (axis cs:35.0706141504448,6);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:35.0706141504448,0) rectangle (axis cs:36.6747465617972,1);
+\draw[draw=none,fill=darkcyan0114178,fill opacity=0.6] (axis cs:36.6747465617972,0) rectangle (axis cs:38.2788789731495,4);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:3.27244711140272,0) rectangle (axis cs:5.07910242584395,28);
+\addlegendimage{ybar,ybar legend,draw=none,fill=darkcyan0158115,fill opacity=0.6}
+\addlegendentry{重标定 e=0.895/κ=0.734}
+
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:5.07910242584395,0) rectangle (axis cs:6.88575774028518,29);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:6.88575774028518,0) rectangle (axis cs:8.69241305472642,47);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:8.69241305472642,0) rectangle (axis cs:10.4990683691677,82);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:10.4990683691676,0) rectangle (axis cs:12.3057236836089,87);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:12.3057236836089,0) rectangle (axis cs:14.1123789980501,49);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:14.1123789980501,0) rectangle (axis cs:15.9190343124914,25);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:15.9190343124914,0) rectangle (axis cs:17.7256896269326,11);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:17.7256896269326,0) rectangle (axis cs:19.5323449413738,10);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:19.5323449413738,0) rectangle (axis cs:21.3390002558151,0);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:21.3390002558151,0) rectangle (axis cs:23.1456555702563,4);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:23.1456555702563,0) rectangle (axis cs:24.9523108846975,4);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:24.9523108846975,0) rectangle (axis cs:26.7589661991388,5);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:26.7589661991388,0) rectangle (axis cs:28.56562151358,3);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:28.56562151358,0) rectangle (axis cs:30.3722768280212,3);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:30.3722768280212,0) rectangle (axis cs:32.1789321424625,4);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:32.1789321424625,0) rectangle (axis cs:33.9855874569037,4);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:33.9855874569037,0) rectangle (axis cs:35.7922427713449,4);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:35.7922427713449,0) rectangle (axis cs:37.5988980857862,0);
+\draw[draw=none,fill=darkcyan0158115,fill opacity=0.6] (axis cs:37.5988980857862,0) rectangle (axis cs:39.4055534002274,1);
+\addplot [line width=0.36pt, darkcyan0114178, dashed, forget plot]
+table {%
+15.1415435461866 0
+15.1415435461866 91.35
+};
+\addplot [line width=0.36pt, darkcyan0158115, dashed, forget plot]
+table {%
+10.7144869878934 0
+10.7144869878934 91.35
+};
+\draw (axis cs:0.97,0.74) node[
+  scale=0.35,
+  anchor=base east,
+  text=black,
+  rotate=0.0
+]{中位 15.1 → 10.7 mm};
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
+
+\nextgroupplot[
+height=0.335\textwidth,
+hide x axis,
+hide y axis,
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xmajorgrids,
+xmin=0, xmax=1,
+xtick style={color=black},
+y grid style={darkgrey176},
+ymajorgrids,
+ymin=0, ymax=1,
+ytick style={color=black}
+]
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
+\end{groupplot}
+
+\end{tikzpicture}

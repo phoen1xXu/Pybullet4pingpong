@@ -1,0 +1,96 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
+\definecolor{darkcyan0158115}{RGB}{0,158,115}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{orange2301590}{RGB}{230,159,0}
+
+\begin{axis}[
+height=0.829\textwidth,
+legend cell align={left},
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.03)},
+  anchor=south west,
+  draw=none
+},
+log basis x={10},
+log basis y={10},
+tick align=outside,
+tick pos=left,
+width=\textwidth,
+x grid style={darkgrey176},
+xlabel={积分步长倒数 (1/s)},
+xmajorgrids,
+xmin=26.1165168988837, xmax=551.375210398577,
+xmode=log,
+xtick style={color=black},
+y grid style={darkgrey176},
+ylabel={0.5 s 飞行端点位置误差 (m)},
+ymajorgrids,
+ymin=3.3826062413822e-13, ymax=0.249958134498494,
+ymode=log,
+ytick style={color=black},
+ytick={1e-14,1e-12,1e-10,1e-08,1e-06,0.0001,0.01,1},
+yticklabels={
+  $\mathrm{10^{-14}}$,
+  $\mathrm{10^{-12}}$,
+  $\mathrm{10^{-10}}$,
+  $\mathrm{10^{-8}}$,
+  $\mathrm{10^{-6}}$,
+  $\mathrm{10^{-4}}$,
+  $\mathrm{10^{-2}}$,
+  $\mathrm{10^{0}}$
+}
+]
+\addplot [line width=0.44pt, darkcyan0114178, mark=*, mark size=1.75, mark options={solid}]
+table {%
+30 0.0721746584036587
+60 0.0359280487206113
+120 0.0179248377147683
+240 0.00895269934653176
+480 0.00447392931669141
+};
+\addlegendentry{欧拉}
+\addplot [line width=0.44pt, orange2301590, mark=*, mark size=1.75, mark options={solid}]
+table {%
+30 0.000346753734102687
+60 8.55875780648617e-05
+120 2.12672985631043e-05
+240 5.30111768377637e-06
+480 1.32334657227001e-06
+};
+\addlegendentry{显式中点}
+\addplot [line width=0.44pt, darkcyan0158115, mark=*, mark size=1.75, mark options={solid}]
+table {%
+30 7.90406100764097e-08
+60 4.86943203974444e-09
+120 3.02103498469462e-10
+240 1.8808284002468e-11
+480 1.17147758581702e-12
+};
+\addlegendentry{RK4(现行)}
+\draw (axis cs:120,0.0304722241151062) node[
+  scale=0.325,
+  anchor=base west,
+  text=darkcyan0114178,
+  rotate=0.0
+]{实测阶 1.00};
+\draw (axis cs:120,3.61544075572773e-05) node[
+  scale=0.325,
+  anchor=base west,
+  text=orange2301590,
+  rotate=0.0
+]{实测阶 2.01};
+\draw (axis cs:120,5.13575947398085e-10) node[
+  scale=0.325,
+  anchor=base west,
+  text=darkcyan0158115,
+  rotate=0.0
+]{实测阶 4.01};
+\end{axis}
+
+\end{tikzpicture}

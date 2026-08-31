@@ -1,0 +1,176 @@
+% This file was created with tikzplotlib v0.10.1.
+\begin{tikzpicture}
+
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
+\definecolor{darkcyan0158115}{RGB}{0,158,115}
+\definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{orange2301590}{RGB}{230,159,0}
+\definecolor{steelblue31119180}{RGB}{31,119,180}
+
+\begin{groupplot}[group style={group size=2 by 1}]
+\nextgroupplot[
+height=0.321\textwidth,
+tick align=outside,
+tick pos=left,
+title={首落点误差(模型失配地板)},
+width=\textwidth,
+x grid style={darkgrey176},
+xmajorgrids,
+xmin=-0.375, xmax=2.375,
+xtick style={color=black},
+xtick={0,1,2},
+xticklabels={现行,改进A,改进A+B},
+y grid style={darkgrey176},
+ylabel={误差中位数 (mm)},
+ymajorgrids,
+ymin=0, ymax=22.3127166808195,
+ytick style={color=black}
+]
+\draw[draw=none,fill=darkcyan0114178] (axis cs:-0.25,0) rectangle (axis cs:0.25,13.8514119672492);
+\draw[draw=none,fill=orange2301590] (axis cs:0.75,0) rectangle (axis cs:1.25,13.8514119672492);
+\draw[draw=none,fill=darkcyan0158115] (axis cs:1.75,0) rectangle (axis cs:2.25,13.9104814175525);
+\path [draw=black, line width=0.32pt]
+(axis cs:0,13.7128978475767)
+--(axis cs:0,17.163628216015);
+
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+0 13.7128978475767
+};
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+0 17.163628216015
+};
+\path [draw=black, line width=0.32pt]
+(axis cs:1,13.7128978475767)
+--(axis cs:1,17.163628216015);
+
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+1 13.7128978475767
+};
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+1 17.163628216015
+};
+\path [draw=black, line width=0.32pt]
+(axis cs:2,13.7713766033769)
+--(axis cs:2,17.1563132142324);
+
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+2 13.7713766033769
+};
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+2 17.1563132142324
+};
+\draw (axis cs:0,16.6362076663606) node[
+  scale=0.325,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{17};
+\draw (axis cs:1,16.6362076663606) node[
+  scale=0.325,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{17};
+\draw (axis cs:2,16.647480311162) node[
+  scale=0.325,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{17};
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
+
+\nextgroupplot[
+height=0.321\textwidth,
+tick align=outside,
+tick pos=left,
+title={弹跳后 0.25 s 轨迹误差(改进作用段)},
+width=\textwidth,
+x grid style={darkgrey176},
+xmajorgrids,
+xmin=-0.375, xmax=2.375,
+xtick style={color=black},
+xtick={0,1,2},
+xticklabels={现行,改进A,改进A+B},
+y grid style={darkgrey176},
+ylabel={误差中位数 (mm)},
+ymajorgrids,
+ymin=0, ymax=36.9628702452095,
+ytick style={color=black}
+]
+\draw[draw=none,fill=darkcyan0114178] (axis cs:-0.25,0) rectangle (axis cs:0.25,15.1415435461866);
+\draw[draw=none,fill=orange2301590] (axis cs:0.75,0) rectangle (axis cs:1.25,14.978309410248);
+\draw[draw=none,fill=darkcyan0158115] (axis cs:1.75,0) rectangle (axis cs:2.25,14.9285260560885);
+\path [draw=black, line width=0.32pt]
+(axis cs:0,14.9901281107247)
+--(axis cs:0,28.4329771116996);
+
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+0 14.9901281107247
+};
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+0 28.4329771116996
+};
+\path [draw=black, line width=0.32pt]
+(axis cs:1,14.8285263161455)
+--(axis cs:1,25.6460757889006);
+
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+1 14.8285263161455
+};
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+1 25.6460757889006
+};
+\path [draw=black, line width=0.32pt]
+(axis cs:2,14.7792407955276)
+--(axis cs:2,25.7464573658846);
+
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+2 14.7792407955276
+};
+\addplot [line width=0.52pt, steelblue31119180, mark=-, mark size=2.5, mark options={solid,draw=black}, only marks]
+table {%
+2 25.7464573658846
+};
+\draw (axis cs:0,25.111375713356) node[
+  scale=0.325,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{28};
+\draw (axis cs:1,23.0591012028779) node[
+  scale=0.325,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{26};
+\draw (axis cs:2,23.1174365991417) node[
+  scale=0.325,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{26};
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
+\end{groupplot}
+
+\end{tikzpicture}
