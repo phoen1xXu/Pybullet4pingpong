@@ -1,79 +1,75 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
-\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{chocolate213940}{RGB}{213,94,0}
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{lightgrey204}{RGB}{204,204,204}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
 
 \begin{axis}[
-height=0.929\textwidth,
-legend cell align={left},
-legend style={
-  fill opacity=0.8,
-  draw opacity=1,
-  text opacity=1,
-  at={(0.97,0.03)},
-  anchor=south east,
-  draw=lightgrey204
-},
+height=1.000\textwidth,
 tick align=outside,
 tick pos=left,
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={切向分量 (m/s)},
 xmajorgrids,
-xmin=-0.0944956437808058, xmax=1.97374502420019,
+xmin=-2.9, xmax=3.7,
 xtick style={color=black},
 y grid style={darkgrey176},
 ylabel={法向分量 (m/s)},
 ymajorgrids,
-ymin=-6.85140236516128, ymax=6.91029088176227,
+ymin=-7.5, ymax=7.6,
 ytick style={color=black}
 ]
-\path [draw=crimson2143940, fill=crimson2143940, line width=0.72pt]
+\path [draw=chocolate213940, fill=chocolate213940, line width=0.56pt]
 (axis cs:1.86776125618125,-6.22587085393748)
---(axis cs:1.64027751344122,-5.90260448267535)
---(axis cs:1.75952688595125,-5.86682967092234)
+--(axis cs:1.59478076489322,-5.83795120842292)
+--(axis cs:1.73797579453378,-5.79499269953075)
 --(axis cs:-0.000478913142610615,-0.000143673942782918)
 --(axis cs:0.000478913142610615,0.000143673942782918)
---(axis cs:1.76048471223648,-5.86654232303677)
---(axis cs:1.87973408474651,-5.83076751128376)
+--(axis cs:1.738933620819,-5.79470535164518)
+--(axis cs:1.88212865045956,-5.75174684275301)
 --cycle;
-\addlegendimage{area legend, draw=crimson2143940, fill=crimson2143940, line width=0.72pt}
-\addlegendentry{入射 $v_{in}$ (16.7°)}
-
-\path [draw=steelblue31119180, fill=steelblue31119180, line width=0.72pt]
+\path [draw=darkcyan0114178, fill=darkcyan0114178, line width=0.56pt]
 (axis cs:1.59128868229656,6.28475937053848)
---(axis cs:1.62042012904808,5.89054958018547)
---(axis cs:1.49972875159415,5.92110839901527)
+--(axis cs:1.62624641839838,5.81170762211486)
+--(axis cs:1.48131982458824,5.84840274994664)
 --(axis cs:0.000484704327124108,-0.000122726180038946)
 --(axis cs:-0.000484704327124108,0.000122726180038946)
---(axis cs:1.4987593429399,5.92135385137535)
---(axis cs:1.37806796548597,5.95191267020516)
+--(axis cs:1.48035041593399,5.84864820230672)
+--(axis cs:1.33542382212385,5.8853433301385)
 --cycle;
-\addlegendimage{area legend, draw=steelblue31119180, fill=steelblue31119180, line width=0.72pt}
-\addlegendentry{出射 $v_{out}$ (14.2°)}
-
-\addplot [line width=0.24pt, black, forget plot]
+\addplot [line width=0.24pt, black]
 table {%
--0.0944956437808049 0
-1.97374502420019 0
+-2.9 1.77635683940025e-15
+3.7 1.77635683940025e-15
 };
-\draw (axis cs:0.8,0.1) node[
-  scale=0.45,
+\draw (axis cs:1.98776125618124,-6.22587085393748) node[
+  scale=0.35,
+  anchor=west,
+  text=chocolate213940,
+  rotate=0.0
+]{入射 $v_{in}$(16.7°)};
+\draw (axis cs:1.71128868229656,6.28475937053848) node[
+  scale=0.35,
+  anchor=west,
+  text=darkcyan0114178,
+  rotate=0.0
+]{出射 $v_{out}$(14.2°)};
+\draw (axis cs:3.05,0.2) node[
+  scale=0.35,
+  anchor=base,
+  text=black,
+  rotate=0.0
+]{切向 $\hat t$};
+\draw (axis cs:0.1,6.9) node[
+  scale=0.35,
   anchor=base west,
   text=black,
   rotate=0.0
 ]{法向 n};
-\draw (axis cs:2.2,0.25) node[
-  scale=0.45,
-  anchor=base west,
-  text=black,
-  rotate=0.0
-]{切向 $\hat t$};
-\draw (axis cs:-1.2,3.6) node[
-  scale=0.45,
+\draw (axis cs:-2.75,4.6) node[
+  scale=0.35,
   anchor=base west,
   text=black,
   rotate=0.0,
@@ -81,14 +77,14 @@ table {%
 ]{摩擦把出射拉向法向
 $v_t$: 1.87→1.59 m/s
 $e_{eff}$=1.009};
-\draw (axis cs:0.3,-2.6) node[
-  scale=0.45,
+\draw (axis cs:-2.75,-6.5) node[
+  scale=0.35,
   anchor=base west,
   text=black,
   rotate=0.0,
   align=left
 ]{自旋 ±100 rad/s → 出射 ω'=0.00
-(1ms 接触内被摩擦冲量全吸收)};
+(1 ms 接触内被摩擦冲量全吸收)};
 \end{axis}
 
 \end{tikzpicture}

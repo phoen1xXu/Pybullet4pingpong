@@ -1,17 +1,16 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
-\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{chocolate213940}{RGB}{213,94,0}
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
+\definecolor{darkcyan0158115}{RGB}{0,158,115}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{forestgreen4416044}{RGB}{44,160,44}
-\definecolor{lightgrey204}{RGB}{204,204,204}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
 
 \begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=0.348\textwidth,
+height=0.307\textwidth,
 legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, at={(0.09,0.5)}, anchor=west, draw=none},
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -26,7 +25,7 @@ ymajorgrids,
 ymin=0, ymax=30.45,
 ytick style={color=black}
 ]
-\path [draw=steelblue31119180, line width=0.64pt]
+\path [draw=darkcyan0114178, line width=0.48pt]
 (axis cs:0,0)
 --(axis cs:0,0)
 --(axis cs:4,0)
@@ -73,10 +72,10 @@ ytick style={color=black}
 --(axis cs:84,0)
 --(axis cs:88,0)
 --(axis cs:88,0);
-\addlegendimage{line legend, draw=steelblue31119180, line width=0.64pt}
-\addlegendentry{INIT 位姿·静止: μ=45.6}
+\addlegendimage{line legend, draw=darkcyan0114178, line width=0.48pt}
+\addlegendentry{初始位姿·静止: μ=45.6}
 
-\path [draw=crimson2143940, line width=0.64pt]
+\path [draw=chocolate213940, line width=0.48pt]
 (axis cs:0,0)
 --(axis cs:0,0)
 --(axis cs:4,0)
@@ -123,10 +122,10 @@ ytick style={color=black}
 --(axis cs:84,0)
 --(axis cs:88,0)
 --(axis cs:88,0);
-\addlegendimage{line legend, draw=crimson2143940, line width=0.64pt}
+\addlegendimage{line legend, draw=chocolate213940, line width=0.48pt}
 \addlegendentry{全零位姿·静止: μ=46.4}
 
-\path [draw=forestgreen4416044, line width=0.64pt]
+\path [draw=darkcyan0158115, line width=0.48pt]
 (axis cs:0,0)
 --(axis cs:0,0)
 --(axis cs:4,0)
@@ -173,46 +172,60 @@ ytick style={color=black}
 --(axis cs:84,0)
 --(axis cs:88,0)
 --(axis cs:88,0);
-\addlegendimage{line legend, draw=forestgreen4416044, line width=0.64pt}
-\addlegendentry{INIT·随机策略: μ=42.6}
+\addlegendimage{line legend, draw=darkcyan0158115, line width=0.48pt}
+\addlegendentry{初始位姿·随机策略: μ=42.6}
 
+\draw (axis cs:-0.14,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.348\textwidth,
+height=0.307\textwidth,
 tick align=outside,
 tick pos=left,
 width=\textwidth,
 x grid style={darkgrey176},
+xmajorgrids,
 xmin=-0.375, xmax=2.375,
 xtick style={color=black},
 xtick={0,1,2},
-xticklabels={INIT 位姿·静止,全零位姿·静止,INIT·随机策略},
+xticklabels={初始位姿·静止,全零位姿·静止,初始位姿·随机策略},
 y grid style={darkgrey176},
 ylabel={被动触球率 (\%)},
+ymajorgrids,
 ymin=0, ymax=30,
 ytick style={color=black}
 ]
-\draw[draw=none,fill=steelblue31119180] (axis cs:-0.25,0) rectangle (axis cs:0.25,12.5);
-\draw[draw=none,fill=crimson2143940] (axis cs:0.75,0) rectangle (axis cs:1.25,0);
-\draw[draw=none,fill=forestgreen4416044] (axis cs:1.75,0) rectangle (axis cs:2.25,5);
-\draw (axis cs:0,12.9) node[
-  scale=0.5,
+\draw[draw=none,fill=darkcyan0114178] (axis cs:-0.25,0) rectangle (axis cs:0.25,12.5);
+\draw[draw=none,fill=chocolate213940] (axis cs:0.75,0) rectangle (axis cs:1.25,0);
+\draw[draw=none,fill=darkcyan0158115] (axis cs:1.75,0) rectangle (axis cs:2.25,5);
+\draw (axis cs:0,13) node[
+  scale=0.35,
   anchor=base,
   text=black,
   rotate=0.0
 ]{12\%};
-\draw (axis cs:1,0.4) node[
-  scale=0.5,
+\draw (axis cs:1,0.5) node[
+  scale=0.35,
   anchor=base,
   text=black,
   rotate=0.0
 ]{0\%};
-\draw (axis cs:2,5.4) node[
-  scale=0.5,
+\draw (axis cs:2,5.5) node[
+  scale=0.35,
   anchor=base,
   text=black,
   rotate=0.0
 ]{5\%};
+\draw (axis cs:-0.24,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
 \end{groupplot}
 
 \end{tikzpicture}

@@ -8,6 +8,7 @@
     fig, ax = plt.subplots(figsize=figstyle.COL)  # 单栏尺寸
 """
 import matplotlib.pyplot as plt
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 # IEEE 尺寸(英寸)
 COL_W = 3.5
@@ -58,3 +59,43 @@ def panel(ax, tag, dx=-0.28, dy=1.06):
 def despine(ax):
     ax.spines['top'].set_visible(False)
     ax.spines['right'].set_visible(False)
+
+
+# ---------------------------------------------------------------------------
+# 架构图/流程图工具箱(顶刊风格, §2.9): 语义色注册表 + 盒 + 正交箭头
+# ---------------------------------------------------------------------------
+
+# 语义色注册表: role -> (描边/强调色, 填充淡底色)
+TINT = {
+    'blue': ('#0072B2', '#E4EEF6'), 'orange': ('#E69F00', '#FBEEDA'),
+    'green': ('#009E73', '#E3F2ED'), 'red': ('#D55E00', '#F6E3D8'),
+    'purple': ('#CC79A7', '#F5EAF0'), 'gray': ('#7F7F7F', '#F0F0F0'),
+}
+
+
+def box(ax, title, x, y, w, h, role='orange', detail=None,
+        lw=1.2, fs_title=8, fs_detail=6.5):
+    """圆角盒: 粗体标题 + 灰色细节行(文本层级)。坐标为轴数据坐标。"""
+    ec, fc = TINT[role]
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle='round,pad=0.012',
+                                fc=fc, ec=ec, lw=lw))
+    if detail:
+        ax.text(x + w / 2, y + h * 0.70, title, ha='center', va='center',
+                fontsize=fs_title, fontweight='bold', color='#1A1A1A')
+        ax.text(x + w / 2, y + h * 0.30, detail, ha='center', va='center',
+                fontsize=fs_detail, color='#555555', linespacing=1.25)
+    else:
+        ax.text(x + w / 2, y + h / 2, title, ha='center', va='center',
+                fontsize=fs_title, fontweight='bold', color='#1A1A1A')
+
+
+def arrow(ax, p0, p1, color='#555555', ls='-', lw=1.1, label=None,
+          fs=6.5, mut=11, lab_dy=0.12, lab_color=None):
+    """直线箭头, 可带动词标签(标签置于线段中点上方)。"""
+    ax.add_patch(FancyArrowPatch(p0, p1, arrowstyle='-|>', mutation_scale=mut,
+                                 color=color, lw=lw, linestyle=ls,
+                                 shrinkA=1.5, shrinkB=1.5))
+    if label:
+        mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
+        ax.text(mx, my + lab_dy, label, ha='center', va='bottom', fontsize=fs,
+                color=lab_color or color)

@@ -1,21 +1,20 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
-\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{chocolate213940}{RGB}{213,94,0}
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{lightgrey204}{RGB}{204,204,204}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
 
 \begin{axis}[
-height=0.844\textwidth,
+height=0.952\textwidth,
 legend cell align={left},
 legend style={
   fill opacity=0.8,
   draw opacity=1,
   text opacity=1,
-  at={(0.03,0.97)},
-  anchor=north west,
-  draw=lightgrey204
+  at={(0.03,0.03)},
+  anchor=south west,
+  draw=none
 },
 tick align=outside,
 tick pos=left,
@@ -31,7 +30,7 @@ ymajorgrids,
 ymin=-0.751277294161207, ymax=-0.28317682261465,
 ytick style={color=black}
 ]
-\addplot [draw=crimson2143940, fill=crimson2143940, mark=*, only marks, opacity=0.6]
+\addplot [draw=chocolate213940, fill=chocolate213940, mark=*, only marks, opacity=0.6]
 table{%
 x  y
 0.293473233489373 -0.349346645265542
@@ -68,7 +67,7 @@ x  y
 0.355024727962365 -0.336519377782171
 };
 \addlegendentry{包络外(32)}
-\addplot [draw=steelblue31119180, fill=steelblue31119180, mark=*, only marks, opacity=0.6]
+\addplot [draw=darkcyan0114178, fill=darkcyan0114178, mark=*, only marks, opacity=0.6]
 table{%
 x  y
 0.326365727884443 -0.425804305515785
@@ -337,8 +336,8 @@ x  y
 0.343431597811057 -0.381173706752815
 };
 \addlegendentry{包络内(89.2\%)}
-\draw[draw=black,line width=0.48pt] (axis cs:0.18,-0.73) rectangle (axis cs:0.42,-0.37);
-\addlegendimage{ybar,ybar legend,draw=black,line width=0.48pt}
+\draw[draw=black] (axis cs:0.18,-0.73) rectangle (axis cs:0.42,-0.37);
+\addlegendimage{ybar,ybar legend,draw=black}
 \addlegendentry{论文落点包络}
 
 \end{axis}
