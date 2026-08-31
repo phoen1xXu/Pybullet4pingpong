@@ -1,14 +1,13 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkgrey176}{RGB}{176,176,176}
 \definecolor{grey127}{RGB}{127,127,127}
-\definecolor{lightgrey204}{RGB}{204,204,204}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
 
 \begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=0.362\textwidth,
+height=0.377\textwidth,
 tick align=outside,
 tick pos=left,
 title={重复定位散布(静止同样存在)},
@@ -24,7 +23,7 @@ ymajorgrids,
 ymin=-4, ymax=4,
 ytick style={color=black}
 ]
-\addplot [draw=steelblue31119180, fill=steelblue31119180, mark=*, only marks, opacity=0.7]
+\addplot [draw=darkcyan0114178, fill=darkcyan0114178, mark=*, only marks, opacity=0.7]
 table{%
 x  y
 0.00123015335748257 0.29874553750847
@@ -178,12 +177,12 @@ x  y
 0.215488939182329 -0.252006590267308
 -0.203600425722946 0.0543036117136943
 };
-\addplot [semithick, black, mark=+, mark size=5, mark options={solid}, only marks]
+\addplot [line width=0.52pt, black, mark=+, mark size=4, mark options={solid}, only marks]
 table {%
 0 0
 };
 \draw (axis cs:0.02,0.05) node[
-  scale=0.4,
+  scale=0.34,
   anchor=base west,
   text=black,
   rotate=0.0,
@@ -191,9 +190,15 @@ table {%
 ]{手册 0.01 mm 按 TCP 杠杆换算各轴 σ
 (σ\_j = 0.01 mm / r\_j, 每步独立采样)
 量级: 腕部 σ≈5e-5 rad};
+\draw (axis cs:0.02,1.02) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.362\textwidth,
+height=0.377\textwidth,
 legend cell align={left},
 legend style={
   fill opacity=0.8,
@@ -201,7 +206,7 @@ legend style={
   text opacity=1,
   at={(0.03,0.97)},
   anchor=north west,
-  draw=lightgrey204
+  draw=none
 },
 tick align=outside,
 tick pos=left,
@@ -218,7 +223,7 @@ ymajorgrids,
 ymin=-0.05, ymax=1.05,
 ytick style={color=black}
 ]
-\path [draw=steelblue31119180, fill=steelblue31119180, opacity=0.15]
+\path [draw=darkcyan0114178, fill=darkcyan0114178, opacity=0.15]
 (axis cs:0,0)
 --(axis cs:0,0)
 --(axis cs:0.0050251256281407,0.0050251256281407)
@@ -623,7 +628,7 @@ ytick style={color=black}
 --(axis cs:0,0)
 --cycle;
 
-\addplot [line width=0.56pt, grey127, dashed]
+\addplot [line width=0.48pt, grey127, dashed]
 table {%
 0 0
 0.0050251256281407 0.0050251256281407
@@ -827,7 +832,7 @@ table {%
 1 1
 };
 \addlegendentry{指令目标}
-\addplot [line width=0.72pt, steelblue31119180]
+\addplot [semithick, darkcyan0114178]
 table {%
 0 0
 0.0050251256281407 0.00462311557788945
@@ -1032,13 +1037,19 @@ table {%
 };
 \addlegendentry{实际跟踪(滞后)}
 \draw (axis cs:0.55,0.78) node[
-  scale=0.4,
+  scale=0.34,
   anchor=base west,
   text=black,
   rotate=0.0,
   align=left
 ]{全速 TCP 偏差 ≈ 手册 1.03 mm
 静止时滞后趋零};
+\draw (axis cs:0.02,1.02) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
 \end{groupplot}
 
 \end{tikzpicture}

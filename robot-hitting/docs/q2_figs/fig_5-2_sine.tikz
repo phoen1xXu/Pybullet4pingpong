@@ -1,17 +1,17 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{lightgrey204}{RGB}{204,204,204}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
 
 \begin{groupplot}[group style={group size=3 by 2}]
 \nextgroupplot[
-height=0.467\textwidth,
+height=0.531\textwidth,
 legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=none},
 tick align=outside,
 tick pos=left,
+title={joint2 (rms=0.014 rad)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -24,7 +24,7 @@ ymajorgrids,
 ymin=-1.445, ymax=-1.005,
 ytick style={color=black}
 ]
-\addplot [black, dotted]
+\addplot [line width=0.36pt, black, dotted]
 table {%
 0 -1.225
 0.015 -1.21557870985807
@@ -428,7 +428,7 @@ table {%
 5.985 -1.23442129014193
 };
 \addlegendentry{目标}
-\addplot [line width=0.48pt, steelblue31119180]
+\addplot [line width=0.44pt, darkcyan0114178]
 table {%
 0 -1.22499999859121
 0.015 -1.22302639398148
@@ -832,11 +832,18 @@ table {%
 5.985 -1.25440349671543
 };
 \addlegendentry{实际}
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.467\textwidth,
+height=0.531\textwidth,
 tick align=outside,
 tick pos=left,
+title={joint3 (rms=0.014 rad)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -848,7 +855,7 @@ ymajorgrids,
 ymin=0.87200000021487, ymax=1.31199999978513,
 ytick style={color=black}
 ]
-\addplot [black, dotted]
+\addplot [line width=0.36pt, black, dotted]
 table {%
 0 1.20492849467901
 0.015 1.21257885622209
@@ -1251,7 +1258,7 @@ table {%
 5.97 1.18889312549413
 5.985 1.19702740363703
 };
-\addplot [line width=0.48pt, steelblue31119180]
+\addplot [line width=0.44pt, darkcyan0114178]
 table {%
 0 1.09538779908185
 0.015 1.1371727613165
@@ -1654,11 +1661,18 @@ table {%
 5.97 1.17030389048093
 5.985 1.17883234787294
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
 
 \nextgroupplot[
-height=0.467\textwidth,
+height=0.531\textwidth,
 tick align=outside,
 tick pos=left,
+title={joint4 (rms=0.015 rad)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -1670,7 +1684,7 @@ ymajorgrids,
 ymin=-0.358999999140521, ymax=0.0809999991405215,
 ytick style={color=black}
 ]
-\addplot [black, dotted]
+\addplot [line width=0.36pt, black, dotted]
 table {%
 0 0.0474078171934453
 0.015 0.0506147587483967
@@ -2073,7 +2087,7 @@ table {%
 5.97 0.0397603572841411
 5.985 0.0437870036681918
 };
-\addplot [line width=0.48pt, steelblue31119180]
+\addplot [line width=0.44pt, darkcyan0114178]
 table {%
 0 -0.133407766341806
 0.015 -0.0664096718433043
@@ -2476,11 +2490,18 @@ table {%
 5.97 0.0288924442565427
 5.985 0.0337337293212752
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (c)};
 
 \nextgroupplot[
-height=0.467\textwidth,
+height=0.531\textwidth,
 tick align=outside,
 tick pos=left,
+title={joint5 (rms=0.014 rad)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -2493,7 +2514,7 @@ ymajorgrids,
 ymin=-0.00899999806617334, ymax=0.430999998066173,
 ytick style={color=black}
 ]
-\addplot [black, dotted]
+\addplot [line width=0.36pt, black, dotted]
 table {%
 0 0.405769526175639
 0.015 0.403412770793029
@@ -2896,7 +2917,7 @@ table {%
 5.97 0.40918145330703
 5.985 0.407693844502944
 };
-\addplot [line width=0.48pt, steelblue31119180]
+\addplot [line width=0.44pt, darkcyan0114178]
 table {%
 0 0.216843085785269
 0.015 0.285650843766823
@@ -3299,11 +3320,18 @@ table {%
 5.97 0.409831453526572
 5.985 0.409294577881379
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (d)};
 
 \nextgroupplot[
-height=0.467\textwidth,
+height=0.531\textwidth,
 tick align=outside,
 tick pos=left,
+title={joint6 (rms=0.014 rad)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -3315,7 +3343,7 @@ ymajorgrids,
 ymin=-1.09699999656209, ymax=-0.657000003437914,
 ytick style={color=black}
 ]
-\addplot [black, dotted]
+\addplot [line width=0.36pt, black, dotted]
 table {%
 0 -0.74190736388977
 0.015 -0.749004533750518
@@ -3718,7 +3746,7 @@ table {%
 5.97 -0.728627934026438
 5.985 -0.73511013346462
 };
-\addplot [line width=0.48pt, steelblue31119180]
+\addplot [line width=0.44pt, darkcyan0114178]
 table {%
 0 -0.872947410603984
 0.015 -0.826363107800411
@@ -4121,11 +4149,18 @@ table {%
 5.97 -0.716684601121249
 5.985 -0.722410998607905
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (e)};
 
 \nextgroupplot[
-height=0.467\textwidth,
+height=0.531\textwidth,
 tick align=outside,
 tick pos=left,
+title={joint7 (rms=0.014 rad)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -4137,7 +4172,7 @@ ymajorgrids,
 ymin=-0.439999994628259, ymax=-5.37174073972357e-09,
 ytick style={color=black}
 ]
-\addplot [black, dotted]
+\addplot [line width=0.36pt, black, dotted]
 table {%
 0 -0.191775998388027
 0.015 -0.201134337107694
@@ -4540,7 +4575,7 @@ table {%
 5.97 -0.173267952695612
 5.985 -0.182480324010084
 };
-\addplot [line width=0.48pt, steelblue31119180]
+\addplot [line width=0.44pt, darkcyan0114178]
 table {%
 0 -0.219153250431399
 0.015 -0.211071870093854
@@ -4943,6 +4978,12 @@ table {%
 5.97 -0.154203975678272
 5.985 -0.163121592363574
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (f)};
 \end{groupplot}
 
 \end{tikzpicture}

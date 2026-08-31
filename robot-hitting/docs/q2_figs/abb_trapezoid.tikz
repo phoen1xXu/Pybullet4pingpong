@@ -1,17 +1,16 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
-\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{chocolate213940}{RGB}{213,94,0}
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkgrey176}{RGB}{176,176,176}
 \definecolor{grey127}{RGB}{127,127,127}
-\definecolor{lightgrey204}{RGB}{204,204,204}
 \definecolor{oldlace255251232}{RGB}{255,251,232}
 \definecolor{peru17614074}{RGB}{176,140,74}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
 
 \begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=0.362\textwidth,
+height=0.377\textwidth,
 tick align=outside,
 tick pos=left,
 title={梯形速度剖面(accel-hold-decel)},
@@ -27,7 +26,7 @@ ymajorgrids,
 ymin=-0.1, ymax=2.1,
 ytick style={color=black}
 ]
-\path [draw=steelblue31119180, fill=steelblue31119180, opacity=0.1]
+\path [draw=darkcyan0114178, fill=darkcyan0114178, opacity=0.1]
 (axis cs:0,0)
 --(axis cs:0,0)
 --(axis cs:1,2)
@@ -46,7 +45,7 @@ ytick style={color=black}
 --(axis cs:0,0)
 --cycle;
 
-\addplot [line width=0.72pt, steelblue31119180, mark=*, mark size=1.5, mark options={solid}]
+\addplot [semithick, darkcyan0114178, mark=*, mark size=1.4, mark options={solid}]
 table {%
 0 0
 1 2
@@ -56,19 +55,19 @@ table {%
 5.7 2
 6.9 0
 };
-\addplot [line width=0.32pt, grey127, dashed]
+\addplot [line width=0.28pt, grey127, dashed]
 table {%
 -0.345 2
 7.245 2
 };
-\draw (axis cs:3.5,2.12) node[
-  scale=0.4,
+\draw (axis cs:1.35,1.8) node[
+  scale=0.35,
   anchor=base west,
   text=grey127,
   rotate=0.0
 ]{轴速上限(ABB 表钳制)};
-\draw (axis cs:0.35,1) node[
-  scale=0.4,
+\draw (axis cs:1.5,0.55) node[
+  scale=0.35,
   anchor=base west,
   text=black,
   rotate=0.0,
@@ -77,7 +76,7 @@ table {%
 α 由 TCP 144 m/s² 杠杆派生
 ×系数 2 保守化};
 \draw (axis cs:5.95,1) node[
-  scale=0.4,
+  scale=0.35,
   anchor=base east,
   text=black,
   rotate=0.0,
@@ -85,11 +84,24 @@ table {%
 ]{减速段
 时长不足自动拉长
 (exceeded\_requested)};
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.362\textwidth,
+height=0.377\textwidth,
 legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.97,0.03)},
+  anchor=south east,
+  draw=none
+},
 tick align=outside,
 tick pos=left,
 title={拐角平滑(加速度阶跃 → 斜坡化)},
@@ -105,7 +117,7 @@ ymajorgrids,
 ymin=-23.8453615374513, ymax=105.37358864464,
 ytick style={color=black}
 ]
-\addplot [line width=0.64pt, crimson2143940]
+\addplot [line width=0.52pt, chocolate213940]
 table {%
 0 0
 0.0050251256281407 0
@@ -309,7 +321,7 @@ table {%
 1 0
 };
 \addlegendentry{阶跃加速度(换挡点 jerk→∞)}
-\addplot [line width=0.64pt, steelblue31119180]
+\addplot [line width=0.52pt, darkcyan0114178]
 table {%
 0 0
 0.0050251256281407 0
@@ -513,18 +525,24 @@ table {%
 1 0
 };
 \addlegendentry{hann 斜坡(20 ms, jerk 削减 ~75\%)}
-\draw (axis cs:0.06,6.5) node[
-  scale=0.4,
+\draw (axis cs:0.98,0.84) node[
+  scale=0.35,
   fill=oldlace255251232,
   draw=peru17614074,
-  line width=0.32pt,
-  inner sep=5pt,
-  anchor=base west,
+  line width=0.24pt,
+  inner sep=5.7pt,
+  anchor=north east,
   text=black,
   rotate=0.0,
-  align=left
+  align=right
 ]{实测: 大步阶(6 rad)jerk 79/95 → 21/20 rad/s³
 步数 197 → 209(+6\% 用时代价)};
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
 \end{groupplot}
 
 \end{tikzpicture}

@@ -1,34 +1,23 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
+\definecolor{chocolate213940}{RGB}{213,94,0}
+\definecolor{cornflowerblue86180233}{RGB}{86,180,233}
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
+\definecolor{darkcyan0158115}{RGB}{0,158,115}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{darkturquoise23190207}{RGB}{23,190,207}
-\definecolor{forestgreen4416044}{RGB}{44,160,44}
-\definecolor{goldenrod18818934}{RGB}{188,189,34}
-\definecolor{lightgrey204}{RGB}{204,204,204}
-\definecolor{mediumpurple148103189}{RGB}{148,103,189}
-\definecolor{orchid227119194}{RGB}{227,119,194}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
+\definecolor{orange2301590}{RGB}{230,159,0}
+\definecolor{palevioletred204121167}{RGB}{204,121,167}
 
 \begin{axis}[
-height=0.583\textwidth,
-legend cell align={left},
-legend columns=2,
-legend style={
-  fill opacity=0.8,
-  draw opacity=1,
-  text opacity=1,
-  at={(0.03,0.03)},
-  anchor=south west,
-  draw=lightgrey204
-},
+height=0.743\textwidth,
 tick align=outside,
 tick pos=left,
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={关节位置 q (rad)},
 xmajorgrids,
-xmin=-2.00085, xmax=1.86785,
+xmin=-2.00085, xmax=2.41785,
 xtick style={color=black},
 y grid style={darkgrey176},
 ylabel={静态平衡力矩 $\tau_g$ (N·m)},
@@ -36,7 +25,7 @@ ymajorgrids,
 ymin=-15.5633718178587, ymax=0.839643989619012,
 ytick style={color=black}
 ]
-\addplot [line width=0.64pt, steelblue31119180]
+\addplot [line width=0.56pt, darkcyan0114178]
 table {%
 -1.825 -2.86262441702434e-16
 -1.775 -2.86262441702434e-16
@@ -64,8 +53,7 @@ table {%
 -0.675 -2.86262441702434e-16
 -0.625 -2.86262441702434e-16
 };
-\addlegendentry{joint2 (τg(INIT)=-0.0 N·m)}
-\addplot [line width=0.64pt, forestgreen4416044]
+\addplot [line width=0.56pt, orange2301590]
 table {%
 0.492 -10.8767251059589
 0.542 -11.3660775930051
@@ -93,8 +81,7 @@ table {%
 1.642 -13.6282437511856
 1.692 -13.3204716222049
 };
-\addlegendentry{joint3 (τg(INIT)=-14.7 N·m)}
-\addplot [line width=0.64pt, mediumpurple148103189]
+\addplot [line width=0.56pt, darkcyan0158115]
 table {%
 -0.739 -5.08080738307619
 -0.689 -5.01420602788663
@@ -122,8 +109,7 @@ table {%
 0.411 -0.975076559915235
 0.461 -0.717463633843896
 };
-\addlegendentry{joint4 (τg(INIT)=-3.5 N·m)}
-\addplot [line width=0.64pt, orchid227119194]
+\addplot [line width=0.56pt, chocolate213940]
 table {%
 -0.389 0.0940523620063891
 -0.339 0.0820943023062982
@@ -151,8 +137,7 @@ table {%
 0.761 -0.177822851698246
 0.811 -0.186727914594541
 };
-\addlegendentry{joint5 (τg(INIT)=-0.1 N·m)}
-\addplot [line width=0.64pt, goldenrod18818934]
+\addplot [line width=0.56pt, palevioletred204121167]
 table {%
 -1.477 -0.454980029257107
 -1.427 -0.467237474758081
@@ -180,8 +165,7 @@ table {%
 -0.327 -0.420094372296399
 -0.277 -0.404052827473473
 };
-\addlegendentry{joint6 (τg(INIT)=-0.5 N·m)}
-\addplot [line width=0.64pt, darkturquoise23190207]
+\addplot [line width=0.56pt, cornflowerblue86180233]
 table {%
 -0.82 0.000133785175449278
 -0.77 0.000134543715639161
@@ -209,12 +193,47 @@ table {%
 0.33 7.15561912847342e-05
 0.38 6.57417460789541e-05
 };
-\addlegendentry{joint7 (τg(INIT)=+0.0 N·m)}
-\addplot [line width=0.24pt, black, forget plot]
+\addplot [line width=0.24pt, black]
 table {%
--2.00085 -3.5527136788005e-15
-1.86785 -3.5527136788005e-15
+-2.00085 0
+2.41785 0
 };
+\draw (axis cs:-0.625,-2.86262441702434e-16) ++(2.5pt,0pt) node[
+  scale=0.31,
+  anchor=west,
+  text=darkcyan0114178,
+  rotate=0.0
+]{joint2};
+\draw (axis cs:1.692,-13.3204716222049) ++(2.5pt,0pt) node[
+  scale=0.31,
+  anchor=west,
+  text=orange2301590,
+  rotate=0.0
+]{joint3};
+\draw (axis cs:0.461,-0.717463633843896) ++(2.5pt,0pt) node[
+  scale=0.31,
+  anchor=west,
+  text=darkcyan0158115,
+  rotate=0.0
+]{joint4};
+\draw (axis cs:0.811,-0.186727914594541) ++(2.5pt,0pt) node[
+  scale=0.31,
+  anchor=west,
+  text=chocolate213940,
+  rotate=0.0
+]{joint5};
+\draw (axis cs:-0.277,-0.404052827473473) ++(2.5pt,0pt) node[
+  scale=0.31,
+  anchor=west,
+  text=palevioletred204121167,
+  rotate=0.0
+]{joint6};
+\draw (axis cs:0.38,6.57417460789541e-05) ++(2.5pt,0pt) node[
+  scale=0.31,
+  anchor=west,
+  text=cornflowerblue86180233,
+  rotate=0.0
+]{joint7};
 \end{axis}
 
 \end{tikzpicture}

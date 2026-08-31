@@ -1,18 +1,18 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{lightgrey204}{RGB}{204,204,204}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
 
-\begin{groupplot}[group style={group size=2 by 1}]
+\begin{groupplot}[group style={group size=1 by 2}]
 \nextgroupplot[
-height=0.343\textwidth,
+height=1.200\textwidth,
 legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=none},
 tick align=outside,
 tick pos=left,
-width=\textwidth,
+title={joint3 (限速 4.5 rad/s)},
+width=\columnwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
@@ -24,7 +24,7 @@ ymajorgrids,
 ymin=-3.465, ymax=3.465,
 ytick style={color=black}
 ]
-\addplot [black, dotted]
+\addplot [line width=0.36pt, black, dotted]
 table {%
 0 0
 0.004 0
@@ -378,7 +378,7 @@ table {%
 1.396 0
 };
 \addlegendentry{目标速度}
-\addplot [line width=0.52pt, steelblue31119180]
+\addplot [line width=0.48pt, darkcyan0114178]
 table {%
 0 -7.01397272461073e-21
 0.004 -9.62638688830588e-21
@@ -732,12 +732,19 @@ table {%
 1.396 -1.00976888334437e-20
 };
 \addlegendentry{实际速度}
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.343\textwidth,
+height=1.200\textwidth,
 tick align=outside,
 tick pos=left,
-width=\textwidth,
+title={joint6 (限速 14.5 rad/s)},
+width=\columnwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
@@ -749,7 +756,7 @@ ymajorgrids,
 ymin=-11.165, ymax=11.165,
 ytick style={color=black}
 ]
-\addplot [black, dotted]
+\addplot [line width=0.36pt, black, dotted]
 table {%
 0 0
 0.004 0
@@ -1102,7 +1109,7 @@ table {%
 1.392 0
 1.396 0
 };
-\addplot [line width=0.52pt, steelblue31119180]
+\addplot [line width=0.48pt, darkcyan0114178]
 table {%
 0 -7.9865653125143e-19
 0.004 2.22959030030754e-19
@@ -1455,6 +1462,12 @@ table {%
 1.392 7.74871853944087e-18
 1.396 7.74871853944087e-18
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
 \end{groupplot}
 
 \end{tikzpicture}

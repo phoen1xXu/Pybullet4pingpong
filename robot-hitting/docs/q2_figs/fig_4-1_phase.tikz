@@ -1,25 +1,28 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
 
 \begin{groupplot}[group style={group size=3 by 1}]
 \nextgroupplot[
-height=0.309\textwidth,
+height=0.293\textwidth,
 tick align=outside,
 tick pos=left,
+title={Kp=0.5Ku(收敛)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={关节位置 q (rad)},
+xmajorgrids,
 xmin=-0.0255499983787425, xmax=0.536549965953592,
 xtick style={color=black},
 y grid style={darkgrey176},
 ylabel={关节速度 $\dot q$ (rad/s)},
+ymajorgrids,
 ymin=-0.45, ymax=9.45,
 ytick style={color=black}
 ]
-\addplot [line width=0.32pt, steelblue31119180]
+\addplot [line width=0.36pt, darkcyan0114178]
 table {%
 0.2122 1.2
 0.223938892168026 1.15285585474689
@@ -422,27 +425,36 @@ table {%
 0.510999965006503 1.40675749962374e-07
 0.51099996638265 1.35143598843582e-07
 };
-\addplot [semithick, black, mark=+, mark size=4, mark options={solid}, only marks]
+\addplot [line width=0.52pt, black, mark=+, mark size=3.5, mark options={solid}, only marks]
 table {%
 0 0
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.309\textwidth,
+height=0.293\textwidth,
 scaled y ticks=manual:{}{\pgfmathparse{#1}},
 tick align=outside,
 tick pos=left,
+title={Kp≈Ku(近临界)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={关节位置 q (rad)},
+xmajorgrids,
 xmin=-0.0255499999999998, xmax=0.536549999999996,
 xtick style={color=black},
 y grid style={darkgrey176},
+ymajorgrids,
 ymin=-0.45, ymax=9.45,
 ytick style={color=black},
 yticklabels={}
 ]
-\addplot [line width=0.32pt, steelblue31119180]
+\addplot [line width=0.36pt, darkcyan0114178]
 table {%
 0.2155 4.5
 0.256949979737142 3.86888097450649
@@ -845,27 +857,36 @@ table {%
 0.510999999999996 5.47442264578001e-14
 0.510999999999996 5.47442264578001e-14
 };
-\addplot [semithick, black, mark=+, mark size=4, mark options={solid}, only marks]
+\addplot [line width=0.52pt, black, mark=+, mark size=3.5, mark options={solid}, only marks]
 table {%
 0 0
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
 
 \nextgroupplot[
-height=0.309\textwidth,
+height=0.293\textwidth,
 scaled y ticks=manual:{}{\pgfmathparse{#1}},
 tick align=outside,
 tick pos=left,
+title={整定后(快速收敛)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={关节位置 q (rad)},
+xmajorgrids,
 xmin=-0.0255499999999999, xmax=0.536549999999998,
 xtick style={color=black},
 y grid style={darkgrey176},
+ymajorgrids,
 ymin=-0.45, ymax=9.45,
 ytick style={color=black},
 yticklabels={}
 ]
-\addplot [line width=0.32pt, steelblue31119180]
+\addplot [line width=0.36pt, darkcyan0114178]
 table {%
 0.22 9
 0.296409631264483 6.63681552790259
@@ -1268,10 +1289,16 @@ table {%
 0.510999999999998 5.30319202226417e-14
 0.510999999999998 5.30319202226417e-14
 };
-\addplot [semithick, black, mark=+, mark size=4, mark options={solid}, only marks]
+\addplot [line width=0.52pt, black, mark=+, mark size=3.5, mark options={solid}, only marks]
 table {%
 0 0
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (c)};
 \end{groupplot}
 
 \end{tikzpicture}

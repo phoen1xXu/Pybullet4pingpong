@@ -1,20 +1,18 @@
 % This file was created with tikzplotlib v0.10.1.
 \begin{tikzpicture}
 
-\definecolor{crimson2143940}{RGB}{214,39,40}
+\definecolor{chocolate213940}{RGB}{213,94,0}
+\definecolor{darkcyan0114178}{RGB}{0,114,178}
+\definecolor{darkcyan0158115}{RGB}{0,158,115}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{forestgreen4416044}{RGB}{44,160,44}
-\definecolor{lightgrey204}{RGB}{204,204,204}
-\definecolor{pink255204204}{RGB}{255,204,204}
-\definecolor{steelblue31119180}{RGB}{31,119,180}
+\definecolor{orange2301590}{RGB}{230,159,0}
 
 \begin{groupplot}[group style={group size=3 by 1}]
 \nextgroupplot[
-height=0.292\textwidth,
-legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=lightgrey204},
+height=0.321\textwidth,
 tick align=outside,
 tick pos=left,
+title={直线},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -27,7 +25,7 @@ ymajorgrids,
 ymin=-0.00122593618784903, ymax=0.0242068057237218,
 ytick style={color=black}
 ]
-\addplot [line width=0.44pt, crimson2143940]
+\addplot [orange2301590]
 table {%
 0 0
 0.007 1.06625553442097e-07
@@ -388,8 +386,7 @@ table {%
 2.492 4.44728917498027e-07
 2.499 4.44728917498027e-07
 };
-\addlegendentry{x}
-\addplot [line width=0.44pt, forestgreen4416044]
+\addplot [darkcyan0158115]
 table {%
 0 0
 0.007 0
@@ -750,8 +747,7 @@ table {%
 2.492 2.18516977845695e-08
 2.499 2.18516977845695e-08
 };
-\addlegendentry{y}
-\addplot [line width=0.44pt, steelblue31119180]
+\addplot [darkcyan0114178]
 table {%
 0 0
 0.007 0
@@ -1112,12 +1108,18 @@ table {%
 2.492 -2.46951954219199e-07
 2.499 -2.46951954219199e-07
 };
-\addlegendentry{z}
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.292\textwidth,
+height=0.321\textwidth,
 tick align=outside,
 tick pos=left,
+title={圆弧},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -1125,12 +1127,11 @@ xmajorgrids,
 xmin=-0.12495, xmax=2.62395,
 xtick style={color=black},
 y grid style={darkgrey176},
-ylabel={误差 (m)},
 ymajorgrids,
 ymin=-0.000729419307788157, ymax=0.013563264559693,
 ytick style={color=black}
 ]
-\addplot [line width=0.44pt, crimson2143940]
+\addplot [orange2301590]
 table {%
 0 0
 0.007 0
@@ -1491,7 +1492,7 @@ table {%
 2.492 -2.44982767738655e-07
 2.499 -2.44982767738655e-07
 };
-\addplot [line width=0.44pt, forestgreen4416044]
+\addplot [darkcyan0158115]
 table {%
 0 0
 0.007 6.69948110321172e-08
@@ -1852,7 +1853,7 @@ table {%
 2.492 2.05400829678126e-09
 2.499 2.05400829678126e-09
 };
-\addplot [line width=0.44pt, steelblue31119180]
+\addplot [darkcyan0114178]
 table {%
 0 0
 0.007 1.50990331349021e-14
@@ -2213,11 +2214,27 @@ table {%
 2.492 1.19514439456125e-07
 2.499 1.19514439456125e-07
 };
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (b)};
 
 \nextgroupplot[
-height=0.292\textwidth,
+height=0.321\textwidth,
+legend cell align={left},
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.97)},
+  anchor=north west,
+  draw=none
+},
 tick align=outside,
 tick pos=left,
+title={可达域边界(+x 加长)},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
@@ -2225,16 +2242,15 @@ xmajorgrids,
 xmin=-0.12495, xmax=2.62395,
 xtick style={color=black},
 y grid style={darkgrey176},
-ylabel={误差 (m)},
 ymajorgrids,
 ymin=-0.00470632628408512, ymax=0.096822497482126,
 ytick style={color=black}
 ]
-\draw[draw=pink255204204,fill=pink255204204,opacity=0.6] (axis cs:0.264,0) rectangle (axis cs:1.799,1);
-\addlegendimage{ybar,ybar legend,draw=pink255204204,fill=pink255204204,opacity=0.6}
+\draw[draw=chocolate213940,fill=chocolate213940,opacity=0.15] (axis cs:0.264,0) rectangle (axis cs:1.799,1);
+\addlegendimage{ybar,ybar legend,draw=chocolate213940,fill=chocolate213940,opacity=0.15}
 \addlegendentry{误差>1cm 退化区}
 
-\addplot [line width=0.44pt, crimson2143940]
+\addplot [orange2301590]
 table {%
 0 0
 0.007 4.26502213823898e-07
@@ -2595,7 +2611,8 @@ table {%
 2.492 1.13189385042567e-06
 2.499 1.13189385042567e-06
 };
-\addplot [line width=0.44pt, forestgreen4416044]
+\addlegendentry{x}
+\addplot [darkcyan0158115]
 table {%
 0 0
 0.007 0
@@ -2956,7 +2973,8 @@ table {%
 2.492 -3.01471541885867e-06
 2.499 -3.01471541885867e-06
 };
-\addplot [line width=0.44pt, steelblue31119180]
+\addlegendentry{y}
+\addplot [darkcyan0114178]
 table {%
 0 0
 0.007 0
@@ -3317,6 +3335,13 @@ table {%
 2.492 1.65189378864561e-06
 2.499 1.65189378864561e-06
 };
+\addlegendentry{z}
+\draw (axis cs:-0.28,1.06) node[
+  scale=0.45,
+  anchor=south west,
+  text=black,
+  rotate=0.0
+]{\bfseries (c)};
 \end{groupplot}
 
 \end{tikzpicture}

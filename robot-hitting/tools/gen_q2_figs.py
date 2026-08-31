@@ -16,14 +16,15 @@ import matplotlib.pyplot as plt
 import tikz_compat  # noqa: F401  必须先于 tikzplotlib import
 import tikzplotlib
 
+import figstyle
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'data', 'q2')
 OUT = os.path.join(ROOT, 'docs', 'q2_figs')
 os.makedirs(OUT, exist_ok=True)
 
 plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei']
-plt.rcParams['axes.unicode_minus'] = False
-plt.rcParams['figure.dpi'] = 200
+figstyle.apply()  # 期刊风格: 双栏尺寸口径, 去顶右脊线, 浅网格, 7-9pt 字号
 
 JT = ['y_slide', 'x_slide', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6', 'joint7']
 ARM = [2, 3, 4, 5, 6, 7]
@@ -143,15 +144,18 @@ def _escape_text_underscore(t):
     return '\n'.join(out)
 
 
-def save(fig, name, caption=None, tikz=True):
+def save(fig, name, caption=None, tikz=True, tex_width=r'\textwidth', raster=False):
     fig.tight_layout()
-    fig.savefig(os.path.join(OUT, name + '.png'), bbox_inches='tight')
+    fig.savefig(os.path.join(OUT, name + '.png'), bbox_inches='tight', dpi=300)
+    if not raster:
+        # 矢量版: LaTeX 管线嵌 PDF(文字矢量可缩放); png 留作通用引用与 fallback
+        fig.savefig(os.path.join(OUT, name + '.pdf'), bbox_inches='tight')
     if tikz:
         try:
             tikz_compat.downsample(fig)  # 抽稀数据点, 防 pgfplots 表格撑爆 TeX 内存
             w, h = fig.get_size_inches()
             tikzplotlib.save(os.path.join(OUT, name + '.tikz'),
-                             axis_width=r'\textwidth',
+                             axis_width=tex_width,
                              axis_height=r'%.3f\textwidth' % (h / w),
                              encoding='utf-8')
             _clean_tikz(os.path.join(OUT, name + '.tikz'))
@@ -170,15 +174,27 @@ def dump_captions():
     if not CAPTIONS:
         return
     path = os.path.join(OUT, 'fig_captions.md')
-    md = ['# Q2 图注建议(从图内标题迁移, 供报告 LaTeX caption 直接引用)', '',
-          '> 注: 下列图无 tikz 版本(仅 png)时, LaTeX 中仍按图片嵌入: '
-          '`\\includegraphics{...}` 或 pandoc 引用 png。', '']
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as fh:
+            lines = fh.read().rstrip('\n').split('\n')
+    else:
+        lines = ['# Q2 图注建议(从图内标题迁移, 供报告 LaTeX caption 直接引用)', '',
+                 '> 注: 下列图无 tikz 版本(仅 png)时, LaTeX 中仍按图片嵌入: '
+                 '`\\includegraphics{...}` 或 pandoc 引用 png。']
+
+    def _name(line):
+        if line.startswith('- `') and '`:' in line:
+            return line[3:].split('`')[0].rsplit('.', 1)[0]
+        return None
+
+    keep = [ln for ln in lines if _name(ln) not in CAPTIONS]
+    md = []
     for name in sorted(CAPTIONS):
         has_tikz = os.path.exists(os.path.join(OUT, name + '.tikz'))
         cap = CAPTIONS[name].replace('%', '\\%')
         md.append('- `%s%s`: %s' % (name, '.tikz' if has_tikz else '.png', cap))
     with open(path, 'w', encoding='utf-8') as fh:
-        fh.write('\n'.join(md))
+        fh.write('\n'.join(keep + md) + '\n')
     print('captions ->', path)
 
 
@@ -187,30 +203,38 @@ def fig41():
     m = load('pos_phase.npz')
     ph = m['phase']
     tags = ['Kp=0.5Ku(收敛)', 'Kp≈Ku(近临界)', '整定后(快速收敛)']
-    fig, axes = plt.subplots(1, 3, figsize=(11, 3.4), sharey=True)
-    for ax, data, t in zip(axes, ph, tags):
-        ax.plot(data[:, 0], data[:, 1], lw=0.8, color='#1f77b4')
-        ax.plot(0, 0, 'k+', ms=8)
+    fig, axes = plt.subplots(1, 3, figsize=(figstyle.FULL_W, 2.1), sharey=True)
+    for ax, data, t, tag in zip(axes, ph, tags, 'abc'):
+        ax.plot(data[:, 0], data[:, 1], lw=0.9, color=figstyle.BLUE)
+        ax.plot(0, 0, 'k+', ms=7)
+        ax.set_title(t)
         ax.set_xlabel('关节位置 q (rad)')
+        figstyle.panel(ax, tag)
     axes[0].set_ylabel(r'关节速度 $\dot q$ (rad/s)')
     save(fig, 'fig_4-1_phase',
-         caption='位置环外环整定相位图(joint5, 1ms 子步): %s' % '; '.join(tags))
+         caption='位置环外环整定相位图(joint5, 1ms 子步): (a) %s; (b) %s; (c) %s'
+                 % tuple(tags))
 
 
 def fig42():
-    """图 4-2 静态平衡力矩 vs 关节位形。"""
+    """图 4-2 静态平衡力矩 vs 关节位形(单栏, 线端直标)。"""
     m = load('pos_torque.npz')
     sweep, tq = m['sweep'], m['torque']
-    fig, ax = plt.subplots(figsize=(7.2, 4.2))
-    colors = plt.cm.tab10(np.linspace(0, 1, 6))
+    fig, ax = plt.subplots(figsize=(figstyle.COL_W, 2.6))
+    keys = list(figstyle.OI)
     for i, j in enumerate(ARM):
-        ax.plot(sweep[i] + m['init'][j], tq[i], lw=1.6, color=colors[i],
-                label=f'{JT[j]} (τg(INIT)={m["tau_init"][j]:+.1f} N·m)')
+        c = figstyle.OI[keys[i]]
+        x = sweep[i] + m['init'][j]
+        ax.plot(x, tq[i], lw=1.4, color=c)
+        ax.annotate(JT[j], (x[-1], tq[i][-1]), xytext=(2.5, 0),
+                    textcoords='offset points', fontsize=6.2, color=c,
+                    va='center')
     ax.axhline(0, color='k', lw=0.6)
-    ax.set_xlabel('关节位置 q (rad)'); ax.set_ylabel(r'静态平衡力矩 $\tau_g$ (N·m)')
-    ax.legend(fontsize=8, ncol=2); ax.grid(alpha=0.3)
+    ax.set_xlabel('关节位置 q (rad)')
+    ax.set_ylabel(r'静态平衡力矩 $\tau_g$ (N·m)')
+    ax.set_xlim(right=ax.get_xlim()[1] + 0.55)  # 给线端标签留位
     save(fig, 'fig_4-2_tau_g',
-         caption='各关节静态平衡力矩随位形变化(其余关节锁定于初始位形; 图例括注为初始位形重力矩)')
+         caption='各关节静态平衡力矩随位形变化(其余关节锁定于初始位形; 线端标注为关节名)')
 
 
 def fig51():
@@ -218,108 +242,134 @@ def fig51():
     m = load('pos_step.npz')
     ser = m['series']
     met = m['metrics']
-    fig, axes = plt.subplots(1, 3, figsize=(12, 3.6), sharey=True)
-    for ax, j in zip(axes, [2, 4, 6]):
+    fig, axes = plt.subplots(1, 3, figsize=(figstyle.FULL_W, 2.2), sharey=True)
+    for ax, j, tag in zip(axes, [2, 4, 6], 'abc'):
         idx = {f'{JT[j]}|{c}': i for i, (n, _, c, _, _, _) in enumerate(met)}
-        for cond, c, ls in (('ff-off', '#d62728', '--'), ('ff-on', '#1f77b4', '-')):
+        for cond, c, ls in (('ff-off', figstyle.RED, '--'), ('ff-on', figstyle.BLUE, '-')):
             s = ser[idx[f'{JT[j]}|{cond}']]
-            ax.plot(s[:, 0], s[:, 1], color=c, ls=ls, lw=1.3,
+            ax.plot(s[:, 0], s[:, 1], color=c, ls=ls, lw=1.2,
                     label='纯 PD(无前馈)' if cond == 'ff-off' else 'PD+前馈')
-        ax.axhline(m['init'][j] + 0.3, color='k', lw=0.7, ls=':')
-        ax.set_xlabel('t (s)'); ax.grid(alpha=0.3)
-    axes[0].set_ylabel('q (rad)'); axes[0].legend(fontsize=8)
+        ax.axhline(m['init'][j] + 0.3, color='k', lw=0.6, ls=':')
+        ax.set_title(JT[j])
+        ax.set_xlabel('t (s)')
+        figstyle.panel(ax, tag)
+    axes[0].set_ylabel('q (rad)')
+    axes[2].legend(loc='center right')
     save(fig, 'fig_5-1_step',
-         caption='臂关节阶跃响应(纯 PD vs PD+重力前馈; 两条曲线基本重合: 位置外环的吸收特性, '
-                 '见正文; 子图标题含响应关节与外环 Kp)')
+         caption='臂关节阶跃响应(纯 PD vs PD+重力前馈): (a) joint2; (b) joint4; (c) joint6。'
+                 '两条曲线基本重合, 体现位置外环的吸收特性(见正文)')
 
 
 def fig52():
     """图 5-2 多关节正弦跟踪(目标 vs 实际, 分轴)。"""
     m = load('pos_sine.npz')
-    fig, axes = plt.subplots(2, 3, figsize=(12, 5.6))
-    for ax, j in zip(axes.ravel(), ARM):
-        ax.plot(m['t'], m['qd'][:, j], 'k:', lw=1.0, label='目标')
-        ax.plot(m['t'], m['q'][:, j], lw=1.2, color='#1f77b4', label='实际')
-        ax.set_xlabel('t (s)'); ax.grid(alpha=0.3)
+    fig, axes = plt.subplots(2, 3, figsize=(figstyle.FULL_W, 3.8))
+    for ax, j, tag in zip(axes.ravel(), ARM, 'abcdef'):
+        rms = np.sqrt(np.mean((m['qd'][:, j] - m['q'][:, j])[240:] ** 2))
+        ax.plot(m['t'], m['qd'][:, j], 'k:', lw=0.9, label='目标')
+        ax.plot(m['t'], m['q'][:, j], lw=1.1, color=figstyle.BLUE, label='实际')
+        ax.set_title('%s (rms=%.3f rad)' % (JT[j], rms))
+        ax.set_xlabel('t (s)')
+        figstyle.panel(ax, tag)
         if j == 2:
-            ax.legend(fontsize=7)
-    axes[0, 0].set_ylabel('q (rad)'); axes[1, 0].set_ylabel('q (rad)')
-    rms_txt = ', '.join('%s=%.3f' % (JT[j], np.sqrt(np.mean(
-        (m['qd'][:, j] - m['q'][:, j])[240:] ** 2))) for j in ARM)
+            ax.legend(loc='upper right')
+    for r in (0, 1):
+        axes[r, 0].set_ylabel('q (rad)')
     save(fig, 'fig_5-2_sine',
-         caption='多关节正弦轨迹跟踪(A=0.2 rad, T=2 s): 目标 vs 实际; 稳态 rms= ' + rms_txt)
+         caption='多关节正弦轨迹跟踪(A=0.2 rad, T=2 s), 目标 vs 实际, 分轴: '
+                 '(a) joint2 至 (f) joint7; 面板标题含稳态 RMS')
 
 
 def fig53():
-    """图 5-3 零速下坠: 纯 vc 基线 vs 重力补偿伺服保持(j4–j7 相对位移)。"""
+    """图 5-3 零速下坠: 纯 vc 基线 vs 重力补偿伺服保持(j4–j7 相对位移)。单栏竖排。
+
+    纵轴以 1e-4 rad 为单位(×10⁻⁴), 避免 pgfplots 对 1e-4 量级轴的缩放溢出。
+    """
     md = load('vel_droop.npz')
     mh = load('vel_hold.npz')
-    fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
-    for j, c in zip([4, 5, 6, 7], plt.cm.tab10(np.linspace(0, 0.8, 4))):
-        axes[0].plot(md['t'], md['q'][:, j] - md['init'][j], lw=1.4, color=c,
-                     label=JT[j])
-        axes[1].plot(mh['t'], mh['q'][:, j] - mh['init'][j], lw=1.4, color=c,
-                     label=JT[j])
-    for ax in axes:
-        ax.set_xlabel('t (s)'); ax.grid(alpha=0.3)
-    axes[0].set_ylabel('Δq (rad)'); axes[0].legend(fontsize=8)
-    axes[0].set_xlim(0, 1); axes[1].set_xlim(0, 2)
+    fig, axes = plt.subplots(2, 1, figsize=(figstyle.COL_W, 4.4))
+    keys = ['blue', 'orange', 'green', 'purple']
+    for j, k in zip([4, 5, 6, 7], keys):
+        axes[0].plot(md['t'], (md['q'][:, j] - md['init'][j]) * 1e4, lw=1.2,
+                     color=figstyle.OI[k], label=JT[j])
+        axes[1].plot(mh['t'], (mh['q'][:, j] - mh['init'][j]) * 1e4, lw=1.2,
+                     color=figstyle.OI[k], label=JT[j])
+    for ax, tag in zip(axes, 'ab'):
+        ax.set_xlabel('t (s)')
+        figstyle.panel(ax, tag)
+    axes[0].set_ylabel(r'Δq (×10$^{-4}$ rad)')
+    axes[0].set_xlim(0, 1)
+    axes[0].legend(loc='upper left')
+    axes[1].set_xlim(0, 2)
+    axes[1].set_ylim(-1, 1)
+    axes[1].text(0.97, 0.06, '位移 0.000000 rad', transform=axes[1].transAxes,
+                 fontsize=6.8, ha='right', color=figstyle.GREEN)
     save(fig, 'fig_5-3_droop',
-         caption='零目标保持对照: 纯 vc(马达比例\"钉住\", 0.8s 蠕变 ~2e-4 rad) vs '
+         caption='零目标保持对照: 纯 vc(马达比例"钉住", 0.8s 蠕变 ~2e-4 rad) vs '
                  '重力补偿伺服(0); 仓库 0.024–0.035 rad 记录属未驱动自由下坠态; '
-                 '纵轴为相对初始位形位移 Δq')
+                 '纵轴为相对初始位形位移 Δq(×10⁻⁴ rad)', tex_width=r'\columnwidth')
 
 
 def fig54():
-    """图 5-4 变速跟踪(目标 vs 实际; 分段 0.7×/0.3× 限速)。"""
+    """图 5-4 变速跟踪(目标 vs 实际; 分段 0.7×/0.3× 限速)。单栏竖排。"""
     m = load('vel_track.npz')
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.6))
-    for ax, j in zip(axes, [3, 6]):
-        ax.plot(m['t'], m['vt'][:, j], 'k:', lw=1.0, label='目标速度')
-        ax.plot(m['t'], m['v'][:, j], lw=1.3, color='#1f77b4', label='实际速度')
-        ax.set_xlabel('t (s)'); ax.set_ylabel(r'$\omega$ (rad/s)'); ax.grid(alpha=0.3)
-    axes[0].legend(fontsize=8)
+    fig, axes = plt.subplots(2, 1, figsize=(figstyle.COL_W, 4.2))
+    for ax, j, tag in zip(axes, [3, 6], 'ab'):
+        ax.plot(m['t'], m['vt'][:, j], 'k:', lw=0.9, label='目标速度')
+        ax.plot(m['t'], m['v'][:, j], lw=1.2, color=figstyle.BLUE, label='实际速度')
+        ax.set_xlabel('t (s)')
+        ax.set_ylabel(r'$\omega$ (rad/s)')
+        ax.set_title('%s (限速 %.1f rad/s)' % (JT[j], m['spec'][j]))
+        figstyle.panel(ax, tag)
+        if j == 3:
+            ax.legend(loc='upper right')
     save(fig, 'fig_5-4_vel_track',
-         caption='速度指令跟踪(20Hz 决策, ±70%%/±30%% 限速档): joint3 限速 %.1f rad/s, '
-                 'joint6 限速 %.1f rad/s' % (m['spec'][3], m['spec'][6]))
+         caption='速度指令跟踪(20Hz 决策, ±70%%/±30%% 限速档), 分轴: '
+                 '(a) joint3 限速 %.1f rad/s; (b) joint6 限速 %.1f rad/s'
+                 % (m['spec'][3], m['spec'][6]), tex_width=r'\columnwidth')
 
 
 def fig55():
     """图 5-5 笛卡尔轨迹 3D 对比(直线 + 圆弧)。"""
-    fig = plt.figure(figsize=(11, 4.4))
-    for k, name in enumerate(['ik_line.npz', 'ik_arc.npz']):
+    fig = plt.figure(figsize=(figstyle.FULL_W, 3.0))
+    for k, (name, tag) in enumerate(zip(['ik_line.npz', 'ik_arc.npz'], 'ab')):
         m = load(name)
         ax = fig.add_subplot(1, 2, k + 1, projection='3d')
-        ax.plot(*m['pt'].T, 'k:', lw=1.4, label='期望路径')
-        ax.plot(*m['p'].T, lw=1.6, color='#1f77b4', label='实际路径')
-        ax.scatter(*m['p'][0], color='k', s=18, marker='s')
+        ax.plot(*m['pt'].T, 'k:', lw=1.2, label='期望路径')
+        ax.plot(*m['p'].T, lw=1.4, color=figstyle.BLUE, label='实际路径')
+        ax.scatter(*m['p'][0], color='k', s=16, marker='s')
+        ax.set_title('(%s) %s' % (tag, '直线' if k == 0 else '圆弧'))
         ax.set_xlabel('x (m)'); ax.set_ylabel('y (m)'); ax.set_zlabel('z (m)')
     save(fig, 'fig_5-5_ik3d',
-         caption='逆解控制笛卡尔轨迹跟踪(期望 vs 实际): 左直线右圆弧; '
+         caption='逆解控制笛卡尔轨迹跟踪(期望 vs 实际): (a) 直线; (b) 圆弧; '
                  '3D 图为 PNG 位图嵌入(tikzplotlib 3D 转 2D 会丢 z 语义, 已禁用)',
          tikz=False)
 
 
 def fig56():
     """图 5-6 逆解跟踪误差时程(XYZ + 边界退化阴影)。"""
-    fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))
-    for ax, name in zip(axes, ['ik_line.npz', 'ik_arc.npz', 'ik_edge.npz']):
+    fig, axes = plt.subplots(1, 3, figsize=(figstyle.FULL_W, 2.3))
+    for ax, name, tag in zip(axes, ['ik_line.npz', 'ik_arc.npz', 'ik_edge.npz'], 'abc'):
         m = load(name)
         e = m['p'] - m['pt']
-        for i, c, lab in zip(range(3), ['#d62728', '#2ca02c', '#1f77b4'], ['x', 'y', 'z']):
-            ax.plot(m['t'], e[:, i], lw=1.1, color=c, label=lab)
+        for i, c, lab in zip(range(3), [figstyle.ORANGE, figstyle.GREEN, figstyle.BLUE],
+                             ['x', 'y', 'z']):
+            ax.plot(m['t'], e[:, i], lw=1.0, color=c, label=lab)
         if name == 'ik_edge.npz':
             em = np.linalg.norm(e, axis=1)
             over = np.where(em > 0.01)[0]
             if len(over):
-                ax.axvspan(m['t'][over[0]], m['t'][over[-1]], color='#ffcccc',
-                           alpha=0.6, label='误差>1cm 退化区')
+                ax.axvspan(m['t'][over[0]], m['t'][over[-1]], color=figstyle.RED,
+                           alpha=0.15, label='误差>1cm 退化区')
         ax.set_xlabel('t (s)')
-        ax.set_ylabel('误差 (m)'); ax.grid(alpha=0.3)
-    axes[0].legend(fontsize=7)
+        ax.set_title({'ik_line.npz': '直线', 'ik_arc.npz': '圆弧',
+                      'ik_edge.npz': '可达域边界(+x 加长)'}[name])
+        figstyle.panel(ax, tag)
+    axes[0].set_ylabel('误差 (m)')
+    axes[2].legend(loc='upper left')
     save(fig, 'fig_5-6_ik_err',
-         caption='逆解跟踪误差时程(XYZ 分量): 直线/圆弧/可达域边界(+x 加长); '
-                 '后者的色带为误差>1cm 退化区')
+         caption='逆解跟踪误差时程(XYZ 分量): (a) 直线; (b) 圆弧; (c) 可达域边界(+x 加长), '
+                 '其色带为误差>1cm 退化区')
 
 
 if __name__ == '__main__':
