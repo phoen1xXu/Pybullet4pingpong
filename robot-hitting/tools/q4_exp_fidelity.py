@@ -1,11 +1,11 @@
-"""报告五 第3章实验: 仿真保真度(风阻/多弹跳能量衰减), 2026-08-29。
+"""报告四 第3章实验: 仿真保真度(风阻/多弹跳能量衰减), 2026-08-29。
 
 A) 有无风阻轨迹对比: 同一初速两条预测轨迹(风阻开/关)叠画素材;
 B) 弹道反解发球落点偏移统计: 反解按无阻力假设, 仿真开风阻后实际落点与
    目标落点之差 = 风阻影响量化(100 发);
 C) 多弹跳能量衰减: 竖直落球连弹, 峰值高度序列对理论衰减线(e=0.953/0.90
    两条), 并从峰值序列反测 e 与报告三落高法互证。
-输出: data/q5/fidelity.npz。
+输出: data/q4/fidelity.npz。
 """
 import os
 import sys
@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 sys.path.insert(0, os.path.join(ROOT, 'archives', 'arch_v1_single_arm'))
 
-import q5_common as c5
+import q4_common as c5
 from src.config import PhysicsConstants
 
 OUT = os.path.join(ROOT, 'data', 'q5')

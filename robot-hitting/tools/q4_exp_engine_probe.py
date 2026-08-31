@@ -1,10 +1,10 @@
-"""报告五 §5.4 探针: 真值侧积分方案判别与地板相位归因, 2026-08-30。
+"""报告四 §5.4 探针: 真值侧积分方案判别与地板相位归因, 2026-08-30。
 
 A) 方案判别: 滚一发代表球, 步间位移有限差分对步初速度 v_n 与步末速度 v_{n+1}:
    半隐式欧拉判据为 FD == v_{n+1} 逐位; 同力模型欧拉预测器速度与真值逐位比对。
 B) 相位归因: 以与引擎同构的半隐式方案构造预测器, 400 发网格批量测首落点误差:
    若 13.9 mm 地板源自积分方案相位, 该预测器误差应近零(对照 欧拉 23.5 / RK4 13.9 mm)。
-输出: data/q5/engine_probe.npz。
+输出: data/q4/engine_probe.npz。
 """
 import os
 import sys
@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 sys.path.insert(0, os.path.join(ROOT, 'archives', 'arch_v1_single_arm'))
 
-import q5_common as c5
+import q4_common as c5
 from src.config import PhysicsConstants
 
 OUT = os.path.join(ROOT, 'data', 'q5')

@@ -1,4 +1,4 @@
-"""报告五 第7章实验: κ/e 数据驱动重标定 + 输入噪声传播, 2026-08-29。
+"""报告四 第7章实验: κ/e 数据驱动重标定 + 输入噪声传播, 2026-08-29。
 
 A) 400 发真值滚球, 收集每次触台前速度 v_in 与触台后首帧速度 v_out,
    e_i = -v_out_z/v_in_z, κ_i = |v_out_xy|/|v_in_xy|, 取中位数作标定值;
@@ -6,7 +6,7 @@ A) 400 发真值滚球, 收集每次触台前速度 v_in 与触台后首帧速�
 B) 噪声传播: 预测输入位置注 σ_p 高斯噪声(0/1/2/5/10 mm)、速度注
    σ_v(0/0.02/0.05/0.1 m/s), 每档 200 发 × 5 噪声实现, 落点误差对噪声幅度曲线。
    噪音只加在预测器输入端, 环境观测管线口径不变。
-输出: data/q5/recalib.npz。
+输出: data/q4/recalib.npz。
 """
 import os
 import sys
@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 sys.path.insert(0, os.path.join(ROOT, 'archives', 'arch_v1_single_arm'))
 
-import q5_common as c5
+import q4_common as c5
 from src.config import PhysicsConstants
 
 OUT = os.path.join(ROOT, 'data', 'q5')

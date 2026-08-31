@@ -1,11 +1,11 @@
-"""报告五 第6章实验: 预测器选型对比(模型形式 × 数值方法矩阵), 2026-08-29。
+"""报告四 第6章实验: 预测器选型对比(模型形式 × 数值方法矩阵), 2026-08-29。
 
 - 真值 = PyBullet 批量仿真(§2.2 骨架, 400 发网格发球, 固定种子);
 - 模型形式轴: 抛物线(关风阻关 Magnus)/仅风阻/风阻+Magnus;
   数值轴: 欧拉/显式中点/RK4; 另加"一维分离闭式解"对照基线(局限见正文);
 - 指标: 落点/飞行时间/最高点/过网速度/ADE/FDE(均值/中位数/95 分位);
 - 旋度子批次(100 发, ω_x=±50 rad/s): 单独量化 Magnus 项的落点贡献。
-输出: data/q5/pred_matrix.npz。
+输出: data/q4/pred_matrix.npz。
 """
 import os
 import sys
@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 sys.path.insert(0, os.path.join(ROOT, 'archives', 'arch_v1_single_arm'))
 
-import q5_common as c5
+import q4_common as c5
 from src.config import PhysicsConstants
 
 OUT = os.path.join(ROOT, 'data', 'q5')

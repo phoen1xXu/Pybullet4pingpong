@@ -6,7 +6,7 @@
   E 控制器 IK/PD/参考系            F 各阶段训练配置(脚本常量提取)
   G 发球器配置                     H 台桌几何
   I 预测器参数                     J 碰撞判定元数据(原始 tuple + 解析)
-输出: data/q4/probe_archive.npz + probe_archive.json。
+输出: data/q5/probe_archive.npz + probe_archive.json。
 """
 import json
 import os

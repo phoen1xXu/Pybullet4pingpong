@@ -1,21 +1,26 @@
-# 交接文档: 第五次季度报告 —— 可直接执行的写作规格书
+# 交接文档: 第四次季度报告 —— 可直接执行的写作规格书
+
+> 2026-09-01 改序注记: 本报告(球体轨迹预测)由原第五次季度报告平移为第四次季度报告,
+> 素材前缀 tools/q4_*、data/q4/、docs/q4_figs/ 已更名, 图表号改为章节基编号
+> (图 4-1..8-2 / 表 4-1..9-1); 本文件正文中的旧图号台账已同步重编。
+> 全文交付已完成: md + 单栏 PDF + docs/ieee_dual/q4_report_ieee.tex 双栏定版样张。
 
 > 生成时间: 2026-08-29 · 代码级事实已全部核实(预测器实现/验证原型/发球器 API/绘图惯例)。
 > 本文件 = **报告大纲 + 技术实现说明 + 绘图说明**。接手的 agent 读完本文件即可开始做实验与写作,
 > 无需再做前期调研。唯一遗留的外部输入 = 第 3 章外部锚点对照表的文献数字(§3.3 给了调研起点)。
 >
 > 工作目录: `robot-hitting/` · 解释器: `.venv311/Scripts/python.exe`(禁用 python/python3)
-> 中文输出: `PYTHONIOENCODING=utf-8` · 数据落盘: `data/q5/*.npz` · 图: `docs/q5_figs/`
+> 中文输出: `PYTHONIOENCODING=utf-8` · 数据落盘: `data/q4/*.npz` · 图: `docs/q4_figs/`
 
 ---
 
 # 第一部分 报告大纲
 
-标题: 第五次季度报告, 副标题: 乒乓球轨迹仿真实现与轨迹预测算法选型调优(数学建模、参数敏感性与误差分析)。
-交付件: `docs/第五次季度报告大纲.md`(可按本文件直接生成)与 `docs/第五次季度报告.md`。
+标题: 第四次季度报告, 副标题: 乒乓球轨迹仿真实现与轨迹预测算法选型调优(数学建模、参数敏感性与误差分析)。
+交付件: `docs/第四次季度报告大纲.md`(可按本文件直接生成)与 `docs/第四次季度报告.md`。
 
-**定位一句话**: 报告三保证世界物理正确, 报告四保证策略学得会, 本报告保证预测算得准。
-预测器在报告四中只是决策管线的一个组件(只交代了接口口径), 本报告把它当作研究对象:
+**定位一句话**: 报告三保证世界物理正确, 本报告保证预测算得准, 报告五保证策略学得会。
+预测器在报告五中只是决策管线的一个组件(只交代了接口口径), 本报告把它当作研究对象:
 模型形式、数值方法、误差归因、参数精调、算法选型。
 
 **范围边界声明**(放开篇, 照报告三模板):
@@ -102,10 +107,10 @@
 ## 2.0 脚本模板与运行惯例
 
 新脚本一律放 `robot-hitting/tools/`, 命名 `q5_exp_*.py`, 模板照 `tools/q3_exp_aero.py`:
-- 开头 docstring 写明: 报告五 + 实验编号 + 日期 + 三行内说明 + 输出路径;
+- 开头 docstring 写明: 报告四 + 实验编号 + 日期 + 三行内说明 + 输出路径;
 - `ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))` 加 sys.path;
 - pybullet 一律 `p.connect(p.DIRECT)`;
-- 输出 `data/q5/*.npz`(先 `os.makedirs(exist_ok=True)`);
+- 输出 `data/q4/*.npz`(先 `os.makedirs(exist_ok=True)`);
 - 终端输出: 单行 \r 刷新, 只打印裸数值数组, 不用 name=val 多行格式(批量进度例外);
 - 单次实验目标分钟级; 全部可用固定种子复现。
 
@@ -151,8 +156,8 @@ RK4 预测对 PyBullet 的 5 组落点对比(阈值 12cm), 真值侧的穿越检
 
 ## 2.2 评估框架(所有实验共用的真值滚球骨架)
 
-以下骨架由 `validate_physics.py` 泛化而来, 第 6 章的 `q5_exp_pred_matrix.py` 先实现它,
-其余脚本引用同一模块(建议落 `tools/q5_common.py`):
+以下骨架由 `validate_physics.py` 泛化而来, 第 6 章的 `q4_exp_pred_matrix.py` 先实现它,
+其余脚本引用同一模块(建议落 `tools/q4_common.py`):
 
 ```python
 import os, sys
@@ -222,19 +227,19 @@ def truth_roll(cid, server, start, vel, ang_vel=None, max_steps=720):
 
 **批量设计**: 起点取 SERVING_AREA 内 4×4 网格, 落点在对方半台可达区 5×5 网格,
 共 400 发 × 固定种子 `np.random.default_rng(seed)`; 需要更大样本时加密网格即可。
-全部结果存 `data/q5/<脚本名>.npz`, 数组字段加注释说明形状。
+全部结果存 `data/q4/<脚本名>.npz`, 数组字段加注释说明形状。
 
 ## 2.3 实验脚本逐个说明
 
-### q5_exp_fidelity.py(第 3 章)
+### q4_exp_fidelity.py(第 3 章)
 1. 有无风阻轨迹对比: 同一初速两条预测轨迹(风阻开/关)叠画; 另跑一组弹道反解发球
    (目标落点已知), 仿真落点与目标落点之差即风阻造成的落点偏移统计;
 2. 多弹跳能量衰减: 竖直落球(或低速斜抛), `max_bounces` 加大到 12~15, 记录各次触台时刻与
    反弹峰值高度; 理论线按 h_n = h_0·e^(2n)(e 取台 0.953 实测值与预测器 0.90 两条);
    从仿真峰值序列反测 e(相邻峰值比开方)与落高法互证;
-3. 输出 `data/q5/fidelity.npz`: 轨迹对、落点偏移数组、峰值高度序列、反测 e。
+3. 输出 `data/q4/fidelity.npz`: 轨迹对、落点偏移数组、峰值高度序列、反测 e。
 
-### q5_exp_integrators.py(第 4 章)
+### q4_exp_integrators.py(第 4 章)
 1. 积分器族实现为独立函数(不改 `trajectory_calculator.py` 原文件), 共享力模型:
    从 `TrajectoryCalculator` 实例借 `_get_acceleration`, 或照抄为模块级函数(常量来源一致);
    - 欧拉: `p += v·dt; v += a(v)·dt`;
@@ -254,34 +259,34 @@ def truth_roll(cid, server, start, vel, ang_vel=None, max_steps=720):
    代替 next_v 作用弹跳律, 对比落点误差;
 4. 改进 B: 触台时刻二分求根(对 z(t)−(table_z+R) 在穿越区间二分 3~4 次), 对比落点误差;
 5. 耗时: 每积分器 × 每步长各跑 400 发批量, `time.perf_counter` 记总耗时;
-6. 输出 `data/q5/integrators.npz`: 各阶误差曲线、改进前后落点误差、耗时表。
+6. 输出 `data/q4/integrators.npz`: 各阶误差曲线、改进前后落点误差、耗时表。
 
-### q5_exp_sensitivity.py(第 5 章)
+### q4_exp_sensitivity.py(第 5 章)
 1. 以第 6 章同一批发球为输入(或自生成 100 发), 分别扰动预测器参数:
    β(经 C_D 缩放)、TABLE_RESTITUTION、TABLE_TANGENTIAL_RETENTION、MAGNUS_COEFFICIENT,
    各 −20%/−10%/+10%/+20%(Magnus 因系数极小可加密扰动档);
 2. 扰动方式: 构造新 `PhysicsConstants` 副本改字段传入 `TrajectoryCalculator(constants=...)`
    (该类支持注入, 不动全局);
 3. 响应量: 落点偏移、飞行时间偏移; 归一化敏感系数 = (Δ量/基线量)/(Δ参数/参数);
-4. 输出 `data/q5/sensitivity.npz`: 参数 × 档位 × 响应矩阵。
+4. 输出 `data/q4/sensitivity.npz`: 参数 × 档位 × 响应矩阵。
 
-### q5_exp_pred_matrix.py(第 6 章)
+### q4_exp_pred_matrix.py(第 6 章)
 1. 实现 §2.2 骨架 + 批量设计;
 2. 模型形式轴: 抛物线(关风阻关 Magnus, 解析推进即可)、仅风阻、风阻+Magnus;
    数值轴: 欧拉/中点/RK4; 3×3 格加"闭式解基线"(一维分离近似, 只作对照并在报告中说明局限);
 3. 每格输出 400 发的指标分布(均值/中位数/95 分位);
-4. 输出 `data/q5/pred_matrix.npz`。
+4. 输出 `data/q4/pred_matrix.npz`。
 
-### q5_exp_recalib.py(第 7 章)
+### q4_exp_recalib.py(第 7 章)
 1. 重标定: 跑 400 发真值滚球, 收集每次触台前的 `v_in`(truth_roll 已记录)与触台后首帧速度
    `v_out`(触台步后再取一次速度), 计算逐次 `e_i = −v_out_z/v_in_z`,
    `κ_i = ‖v_out_xy‖/‖v_in_xy‖`, 取中位数作标定值; 与现行 0.90/0.76 对照;
    用标定值构造 constants 副本, 复测第 6 章核心格(风阻+Magnus × RK4)的误差变化;
 2. 噪声传播: 对预测输入位置加 σ_p ∈ {0,1,2,5,10}mm、速度加 σ_v ∈ {0,0.02,0.05,0.1}m/s
    高斯噪声(每档 200 发 × 5 噪声实现取均值), 落点误差对噪声幅度曲线;
-3. 输出 `data/q5/recalib.npz`。
+3. 输出 `data/q4/recalib.npz`。
 
-### gen_q5_figs.py(绘图, 见第三部分)
+### gen_q4_figs.py(绘图, 见第三部分)
 
 ## 2.4 口径与红线
 
@@ -298,7 +303,7 @@ def truth_roll(cid, server, start, vel, ang_vel=None, max_steps=720):
 
 # 第三部分 绘图说明
 
-生成器 `tools/gen_q5_figs.py`, 模板照 `tools/gen_q3_figs.py`, 头部约定原样沿用:
+生成器 `tools/gen_q4_figs.py`, 模板照 `tools/gen_q3_figs.py`, 头部约定原样沿用:
 
 > 图风格统一走 `tools/figstyle.py`(IEEE 单栏 3.5 in/通栏 7.16 in 按印刷尺寸设计,
 > Okabe-Ito 色板, 7-9 pt 字号, 加粗 (a)/(b) 面板标签); `save()` 自动输出
@@ -312,22 +317,22 @@ import matplotlib.pyplot as plt
 plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei']
 plt.rcParams['axes.unicode_minus'] = False
 plt.rcParams['figure.dpi'] = 200
-# 数据 load('xxx.npz') 读 data/q5/, save(fig, 'fig_5-x_name') 写 docs/q5_figs/, 200dpi
+# 数据 load('xxx.npz') 读 data/q4/, save(fig, 'fig_5-x_name') 写 docs/q4_figs/, 200dpi
 ```
 
 | 图号 | 内容 | 数据 | 布局说明 |
 |---|---|---|---|
-| 图 5-1 | 有无风阻轨迹对比 | fidelity.npz | 侧视 yz 平面两条轨迹叠画, 落点差标注箭头与数值; 可加俯视 xy 子图 |
-| 图 5-2 | 多弹跳能量衰减 | fidelity.npz | 弹跳序号对峰值高度散点 + 理论衰减线两条(0.953 与 0.90); 子图放反测 e 序列 |
-| 图 5-3 | 出射角偏折 | 复用报告三图 4-4, 正文引用即可 | 不重画 |
-| 图 5-4 | 收敛阶双对数图 | integrators.npz | 误差对步长 loglog, 欧拉/中点/RK4 三线, 参考斜率虚线, 实测阶数标注 |
-| 图 5-5 | 改进前后落点误差 | integrators.npz | 成对条形或箱线: 现行/改进 A/改进 A+B, 均值与分布 |
-| 图 5-6 | 耗时对误差性价比 | integrators.npz | 散点, 每积分器一条步长扫描轨迹, 标注自适应档位置 |
-| 图 5-7 | 敏感性响应曲线 | sensitivity.npz | 四参数合幅 2×2 子图, 扰动百分比对落点偏移, 敏感系数排序文字注记 |
-| 图 5-8 | 模型×数值误差矩阵 | pred_matrix.npz | 热图, 行=模型形式列=数值方法, 色=落点误差中位数, 最优格标注 |
-| 图 5-9 | 重标定前后对比 | recalib.npz | 误差分布直方图两列对叠 + 标定值文字表 |
-| 图 5-10 | 噪声传播曲线 | recalib.npz | σ_p 与 σ_v 两子图, 落点误差均值带 95 分位带 |
-| 表 5-1 | 外部锚点对照表 | 文献调研 | 正文表格, 列见 §3.6 |
+| 图 4-3 | 有无风阻轨迹对比 | fidelity.npz | FULL_W 双面板: 侧视轨迹叠画 + 反解落点偏移分布 |
+| 图 4-2 | 多弹跳能量衰减 | fidelity.npz | FULL_W 双面板: 峰值高度对理论衰减线两条(0.953/0.90) + 反测 e 序列 |
+| 图 4-1 | 出射角偏折 | 复用报告三图 4-4(png+pdf 复制) | 不重画 |
+| 图 5-1 | 收敛阶双对数图 | integrators.npz | COL_W, 显式刻度 30-480 防对数标签重叠, 实测阶标注 |
+| 图 5-2 | 改进前后落点误差 | integrators.npz | FULL_W 双面板柱状: 首落点地板 / 弹跳后窗收益, 标 95 分位 |
+| 图 5-3 | 耗时对误差性价比 | integrators.npz | COL_W, 线尾直接标注法名(印刷尺寸下图例压线), RKF45 tol 档 |
+| 图 6-1 | 敏感性响应曲线 | sensitivity.npz | FULL_W 2×2 子图, 面板标题带敏感系数 S, Magnus 子批按 x 排序 |
+| 图 7-1 | 模型×数值误差矩阵 | pred_matrix.npz | COL_W 热图; imshow 触发 tikzplotlib 多页碎片 bug, 无 tikz 仅 png+pdf |
+| 图 8-1 | 重标定前后对比 | recalib.npz | FULL_W 双面板: 直方图对叠(中位文字置图例下方防叠压) + 标定值表(显式列宽防裁切) |
+| 图 8-2 | 噪声传播曲线 | recalib.npz | FULL_W 双面板, σ_p 与 σ_v 均值带 95 分位 |
+| 表 4-1 | 外部锚点对照表 | 文献调研 | 正文表格, 列见 §3.6 |
 
 ---
 
@@ -363,7 +368,7 @@ plt.rcParams['figure.dpi'] = 200
 | 综述背景 | `docs/literature_review_notes.md` |
 
 **验收口径**:
-- 交付 = 大纲 + 正文 + 约 10 图表 + 6 个可重跑脚本(`q5_common` 算其一) + `data/q5/` 数据;
+- 交付 = 大纲 + 正文 + 约 10 图表 + 6 个可重跑脚本(`q4_common` 算其一) + `data/q4/` 数据;
 - 全部实验一键可复现, 每个结论对应脚本与数据文件;
 - 开篇范围边界声明写清与报告三/四的引用关系;
 - 新增组件若进 `src/` 需配测试; 本计划产出全部留 `tools/`, 按探针脚本惯例免测试。
@@ -372,17 +377,17 @@ plt.rcParams['figure.dpi'] = 200
 
 | 脚本 | 章 | 状态 |
 |---|---|---|
-| tools/q5_common.py | 共用 | ✅ 完成(真值滚球双通道落点检测/400 发批次/积分器族含改进 A/B/闭式解/指标) |
-| tools/q5_exp_fidelity.py | 3 | ✅ 完成(data/q5/fidelity.npz) |
-| tools/q5_exp_integrators.py | 4 | ✅ 完成(data/q5/integrators.npz) |
-| tools/q5_exp_sensitivity.py | 5 | ✅ 完成(data/q5/sensitivity.npz) |
-| tools/q5_exp_pred_matrix.py | 6 | ✅ 完成(data/q5/pred_matrix.npz) |
-| tools/q5_exp_recalib.py | 7 | ✅ 完成(data/q5/recalib.npz) |
-| tools/gen_q5_figs.py | 全篇 | ✅ 完成(docs/q5_figs/ 图 5-1..5-10) |
-| 外部锚点文献调研 | 3.6 | ✅ 完成(docs/q5_literature.md) |
+| tools/q4_common.py | 共用 | ✅ 完成(真值滚球双通道落点检测/400 发批次/积分器族含改进 A/B/闭式解/指标) |
+| tools/q4_exp_fidelity.py | 3 | ✅ 完成(data/q4/fidelity.npz) |
+| tools/q4_exp_integrators.py | 4 | ✅ 完成(data/q4/integrators.npz) |
+| tools/q4_exp_sensitivity.py | 5 | ✅ 完成(data/q4/sensitivity.npz) |
+| tools/q4_exp_pred_matrix.py | 6 | ✅ 完成(data/q4/pred_matrix.npz) |
+| tools/q4_exp_recalib.py | 7 | ✅ 完成(data/q4/recalib.npz) |
+| tools/gen_q4_figs.py | 全篇 | ✅ 完成(docs/q4_figs/ 图 4-1..8-2, figstyle 期刊化三格式) |
+| 外部锚点文献调研 | 3.6 | ✅ 完成(docs/q4_literature.md) |
 
 **实现期间的偏差记录(相对本文件规格)**:
-1. **真值落点检测升级**: 原几何穿越检测对快球存在采样相位漏判(步内弹起, 采样点落台面之上, 400 发中约 7% 受影响, 曾把地面落点误记为首落点), q5_common.truth_roll 增加首次接触通道(接触帧 + 触台前速度回推), 慢球与几何插值逐位一致;
+1. **真值落点检测升级**: 原几何穿越检测对快球存在采样相位漏判(步内弹起, 采样点落台面之上, 400 发中约 7% 受影响, 曾把地面落点误记为首落点), q4_common.truth_roll 增加首次接触通道(接触帧 + 触台前速度回推), 慢球与几何插值逐位一致;
 2. **改进实验度量口径**: 弹跳律不影响首落点(结构性事实), 改进 A/B 的收益改在"弹跳后 0.25 s 轨迹段误差"上度量(以真值触台时刻为锚), 与首落点地板分开报告;
 3. **发球批次修正**: 起点网格 4×4×4=64 会得到 1600 发, 按 §2.2 原文改为 16 起点(x,y 网格 + z 均匀抽样) × 25 落点 = 400 发;
 4. **v_out 采样修正**: 触台帧步末速度尚未含恢复冲动结算, e/κ 标定的 v_out 改为"恢复冲动结算后首个速度转正帧";

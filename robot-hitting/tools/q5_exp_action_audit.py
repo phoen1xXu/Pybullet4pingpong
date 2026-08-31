@@ -6,7 +6,7 @@ C1 动作空间统计: 2a(单臂, 训练分布)与 4b(双臂自对弈, 当前最
 C2 意图→落点单轴灵敏度: 固定来球(训练点)/固定目标, 基准动作逐轴扰动
     (hit_xyz / swing_xyz × ±0.02/0.05/0.10), 每条 3 个全局 seed,
     统计各轴落点响应 slope 与成功率 —— 图 7-2 数据。
-输出: data/q4/action_audit.npz (audit2a, audit4b, sens)。
+输出: data/q5/action_audit.npz (audit2a, audit4b, sens)。
 """
 import os
 import sys
@@ -176,7 +176,7 @@ def main():
     np.savez(os.path.join(OUT, 'action_audit.npz'),
              audit2a=s2a, audit4b=s4b, sens=base_hits,
              hits=hits, outcomes2a=dict(outs2a), outcomes4b=dict(outs4b))
-    print('saved data/q4/action_audit.npz')
+    print('saved data/q5/action_audit.npz')
 
 
 if __name__ == '__main__':

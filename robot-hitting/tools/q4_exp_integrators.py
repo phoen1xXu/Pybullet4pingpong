@@ -1,11 +1,11 @@
-"""报告五 第4章实验: 数值方法比较与改进(收敛阶/触台两步改进/性价比), 2026-08-29。
+"""报告四 第4章实验: 数值方法比较与改进(收敛阶/触台两步改进/性价比), 2026-08-29。
 
 A) 收敛阶: 无弹跳纯飞行段, 参考解 = dt=1e-4 的 RK4(3D 全模型); 竖直一维
    另以闭式解(报告三公式)互证; dt ∈ {1/30,1/60,1/120,1/240,1/480};
 B) 改进 A(触台速度律修正)/改进 AB(+触台时刻二分): 400 发批量对 PyBullet 真值,
    分别在 dt=1/240(环境口径)与 dt=0.05(预测器默认口径)下计量落点误差收益;
 C) 耗时-误差性价比: 各积分器 × 步长(自适应 RKF45 按容差)跑 400 发计时。
-输出: data/q5/integrators.npz。
+输出: data/q4/integrators.npz。
 """
 import os
 import sys
@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 sys.path.insert(0, os.path.join(ROOT, 'archives', 'arch_v1_single_arm'))
 
-import q5_common as c5
+import q4_common as c5
 from src.config import PhysicsConstants
 
 OUT = os.path.join(ROOT, 'data', 'q5')

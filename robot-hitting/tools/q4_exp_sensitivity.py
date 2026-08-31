@@ -1,4 +1,4 @@
-"""报告五 第5章实验: 仿真精调(预测器参数敏感性), 2026-08-29。
+"""报告四 第5章实验: 仿真精调(预测器参数敏感性), 2026-08-29。
 
 以弹道反解批次为输入, 分别扰动 β(经 C_D)、TABLE_RESTITUTION、
 TABLE_TANGENTIAL_RETENTION、MAGNUS_COEFFICIENT(±10/±20%),
@@ -6,7 +6,7 @@ Magnus 系数另加 ±50/±100% 加密档;
 扰动方式: PhysicsConstants 实例改字段注入 TrajectoryCalculator 同构积分核心;
 响应量: 落点偏移(相对基线)、飞行时间偏移; 归一化敏感系数 S = (Δ量/基线量)/(Δ参数/参数)。
 Magnus 在无旋口径(ω=0)下响应恒为零, 另配 ±50 rad/s 旋度批次单独计量。
-输出: data/q5/sensitivity.npz。
+输出: data/q4/sensitivity.npz。
 """
 import os
 import sys
@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 sys.path.insert(0, os.path.join(ROOT, 'archives', 'arch_v1_single_arm'))
 
-import q5_common as c5
+import q4_common as c5
 from src.config import PhysicsConstants
 
 OUT = os.path.join(ROOT, 'data', 'q5')

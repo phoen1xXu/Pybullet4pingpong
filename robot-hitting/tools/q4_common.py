@@ -1,4 +1,4 @@
-"""报告五共用模块: 真值滚球骨架 + 网格发球批次 + 预测器积分核心 + 指标定义。
+"""报告四共用模块: 真值滚球骨架 + 网格发球批次 + 预测器积分核心 + 指标定义。
 
 目录:
 - new_world / truth_roll: PyBullet DIRECT 真值滚球(1/240 s 子步, 与 V1 环境一致)
@@ -8,7 +8,7 @@
 - closed_form_landing: 一维分离近似闭式解(第 6 章对照基线)
 - batch_metrics: 落点/飞行时间/最高点/过网速度/ADE/FDE 指标计算
 
-输出: 由各 q5_exp_*.py 落盘 data/q5/*.npz。
+输出: 由各 q5_exp_*.py 落盘 data/q4/*.npz。
 """
 import os
 import sys
