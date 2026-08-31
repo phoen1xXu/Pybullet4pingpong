@@ -1,0 +1,63 @@
+% 报告三 PDF 编译 header —— pandoc --pdf-engine=xelatex -V documentclass=ctexart
+% 配套脚本: tools/build_q3_pdf.py
+% 符号策略: 季报 tikz 图编译的既有 19 字符清单 + 报告三正文增补(上下标/转置/✅)
+\usepackage{newunicodechar}
+\usepackage{etoolbox}
+\usepackage{caption}
+\captionsetup{labelformat=empty}  % 图号已在图注文本手写(图 X-Y), 关闭 LaTeX 自动"图 N:"前缀
+\AtBeginEnvironment{longtable}{\footnotesize}  % 宽表(表 5-1 等)缩字号防溢出
+
+% --- 希腊字母与数学符号(既有清单) ---
+\newunicodechar{β}{\ensuremath{\beta}}
+\newunicodechar{κ}{\ensuremath{\kappa}}
+\newunicodechar{σ}{\ensuremath{\sigma}}
+\newunicodechar{ω}{\ensuremath{\omega}}
+\newunicodechar{τ}{\ensuremath{\tau}}
+\newunicodechar{λ}{\ensuremath{\lambda}}
+\newunicodechar{μ}{\ensuremath{\mu}}
+\newunicodechar{Δ}{\ensuremath{\Delta}}
+\newunicodechar{α}{\ensuremath{\alpha}}
+\newunicodechar{π}{\ensuremath{\pi}}
+\newunicodechar{≈}{\ensuremath{\approx}}
+\newunicodechar{√}{\ensuremath{\sqrt{}}}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{·}{\ensuremath{\cdot}}
+\newunicodechar{−}{\ensuremath{-}}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{∈}{\ensuremath{\in}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+% --- 上下标与转置(报告三增补) ---
+\newunicodechar{⁻}{\ensuremath{{}^{-}}}
+\newunicodechar{⁺}{\ensuremath{{}^{+}}}
+\newunicodechar{⁰}{\ensuremath{{}^{0}}}
+\newunicodechar{¹}{\ensuremath{{}^{1}}}
+\newunicodechar{²}{\ensuremath{{}^{2}}}
+\newunicodechar{³}{\ensuremath{{}^{3}}}
+\newunicodechar{⁴}{\ensuremath{{}^{4}}}
+\newunicodechar{⁵}{\ensuremath{{}^{5}}}
+\newunicodechar{⁶}{\ensuremath{{}^{6}}}
+\newunicodechar{⁷}{\ensuremath{{}^{7}}}
+\newunicodechar{⁸}{\ensuremath{{}^{8}}}
+\newunicodechar{⁹}{\ensuremath{{}^{9}}}
+\newunicodechar{ᵀ}{\ensuremath{{}^{\mathsf{T}}}}
+% --- 勾号(附录清单状态列; pifont \ding 在数学模式下错渲染, 用 amssymb 勾) ---
+\newunicodechar{✅}{\ensuremath{\checkmark}}
+% --- 报告三增补 ---
+\newunicodechar{ρ}{\ensuremath{\rho}}
+\newunicodechar{∝}{\ensuremath{\propto}}
+\newunicodechar{⟹}{\ensuremath{\Rightarrow}}
+\newunicodechar{δ}{\ensuremath{\delta}}
+\newunicodechar{①}{\textcircled{\footnotesize 1}}
+\newunicodechar{②}{\textcircled{\footnotesize 2}}
+\newunicodechar{③}{\textcircled{\footnotesize 3}}
+\newunicodechar{④}{\textcircled{\footnotesize 4}}
+\newunicodechar{⑤}{\textcircled{\footnotesize 5}}
+\newunicodechar{⑥}{\textcircled{\footnotesize 6}}
+\newunicodechar{₀}{\ensuremath{{}_{0}}}
+\newunicodechar{₁}{\ensuremath{{}_{1}}}
+\newunicodechar{₂}{\ensuremath{{}_{2}}}
+\newunicodechar{ₙ}{\ensuremath{{}_{n}}}
+\newunicodechar{ₜ}{\ensuremath{{}_{t}}}
+\newunicodechar{ₑ}{\ensuremath{{}_{e}}}
