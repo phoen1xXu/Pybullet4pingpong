@@ -229,36 +229,36 @@ def abb_modes():
     ax.text(9.55, 3.28, '本报告', fontsize=7.5, fontweight='bold',
             color='#E69F00', ha='right')
     # 外部调用方(蓝, 容器外)
-    _box(ax, '调用方(训练/评估 env)', '不 import 内部 · 接口自包含',
+    _box(ax, '调用方(训练/评估环境)', '仅经公开接口调用 · 接口自包含',
          0.30, 3.85, 2.60, 0.75, role='blue', lw=1.1, fs_title=8.5)
     # 控制器头(本报告, 加重突出), 居中于三模式上方
-    _box(ax, 'FidelitySwingController', '8 自由度(2 滑轨 + 6 臂) · 保真接口',
+    _box(ax, '保真挥拍控制器', '8 自由度(2 滑轨 + 6 臂) · 保真接口',
          4.15, 2.60, 3.20, 0.65, role='orange', lw=2.0, fs_title=8.5)
     ax.plot([1.60, 1.60], [3.82, 2.925], color='#444444', lw=1.1)
     _arrow(ax, 1.60, 2.925, 4.12, 2.925)
-    ax.text(2.90, 3.05, 'API 调用', fontsize=6.5, color='#555555', ha='center')
+    ax.text(2.90, 3.05, '接口调用', fontsize=6.5, color='#555555', ha='center')
     # 头 → 三模式: 正交总线分发
-    modes = (('位置控制', 'set_joint_positions'), ('速度控制', 'set_joint_velocities'),
-             ('逆向 IK', 'solve_ik'))
+    modes = (('位置控制', '逐轴位置目标'), ('速度控制', '逐轴速度目标'),
+             ('逆向 IK', '拍心位姿求关节角'))
     for i, (t, d) in enumerate(modes):
         _box(ax, t, d, 2.00 + i * 2.60, 1.55, 2.30, 0.85, role='orange', fs_title=8.5)
     ax.plot([5.75, 5.75], [2.57, 2.52], color='#444444', lw=1.1)
     ax.plot([3.15, 8.35], [2.52, 2.52], color='#444444', lw=1.1)
     for xc in (3.15, 5.75, 8.35):
         _arrow(ax, xc, 2.52, xc, 2.42)
-    ax.text(9.05, 2.60, '三模式 API', fontsize=6.5, color='#555555', ha='center')
-    # 注册表(数据, 灰)↑参数档加载; 模式↓目标平滑进调度
-    _box(ax, 'JointDriveProfile 注册表', 'legacy(与既有一致) · abb_fidelity_v1(ABB 规格)',
+    ax.text(9.05, 2.60, '三种模式', fontsize=6.5, color='#555555', ha='center')
+    # 双参数档(数据, 灰)↑参数档加载; 模式↓目标平滑进调度
+    _box(ax, '双参数档', '基线档(与既有一致) · 保真档(ABB 规格)',
          2.00, 0.55, 3.55, 0.75, role='gray', lw=1.0, fs_title=8)
-    _box(ax, '插值调度 · 拐角平滑', 'plan_three_phase → smooth → execute',
+    _box(ax, '插值调度 · 拐角平滑', '三段规划 → 平滑 → 执行',
          5.95, 0.55, 3.55, 0.75, role='orange', lw=1.0, fs_title=8)
     _arrow(ax, 3.78, 1.33, 3.78, 1.52, color='#7F7F7F')
     ax.text(3.90, 1.42, '参数档加载', fontsize=6.5, color='#7F7F7F', ha='left')
     _arrow(ax, 8.35, 1.52, 8.35, 1.33)
     ax.text(8.47, 1.42, '目标平滑', fontsize=6.5, color='#555555', ha='left')
     save(fig, 'abb_modes',
-         caption='FidelitySwingController 三模式接口(位置/速度/逆向 IK)与双 profile 注册表'
-                 '(legacy 全等主线 / abb_fidelity_v1 走 ABB 规格), 自包含不依赖 env; '
+         caption='保真挥拍控制器三模式接口(位置/速度/逆向 IK)与双参数档'
+                 '(基线档全等主线 / 保真档走 ABB 规格), 自包含、可独立使用; '
                  '值为示意, 能力清单见正文')
 
 

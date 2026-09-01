@@ -502,7 +502,7 @@ def fig66():
     for i, (a, b) in enumerate(zip(st2, st4)):
         ax.text(i - 0.18, a + 0.02, '%.2f' % a, ha='center', fontsize=5.8)
         ax.text(i + 0.18, b + 0.02, '%.2f' % b, ha='center', fontsize=5.8)
-    ax.axhline(0.05, color=RED, ls='--', lw=0.9, label='准死旋钮阈值 (0.05)')
+    ax.axhline(0.05, color=RED, ls='--', lw=0.9, label='近常数维度阈值 (0.05)')
     ax.set_xticks(idx, AXES, fontsize=6.2, rotation=30, ha='right')
     ax.set_ylabel('动作分布 std')
     ax.set_ylim(0, 1.22)
