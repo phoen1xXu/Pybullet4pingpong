@@ -98,5 +98,5 @@ arrow(41, 32, 57, 22,    'train_diffusion.py (新数据)·评估验证', color='
 ax.text(8, 224, '实线箭头 = 代码中 RESUME 字段硬编码确定的血缘        ·        ｜分支/推断 = 训练脚本已删除、靠时间线推断        ·        红框 = 效果差        ·        金框 = 当前最强模型',
         fontsize=9.2, color='#444', va='top')
 
-fig.savefig('E:/2608/Pybullet4pingpong/model_lineage.png', dpi=170, bbox_inches='tight', facecolor='white')
+fig.savefig('E:/2608/Pybullet4pingpong/robot-hitting/archives/model_lineage.png', dpi=170, bbox_inches='tight', facecolor='white')
 print('saved')
