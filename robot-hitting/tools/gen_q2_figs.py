@@ -287,7 +287,7 @@ def fig53():
     """
     md = load('vel_droop.npz')
     mh = load('vel_hold.npz')
-    fig, axes = plt.subplots(2, 1, figsize=(figstyle.COL_W, 4.4))
+    fig, axes = plt.subplots(1, 2, figsize=(figstyle.FULL_W, 2.2))
     keys = ['blue', 'orange', 'green', 'purple']
     for j, k in zip([4, 5, 6, 7], keys):
         axes[0].plot(md['t'], (md['q'][:, j] - md['init'][j]) * 1e4, lw=1.2,
@@ -307,13 +307,13 @@ def fig53():
     save(fig, 'fig_5-3_droop',
          caption='零目标保持对照: 纯 vc(马达比例"钉住", 0.8s 蠕变 ~2e-4 rad) vs '
                  '重力补偿伺服(0); 仓库 0.024–0.035 rad 记录属未驱动自由下坠态; '
-                 '纵轴为相对初始位形位移 Δq(×10⁻⁴ rad)', tex_width=r'\columnwidth')
+                 '纵轴为相对初始位形位移 Δq(×10⁻⁴ rad)', tex_width=r'\textwidth')
 
 
 def fig54():
     """图 5-4 变速跟踪(目标 vs 实际; 分段 0.7×/0.3× 限速)。单栏竖排。"""
     m = load('vel_track.npz')
-    fig, axes = plt.subplots(2, 1, figsize=(figstyle.COL_W, 4.2))
+    fig, axes = plt.subplots(1, 2, figsize=(figstyle.FULL_W, 2.2))
     for ax, j, tag in zip(axes, [3, 6], 'ab'):
         ax.plot(m['t'], m['vt'][:, j], 'k:', lw=0.9, label='目标速度')
         ax.plot(m['t'], m['v'][:, j], lw=1.2, color=figstyle.BLUE, label='实际速度')
@@ -326,7 +326,7 @@ def fig54():
     save(fig, 'fig_5-4_vel_track',
          caption='速度指令跟踪(20Hz 决策, ±70%%/±30%% 限速档), 分轴: '
                  '(a) joint3 限速 %.1f rad/s; (b) joint6 限速 %.1f rad/s'
-                 % (m['spec'][3], m['spec'][6]), tex_width=r'\columnwidth')
+                 % (m['spec'][3], m['spec'][6]), tex_width=r'\textwidth')
 
 
 def fig55():

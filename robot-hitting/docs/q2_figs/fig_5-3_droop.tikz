@@ -7,9 +7,9 @@
 \definecolor{orange2301590}{RGB}{230,159,0}
 \definecolor{palevioletred204121167}{RGB}{204,121,167}
 
-\begin{groupplot}[group style={group size=1 by 2}]
+\begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=1.257\textwidth,
+height=0.307\textwidth,
 legend cell align={left},
 legend style={
   fill opacity=0.8,
@@ -21,7 +21,7 @@ legend style={
 },
 tick align=outside,
 tick pos=left,
-width=\columnwidth,
+width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
@@ -1393,10 +1393,10 @@ table {%
 ]{\bfseries (a)};
 
 \nextgroupplot[
-height=1.257\textwidth,
+height=0.307\textwidth,
 tick align=outside,
 tick pos=left,
-width=\columnwidth,
+width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,

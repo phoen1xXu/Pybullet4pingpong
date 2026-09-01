@@ -4,15 +4,15 @@
 \definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkgrey176}{RGB}{176,176,176}
 
-\begin{groupplot}[group style={group size=1 by 2}]
+\begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=1.200\textwidth,
+height=0.307\textwidth,
 legend cell align={left},
 legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=none},
 tick align=outside,
 tick pos=left,
 title={joint3 (限速 4.5 rad/s)},
-width=\columnwidth,
+width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
@@ -740,11 +740,11 @@ table {%
 ]{\bfseries (a)};
 
 \nextgroupplot[
-height=1.200\textwidth,
+height=0.307\textwidth,
 tick align=outside,
 tick pos=left,
 title={joint6 (限速 14.5 rad/s)},
-width=\columnwidth,
+width=\textwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,

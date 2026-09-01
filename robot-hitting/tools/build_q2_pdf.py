@@ -44,7 +44,8 @@ LATEX_SPECIALS = {
 
 
 # 通栏宽图在单栏版的嵌入宽度(默认 80%; 全宽双面板图保持 100% 防字号缩水)
-FIG_WIDTHS = {'abb_singular.png': '100%'}
+FIG_WIDTHS = {'abb_singular.png': '62%', 'abb_accuracy.png': '62%',
+             'fig_5-3_droop.png': '100%', 'fig_5-4_vel_track.png': '100%'}
 
 
 def preprocess(text: str) -> str:

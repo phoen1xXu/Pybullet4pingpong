@@ -342,21 +342,8 @@ def abb_wrist_fix():
 
 
 def abb_accuracy():
-    """ABB 保真: 精度三件套——重复定位散布(静) + 路径精度滞后(动)。"""
-    fig, axes = plt.subplots(1, 2, figsize=(figstyle.FULL_W, 2.7))
-    ax = axes[0]
-    rng = np.random.default_rng(7)
-    pts = rng.normal(0, 1, (150, 2))
-    ax.scatter(pts[:, 0], pts[:, 1], s=6, color=BLUE, alpha=0.7, linewidths=0)
-    ax.plot(0, 0, 'k+', ms=8)
-    ax.set_xlim(-4, 4); ax.set_ylim(-4, 4); ax.set_aspect('equal')
-    ax.set_xlabel('TCP 位置误差 (×σ)'); ax.set_ylabel('TCP 位置误差 (×σ)')
-    ax.set_title('重复定位散布(静止同样存在)')
-    ax.text(0.02, 0.05, '手册 0.01 mm 按 TCP 杠杆换算各轴 σ\n'
-                        '(σ_j = 0.01 mm / r_j, 每步独立采样)\n量级: 腕部 σ≈5e-5 rad',
-            fontsize=6.8, transform=ax.transAxes)
-    figstyle.panel(ax, 'a', dx=0.02, dy=1.02)
-    ax = axes[1]
+    """ABB 保真: 路径精度滞后建模(单栏单面板)。"""
+    fig, ax = plt.subplots(figsize=(figstyle.COL_W, 2.6))
     t = np.linspace(0, 1, 200)
     cmd = t
     lag = -0.08 * t  # 一阶滞后: 目标沿运动反方向偏移 v·τ
@@ -364,31 +351,29 @@ def abb_accuracy():
     ax.plot(t, cmd + lag, color=BLUE, lw=1.5, label='实际跟踪(滞后)')
     ax.fill_between(t, cmd, cmd + lag, alpha=0.15, color=BLUE)
     ax.text(0.55, 0.78, '全速 TCP 偏差 ≈ 手册 1.03 mm\n静止时滞后趋零',
-            fontsize=6.8, transform=ax.transAxes)
-    ax.set_xlabel('t'); ax.set_ylabel('位置 (归一化)')
-    ax.set_title('路径精度滞后(动态跟踪误差)')
+            fontsize=7, transform=ax.transAxes)
+    ax.set_xlabel('t')
+    ax.set_ylabel('位置 (归一化)')
     ax.legend(loc='upper left')
-    figstyle.panel(ax, 'b', dx=0.02, dy=1.02)
     save(fig, 'abb_accuracy',
-         caption='精度建模的一静一动两个误差源(数值引自实测记录, 曲线为示意): '
-                 '(a) 重复定位散布 0.01 mm 以目标侧噪声建模(与运动状态无关, 静止也存在), '
-                 '按 TCP 杠杆换算各轴 σ; (b) 路径精度 1.03 mm 以一阶跟踪滞后建模'
-                 '(目标沿运动反方向偏移 指令速度·τ), 指令静止时滞后趋零')
+         caption='路径精度滞后建模(数值引自实测记录, 曲线为示意): 路径精度 1.03 mm '
+                 '以一阶跟踪滞后建模(目标沿运动反方向偏移 指令速度·τ), 指令静止时滞后趋零; '
+                 '重复定位散布 0.01 mm 以目标侧噪声建模, 与运动状态无关(见正文)')
 
 
 def abb_singular():
-    """ABB 保真: 腕部奇异检测双证据(解析裕度 vs 数值条件数)。通栏双面板。"""
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(figstyle.FULL_W, 2.5))
+    """ABB 保真: 腕部奇异解析裕度检测(单栏单面板)。"""
+    fig, ax1 = plt.subplots(figsize=(figstyle.COL_W, 2.6))
     q6 = np.linspace(0, TAU / 2, 400)
     m = np.minimum(q6, TAU / 2 - q6)
 
-    # (a) 解析裕度: 阈值 + 零位奇异点 + 工作区间
     ax1.plot(q6, m * 180 / TAU, color=BLUE, lw=1.5)
     ax1.axhline(10, color=RED, lw=1.0, ls='--')
-    ax1.text(1.62, 12.0, '阈值 10°(ABB 未公开奇异区半径)', fontsize=7, color=RED)
+    ax1.text(3.08, 44, '阈值 10°\n(ABB 未公开半径)', fontsize=7, color=RED,
+             ha='right', va='top')
     ax1.plot(0, 0, 'o', color=RED, ms=5)
-    ax1.annotate('READY_POSE 恰为奇异(joint6=0)', (0, 0), xytext=(12, 16),
-                 textcoords='offset points', fontsize=7, color=RED,
+    ax1.annotate('READY_POSE 恰为奇异(joint6=0)', (0, 0), xytext=(0.55, 6.2),
+                 textcoords='data', fontsize=7, color=RED,
                  arrowprops=dict(arrowstyle='-', color=RED, lw=0.6))
     ax1.plot(np.deg2rad(30), 30, 'o', color=GREEN, ms=4.5)
     ax1.annotate('工作区间(挥拍三段)全程 ≥10°', (np.deg2rad(30), 30),
@@ -396,37 +381,13 @@ def abb_singular():
                  color=GREEN, arrowprops=dict(arrowstyle='-', color=GREEN, lw=0.6))
     ax1.set_xlabel('joint6 (rad)')
     ax1.set_ylabel('奇异距离 margin (°)')
-    ax1.set_title('解析裕度 margin = min(|q6|, π−|q6|)')
     ax1.set_ylim(bottom=-3)
-    figstyle.panel(ax1, 'a')
-
-    # (b) 数值条件数: 奇异点附近仅 29→36, 区分度差(锚点引自实测, 曲线示意)
-    d = m
-    cond = 29 + 7 * np.exp(-d / 0.15)
-    ax2.plot(q6, cond, color=figstyle.OI['purple'], lw=1.5)
-    ax2.axhspan(29, 36, color=figstyle.OI['purple'], alpha=0.08, lw=0)
-    ax2.plot(0, 36, 'o', color=RED, ms=5)
-    ax2.annotate('奇异点仅升至 36', (0, 36), xytext=(12, 6),
-                 textcoords='offset points', fontsize=7, color=RED,
-                 arrowprops=dict(arrowstyle='-', color=RED, lw=0.6))
-    ax2.plot(np.deg2rad(30), 29.2, 'o', color=GREEN, ms=4.5)
-    ax2.annotate('工作区 29', (np.deg2rad(30), 29.2), xytext=(10, -14),
-                 textcoords='offset points', fontsize=7, color=GREEN,
-                 arrowprops=dict(arrowstyle='-', color=GREEN, lw=0.6))
-    ax2.text(np.deg2rad(0.12), 40.2, '全程变幅仅 29→36 → 不设条件数阈值, 以解析裕度为准',
-             fontsize=7, color=figstyle.OI['purple'])
-    ax2.set_xlabel('joint6 (rad)')
-    ax2.set_ylabel('雅可比条件数 cond(J)')
-    ax2.set_title('数值条件数区分度差')
-    ax2.set_ylim(26, 42)
-    figstyle.panel(ax2, 'b')
 
     save(fig, 'abb_singular',
-         caption='腕部奇异双证据检测: (a) 解析裕度 margin(q6)=min(|q6|, π−|q6|), '
-                 '默认 10° 阈值, URDF 零位(READY_POSE)恰为奇异位形, 工作区间挥拍三段全程远离; '
-                 '(b) 6×6 数值雅可比条件数在奇异点附近仅 29→36、区分度差, 故接口不设条件数阈值'
-                 '(锚点值引自实测, 曲线为示意)',
-         tex_width=r'\textwidth')
+         caption='腕部奇异解析裕度检测: margin(q6)=min(|q6|, π−|q6|), 默认 10° 阈值, '
+                 'URDF 零位(READY_POSE)恰为奇异位形, 工作区间挥拍三段全程远离; '
+                 '数值条件数在奇异点附近仅 29→36、区分度差, 接口不设条件数阈值'
+                 '(锚点值引自实测, 曲线为示意)', tex_width=r'\columnwidth')
 
 
 def _dump_merged():
