@@ -46,18 +46,21 @@ PyBullet 乒乓机械臂仿真仓库, 代码主体在 `robot-hitting/`。两条�
 
 ## 季度报告体系(成果载体)
 
-已交付四篇(报告一=二自由度滑轨, 二=六自由度关节控制, 三=仿真场景层, 四=高层意图决策层 RL), 在 `docs/第二/三/四次季度报告.md` + 大纲文件; 配套实验脚本 `tools/qN_exp_*.py`、图 `docs/qN_figs/`(由 `tools/gen_qN_figs.py` 生成)。报告素材根是**自研线**(v3 单臂), 非 V2 线。
+已交付五篇(报告一=二自由度滑轨, 二=六自由度关节控制, 三=仿真场景层, 四=高层意图决策层 RL, 五=RL 决策层环境与策略分析), 在 `docs/第二/三/四/五次季度报告.md` + 大纲文件; 定版交付形态为双栏 IEEE 版 `docs/第N次季度报告_双栏.pdf`(由 `docs/ieee_dual/qN_report_ieee.tex` 编译)。配套实验脚本 `tools/qN_exp_*.py`、图 `docs/qN_figs/`(由 `tools/gen_qN_figs.py` 生成)。报告素材根是**自研线**(v3 单臂), 非 V2 线。唯一剩余开口 = 报告六(强化学习: 对打与评估)。
 
-- 叙事姿态: 以代码与运行数据为真相来源, 旧口径数字进"附录口径对照表", 不采取纠错式叙事。
+- 叙事姿态: 以代码与运行数据为真相来源; 表述论文化学术化, 工程化/防御化/技术化表述禁入交付文本(规范 §0 表述总纲, 判据 = 读者是论文读者); 内部口径更正只进大纲决议日志, 不进交付文本。
 - 写作偏好: 禁引号类比、禁破折号阐述、少括号; 正面叙事; 终端工具输出用单行 `\r` 刷新、只打印裸数值数组。
-- 另有保研 PPT 交付件(ppt_assets/, gitignore 的 pptx)与综述(docs/survey/)平行产物。
+- 另有保研 PPT 交付件(archives/ppt_assets/, gitignore 的 pptx)与综述(docs/survey/)平行产物。
 
 ## 索引
 
 - `archives/arch_v1_single_arm/runs/README.md` — 自研线权重血缘地图(单一真相源, 必读)
 - `archives/arch_v1_single_arm/V5_PLAN.md` — V5 对抗比赛环境升级计划(出发点问题解决方案, 含路线图与关卡)
 - `archives/arch_v1_single_arm/TRAINING_PIPELINE.md` — 训练管线/outcome 词表/奖励系数
+- `archives/model_lineage.png` + `archives/draw_model_lineage.py` — 全仓库模型血缘图(根=Stage 0, v4 线从 Stage 3 fork)
+- `docs/README.md` — docs/ 目录文档地图(报告交付/大纲/规范/课题/图组索引)
 - `docs/SPEC_v2_reproduction.md` — V2 复现规格(权威, 含测试清单 §11、消融 §12)
-- `docs/第四次季度报告大纲.md` — 最新报告的口径决议与写作原则
+- `docs/写作与排版规范.md` — 报告写作与排版规范(§0 表述总纲/双轨模板/期刊插图/编译验收)
+- `docs/报告体系全景编排.md` — 六篇报告全景编排与各篇剩余开口
+- `docs/第五次季度报告大纲.md` — 最新报告的口径决议与写作原则
 - `docs/HANDOVER_*.md` — 交接/训练发现记录
-- 根目录 `draw_model_lineage.py`/`model_lineage.png` — 全仓库模型血缘图(根=Stage 0, v4 线从 Stage 3 fork)
