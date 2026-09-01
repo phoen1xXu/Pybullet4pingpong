@@ -216,7 +216,7 @@ table {%
   scale=0.35,
   text=dimgrey85,
   rotate=0.0
-]{legacy(逐比特一致) · abb\_fidelity\_v1(ABB 规格)};
+]{legacy(与既有一致) · abb\_fidelity\_v1(ABB 规格)};
 \draw (axis cs:7.725,1.075) node[
   scale=0.4,
   text=black26,

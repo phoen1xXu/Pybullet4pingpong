@@ -248,7 +248,7 @@ def abb_modes():
         _arrow(ax, xc, 2.52, xc, 2.42)
     ax.text(9.05, 2.60, '三模式 API', fontsize=6.5, color='#555555', ha='center')
     # 注册表(数据, 灰)↑参数档加载; 模式↓目标平滑进调度
-    _box(ax, 'JointDriveProfile 注册表', 'legacy(逐比特一致) · abb_fidelity_v1(ABB 规格)',
+    _box(ax, 'JointDriveProfile 注册表', 'legacy(与既有一致) · abb_fidelity_v1(ABB 规格)',
          2.00, 0.55, 3.55, 0.75, role='gray', lw=1.0, fs_title=8)
     _box(ax, '插值调度 · 拐角平滑', 'plan_three_phase → smooth → execute',
          5.95, 0.55, 3.55, 0.75, role='orange', lw=1.0, fs_title=8)
