@@ -272,7 +272,7 @@ def abb_trapezoid():
     ax.fill_between(t, v, alpha=0.1, color=BLUE)
     ax.axhline(2.0, color=GRAY, lw=0.7, ls='--')
     ax.text(1.35, 1.80, '轴速上限(ABB 表钳制)', fontsize=7, color=GRAY)
-    ax.text(1.50, 0.55, '加速段\nα 由 TCP 144 m/s² 杠杆派生\n×系数 2 保守化', fontsize=7)
+    ax.text(1.50, 0.55, '加速段\nα 由 TCP 144 m/s² 杠杆派生\n×系数 2 保守取值', fontsize=7)
     ax.text(5.95, 1.0, '减速段\n时长不足自动拉长\n(exceeded_requested)', fontsize=7,
             ha='right')
     ax.set_xlabel('规划步'); ax.set_ylabel('速度 (归一化)')
@@ -298,7 +298,7 @@ def abb_trapezoid():
     figstyle.panel(ax, 'b')
     save(fig, 'abb_trapezoid',
          caption='梯形速度剖面调度与拐角平滑: (a) 轴速钳制于 ABB 表值, 加速度由 TCP '
-                 '144 m/s² 杠杆派生并 ×2 保守化(多轴叠加实测超限); (b) 换挡点加速度阶跃经 '
+                 '144 m/s² 杠杆派生并 ×2 保守取值(多轴叠加实测超限); (b) 换挡点加速度阶跃经 '
                  '20 ms hann 斜坡化, jerk 削减约 75% 用时代价 +6%; 曲线为示意, 数值引自实测记录')
 
 
@@ -314,7 +314,7 @@ def abb_wrist_fix():
     ax.text(0.98, 5790, 'pybullet 轴速上限 100 rad/s ≈ 5730°/s', fontsize=6.8,
             color=GRAY, ha='right', va='bottom')
     ax.text(0.03, 0.30, '修复前: 惯量错误(有效 I≈3e-5 kg·m²)\n'
-                        '饱和力矩满幅交替 → bang-bang 极限环\n实测恒 ~4900-5200°/s',
+                        '饱和力矩满幅交替 → 继电式切换极限环\n实测恒 ~4900-5200°/s',
             fontsize=7, transform=ax.transAxes, va='bottom',
             bbox=dict(fc='white', ec='none', alpha=0.75))
     ax.set_xlabel('t (s)'); ax.set_ylabel('joint6 速度 (°/s)')
@@ -372,7 +372,7 @@ def abb_singular():
     ax1.text(3.08, 44, '阈值 10°\n(ABB 未公开半径)', fontsize=7, color=RED,
              ha='right', va='top')
     ax1.plot(0, 0, 'o', color=RED, ms=5)
-    ax1.annotate('READY_POSE 恰为奇异(joint6=0)', (0, 0), xytext=(0.55, 6.2),
+    ax1.annotate('模型零位恰为奇异(joint6=0)', (0, 0), xytext=(0.55, 6.2),
                  textcoords='data', fontsize=7, color=RED,
                  arrowprops=dict(arrowstyle='-', color=RED, lw=0.6))
     ax1.plot(np.deg2rad(30), 30, 'o', color=GREEN, ms=4.5)
@@ -385,7 +385,7 @@ def abb_singular():
 
     save(fig, 'abb_singular',
          caption='腕部奇异解析裕度检测: margin(q6)=min(|q6|, π−|q6|), 默认 10° 阈值, '
-                 'URDF 零位(READY_POSE)恰为奇异位形, 工作区间挥拍三段全程远离; '
+                 '模型零位(预定义初始位形)恰为奇异位形, 工作区间挥拍三段全程远离; '
                  '数值条件数在奇异点附近仅 29→36、区分度差, 接口不设条件数阈值'
                  '(锚点值引自实测, 曲线为示意)', tex_width=r'\columnwidth')
 

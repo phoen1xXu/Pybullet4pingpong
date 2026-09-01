@@ -103,7 +103,7 @@ table {%
 height=0.405\textwidth,
 tick align=outside,
 tick pos=left,
-title={Magnus(旋度 ±50 rad/s 口径)   S=1.00},
+title={Magnus(旋度 ±50 rad/s 批次)   S=1.00},
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={Magnus 系数扰动 (\%)},

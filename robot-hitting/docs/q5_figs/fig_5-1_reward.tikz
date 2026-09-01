@@ -22,14 +22,7 @@ ymajorgrids,
 ymin=-0.5525, ymax=5.5525,
 ytick style={color=black},
 ytick={5,4,3,2,1,0},
-yticklabels={
-  hit\_and\_land\_opponent,
-  hit\_but\_land\_self,
-  hit\_but\_net,
-  hit\_but\_out,
-  hit\_but\_no\_land,
-  missed(3 类)
-}
+yticklabels={命中落对方台,命中落本方台,命中下网,命中出界,命中未落台,漏接(3 类)}
 ]
 \draw[draw=none,fill=darkcyan0114178] (axis cs:0,4.725) rectangle (axis cs:50,5.275);
 \draw[draw=none,fill=chocolate213940] (axis cs:0,3.725) rectangle (axis cs:-5,4.275);
@@ -39,8 +32,8 @@ yticklabels={
 \draw[draw=none,fill=chocolate213940] (axis cs:0,-0.275) rectangle (axis cs:-50,0.275);
 \addplot [line width=0.28pt, black]
 table {%
--2.8421709430404e-14 -0.5525
--2.8421709430404e-14 5.5525
+-1.4210854715202e-14 -0.5525
+-1.4210854715202e-14 5.5525
 };
 \draw (axis cs:51.5,5) node[
   scale=0.325,

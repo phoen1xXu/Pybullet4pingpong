@@ -316,11 +316,11 @@ def fig52():
     bars(axes[1], ['bw_cur_dt240', 'bw_impA_dt240', 'bw_impAB_dt240'])
     figstyle.panel(axes[0], 'a')
     figstyle.panel(axes[1], 'b')
-    axes[0].set_title('首落点误差(模型失配地板)', fontsize=8)
+    axes[0].set_title('首落点误差(模型失配误差下界)', fontsize=8)
     axes[1].set_title('弹跳后 0.25 s 轨迹误差(改进作用段)', fontsize=8)
     save(fig, 'fig_5-2_improve',
          caption='触台处理改进前后误差对比(dt=1/240, 柱为中位数, 标注为 95 分位): '
-                 '(a) 首落点误差与弹跳律无关, 构成模型失配地板; (b) 弹跳后轨迹误差为改进作用段')
+                 '(a) 首落点误差与弹跳律无关, 构成模型失配误差下界; (b) 弹跳后轨迹误差为改进作用段')
 
 
 def fig53():
@@ -353,7 +353,7 @@ def fig53():
     ax.set_ylabel('落点误差中位数 (mm)')
     ax.set_xscale('log')
     ax.axhline(14, color='gray', ls='--', lw=0.7)
-    ax.text(0.12, 15.2, '模型失配地板≈14 mm', fontsize=6, color='gray')
+    ax.text(0.12, 15.2, '模型失配误差下界≈14 mm', fontsize=6, color='gray')
     ax.set_ylim(5, 205)
     save(fig, 'fig_5-3_cost',
          caption='积分器耗时对误差的性价比扫描(对数横轴, dt 档位值见表 5-3): 三条步长扫描'
@@ -380,7 +380,7 @@ def fig61():
     ax.plot(lv_m[order], yy_m[order], 'o-', color=RED, ms=3, lw=1.1)
     ax.set_xlabel('Magnus 系数扰动 (%)')
     ax.set_ylabel('落点偏移中位数 (mm)')
-    ax.set_title('Magnus(旋度 ±50 rad/s 口径)   S=%.2f' % m['S_magnus'], fontsize=7.5)
+    ax.set_title('Magnus(旋度 ±50 rad/s 批次)   S=%.2f' % m['S_magnus'], fontsize=7.5)
     figstyle.panel(axes[0, 0], 'a')
     figstyle.panel(axes[0, 1], 'b')
     figstyle.panel(axes[1, 0], 'c')

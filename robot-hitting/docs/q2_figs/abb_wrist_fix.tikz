@@ -350,7 +350,7 @@ table {%
   rotate=0.0,
   align=left
 ]{修复前: 惯量错误(有效 I≈3e-5 kg·m²)
-饱和力矩满幅交替 → bang-bang 极限环
+饱和力矩满幅交替 → 继电式切换极限环
 实测恒 ~4900-5200°/s};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,

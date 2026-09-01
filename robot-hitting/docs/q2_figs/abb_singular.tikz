@@ -452,7 +452,7 @@ table {%
   anchor=base west,
   text=chocolate213940,
   rotate=0.0
-]{READY\_POSE 恰为奇异(joint6=0)};
+]{模型零位恰为奇异(joint6=0)};
 \draw[-,draw=darkcyan0158115] (axis cs:0.523598775598299,30) ++(10pt,12pt) -- (axis cs:0.523598775598299,30);
 \draw (axis cs:0.523598775598299,30) ++(10pt,12pt) node[
   scale=0.35,

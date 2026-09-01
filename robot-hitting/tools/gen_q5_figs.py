@@ -214,7 +214,7 @@ def fig31():
             ha='center', va='bottom')
     save(fig, 'fig_3-1_arch',
          caption='决策-执行分离架构: 策略容量只用于击球点、拍面朝向与挥拍速度的语义决策, '
-                 '执行由确定性管线保障; 上排为主链, 下排为 outcome 判定与观测 10 维重构, '
+                 '执行由确定性流程保障; 上排为主链, 下排为结局判定与观测 10 维重构, '
                  '长回环为每回合的观测重组')
 
 
@@ -408,9 +408,9 @@ def fig51():
     fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.5))
     # (a) outcome 基础分量
     ax = axes[0]
-    rows = [('hit_and_land_opponent', 50.0), ('hit_but_land_self', -5.0),
-            ('hit_but_net', -3.0), ('hit_but_out', -3.0),
-            ('hit_but_no_land', 0.0), ('missed(3 类)', -50.0)]
+    rows = [('命中落对方台', 50.0), ('命中落本方台', -5.0),
+            ('命中下网', -3.0), ('命中出界', -3.0),
+            ('命中未落台', 0.0), ('漏接(3 类)', -50.0)]
     yy = np.arange(len(rows))[::-1]
     for i, (nm, base) in enumerate(rows):
         ax.barh(yy[i], base, color=BLUE if base > 0 else RED, height=0.55)
@@ -438,7 +438,7 @@ def fig51():
     ax.set_ylim(0, 33)
     figstyle.panel(ax, 'b')
     save(fig, 'fig_5-1_reward',
-         caption='奖励结构与设计审查锚点: (a) 各 outcome 的基础分量(另有全程邻近塑形 ≤+10 '
+         caption='奖励结构与设计审查要点: (a) 各结局的基础分量(另有全程邻近塑形 ≤+10 '
                  '与仅击中的速度奖励 ≤+5); (b) 精度项与塑形项随误差衰减, '
                  '实测系统偏差 0.20 m 处精度项仅剩 16.5, 损失 13.5 分对照成功基础奖励 +50')
 
@@ -482,7 +482,7 @@ def fig52():
             rotation=90, va='center', ha='center')
     save(fig, 'fig_5-2_lineage',
          caption='课程式训练链结构: 单臂主链逐阶段热启动, 继承权重与归一化统计'
-                 '(部分阶段含经验池); Stage 2a 的专家回合数据供扩散模仿线重标定训练, '
+                 '(部分阶段含经验池); Stage 2a 的专家回合数据作为示范供扩散模仿线训练, '
                  '目标随机化的经验迁移至双臂自对弈线(逐拍结算的多拍对打结构)',
          tikz=False)
 
@@ -526,7 +526,7 @@ def fig66():
     ax.legend(loc='upper left')
     figstyle.panel(ax, 'b')
     save(fig, 'fig_6-6_action_usage',
-         caption='动作空间利用审计: (a) 9 维输出标准差, Stage 2a(单臂)对 Stage 4B(双臂对打), '
+         caption='动作空间利用核查: (a) 9 维输出标准差, Stage 2a(单臂)对 Stage 4B(双臂对打), '
                  '活跃维约 4 个; (b) Stage 4B 各维边界触达率, 挥速 v_y 全部贴合下界 1.0、'
                  '法向 y 分量全部贴合上界 1.0')
 

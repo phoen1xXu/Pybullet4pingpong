@@ -74,7 +74,7 @@ table {%
   align=left
 ]{加速段
 α 由 TCP 144 m/s² 杠杆派生
-×系数 2 保守化};
+×系数 2 保守取值};
 \draw (axis cs:5.95,1) node[
   scale=0.35,
   anchor=base east,
