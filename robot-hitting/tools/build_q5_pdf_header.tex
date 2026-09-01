@@ -1,0 +1,68 @@
+% 报告五 PDF 编译 header —— pandoc --pdf-engine=xelatex -V documentclass=ctexart
+% 配套脚本: tools/build_q5_pdf.py
+% 符号策略: 报告四既有清单 + 报告五增补(∥ ℝ ° θ γ ₃ ₄; ŷ/n̂ 由构建预处理转 \hat{})
+\usepackage{newunicodechar}
+\usepackage{etoolbox}
+\usepackage{caption}
+\captionsetup{labelformat=empty}  % 图号已在图注文本手写(图 X-Y), 关闭 LaTeX 自动"图 N:"前缀
+\AtBeginEnvironment{longtable}{\footnotesize}  % 宽表(表 5-3 等)缩字号防溢出
+
+% --- 希腊字母与数学符号(既有清单) ---
+\newunicodechar{β}{\ensuremath{\beta}}
+\newunicodechar{κ}{\ensuremath{\kappa}}
+\newunicodechar{σ}{\ensuremath{\sigma}}
+\newunicodechar{ω}{\ensuremath{\omega}}
+\newunicodechar{τ}{\ensuremath{\tau}}
+\newunicodechar{λ}{\ensuremath{\lambda}}
+\newunicodechar{μ}{\ensuremath{\mu}}
+\newunicodechar{Δ}{\ensuremath{\Delta}}
+\newunicodechar{α}{\ensuremath{\alpha}}
+\newunicodechar{π}{\ensuremath{\pi}}
+\newunicodechar{≈}{\ensuremath{\approx}}
+\newunicodechar{√}{\ensuremath{\sqrt{}}}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{·}{\ensuremath{\cdot}}
+\newunicodechar{−}{\ensuremath{-}}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{∈}{\ensuremath{\in}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+% --- 上下标与转置 ---
+\newunicodechar{⁻}{\ensuremath{{}^{-}}}
+\newunicodechar{⁺}{\ensuremath{{}^{+}}}
+\newunicodechar{⁰}{\ensuremath{{}^{0}}}
+\newunicodechar{¹}{\ensuremath{{}^{1}}}
+\newunicodechar{²}{\ensuremath{{}^{2}}}
+\newunicodechar{³}{\ensuremath{{}^{3}}}
+\newunicodechar{⁴}{\ensuremath{{}^{4}}}
+\newunicodechar{⁵}{\ensuremath{{}^{5}}}
+\newunicodechar{⁶}{\ensuremath{{}^{6}}}
+\newunicodechar{⁷}{\ensuremath{{}^{7}}}
+\newunicodechar{⁸}{\ensuremath{{}^{8}}}
+\newunicodechar{⁹}{\ensuremath{{}^{9}}}
+\newunicodechar{ᵀ}{\ensuremath{{}^{\mathsf{T}}}}
+% --- 继承自报告三/四 ---
+\newunicodechar{✅}{\ensuremath{\checkmark}}
+\newunicodechar{ρ}{\ensuremath{\rho}}
+\newunicodechar{∝}{\ensuremath{\propto}}
+\newunicodechar{⟹}{\ensuremath{\Rightarrow}}
+\newunicodechar{δ}{\ensuremath{\delta}}
+\newunicodechar{₀}{\ensuremath{{}_{0}}}
+\newunicodechar{₁}{\ensuremath{{}_{1}}}
+\newunicodechar{₂}{\ensuremath{{}_{2}}}
+\newunicodechar{ₑ}{\ensuremath{{}_{e}}}
+\newunicodechar{ₙ}{\ensuremath{{}_{n}}}
+\newunicodechar{ₜ}{\ensuremath{{}_{t}}}
+\newunicodechar{‖}{\ensuremath{\|}}
+\newunicodechar{←}{\ensuremath{\leftarrow}}
+\newunicodechar{≫}{\ensuremath{\gg}}
+\newunicodechar{…}{\ldots}
+% --- 报告五增补 ---
+\newunicodechar{∥}{\ensuremath{\|}}
+\newunicodechar{ℝ}{\ensuremath{\mathbb{R}}}
+\newunicodechar{°}{\ensuremath{^\circ}}
+\newunicodechar{θ}{\ensuremath{\theta}}
+\newunicodechar{γ}{\ensuremath{\gamma}}
+\newunicodechar{₃}{\ensuremath{{}_{3}}}
+\newunicodechar{₄}{\ensuremath{{}_{4}}}
