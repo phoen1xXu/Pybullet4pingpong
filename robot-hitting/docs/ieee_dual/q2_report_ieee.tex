@@ -7,6 +7,7 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{capt-of}
+\usepackage{balance}
 \usepackage{xeCJK}
 \setCJKmainfont[BoldFont=SimHei, ItalicFont=SimHei]{SimSun}
 \setCJKsansfont{Microsoft YaHei}
@@ -14,6 +15,10 @@
 % 中文化的图表标签(IEEEtran 默认 Fig./TABLE)
 \renewcommand{\figurename}{图}
 \renewcommand{\tablename}{表}
+\renewcommand{\refname}{参考文献}
+% 引文标号上标化(GB/T 7714 句末标注式惯例): 全文 \cite 输出包一层上标, 编号解析机制不变
+\let\origcite\cite
+\renewcommand{\cite}[1]{\textsuperscript{\origcite{#1}}}
 
 \graphicspath{{../q2_figs/}}
 
@@ -40,7 +45,7 @@
 \makeatother
 
 \begin{document}
-\vfuzz=3pt  % p4 三通栏图页垂直 2.56pt 微超(渲染已验证不可见), 显式容差
+\vfuzz=5pt  % 浮动堆叠页垂直微超显式容差(p4 三通栏 2.56pt; 图13-15 同页页 4.84pt, 渲染不可见)
 \raggedbottom
 
 \title{第二次季度报告\\——六自由度机械臂的位置、速度与逆运动学控制及 ABB 规格保真化}
@@ -63,7 +68,7 @@
 \subsection{研究背景与动机}
 在第一次季度报告中，我们完成了乒乓球机器人底层移动平台——二自由度滑轨——的建模与 PD 位置控制，并明确提出下一步计划：引入强化学习训练智能体完成预测与拦截任务。滑轨为机器人提供了大范围的机动覆盖，而击球动作本身由搭载其上的机械臂完成：机械臂作为末端执行器，其关节运动的精度、速度与稳定性直接决定击球质量。
 
-从项目主线的角度看，强化学习决策层输出的必然是关节级或笛卡尔级动作指令，任何学习算法都依赖指令下达后即可信执行的底层控制。因此，本文继续自底向上，将控制研究延伸至六自由度机械臂的关节控制层，为最终滑轨与机械臂全系统上的对打与预测拦截奠定基础。
+从项目主线的角度看，强化学习决策层输出的必然是关节级或笛卡尔级动作指令，任何学习算法都依赖指令下达后即可信执行的底层控制\cite{rss2023,iros2020}。因此，本文继续自底向上，将控制研究延伸至六自由度机械臂的关节控制层，为最终滑轨与机械臂全系统上的对打与预测拦截奠定基础。
 
 \subsection{面临的问题与挑战}
 与滑轨的两轴正交解耦结构不同，机械臂关节控制面临以下挑战：
@@ -92,7 +97,7 @@
 \section{系统建模与控制基础}\label{sec:model}
 
 \subsection{机械臂仿真模型}\label{sec:urdf}
-本文机器人模型为 2 滑轨 + 6 旋转关节的 8-DOF 串联结构，由单一 URDF 模型文件定义：固定于地面的双轨基座上，Y 轴滑轨沿 y 方向行程 2.0 m；其上 X 轴滑轨沿 x 方向行程 4.0 m；滑轨顶端经承载平台搭载六自由度机械臂，臂末端经固定关节连接球拍。六个旋转关节（joint2--joint7）均为转动关节，相邻关节的相对安装由模型中的坐标变换定义，使实际转轴逐级变换，构成完整的六自由度构型。全部关节参数经仿真引擎加载模型后直接读取核实，见表~\ref{tab:joint}。模型结构见图~\ref{fig:render}，关节轴线、滑轨平移方向与拍面工具中心点的标注视图见图~\ref{fig:anatomy}；第~\ref{sec:fidelity}~章的保真化工作另生成一份并行的保真 URDF——运动几何与本文模型完全一致，惯性参数按真机规格重新标定，加载时须显式启用从文件读取惯量的选项（详见 \ref{sec:phys} 节）。
+本文机器人模型为 2 滑轨 + 6 旋转关节的 8-DOF 串联结构\cite{rss2023}，由单一 URDF 模型文件定义：固定于地面的双轨基座上，Y 轴滑轨沿 y 方向行程 2.0 m；其上 X 轴滑轨沿 x 方向行程 4.0 m；滑轨顶端经承载平台搭载六自由度机械臂，臂末端经固定关节连接球拍。六个旋转关节（joint2--joint7）均为转动关节，相邻关节的相对安装由模型中的坐标变换定义，使实际转轴逐级变换，构成完整的六自由度构型。全部关节参数经仿真引擎加载模型后直接读取核实，见表~\ref{tab:joint}。模型结构及关节轴线、滑轨平移方向与拍面工具中心点（TCP）的标注视图见图~\ref{fig:anatomy}；第~\ref{sec:fidelity}~章的保真化工作另生成一份并行的保真 URDF——运动几何与本文模型完全一致，惯性参数按真机规格重新标定，加载时须显式启用从文件读取惯量的选项（详见 \ref{sec:phys} 节）。
 
 \begin{table}[!t]
 \caption{8-DOF 机器人关节参数（URDF 实测标定）}
@@ -118,18 +123,11 @@ joint7 & revolute & $-6.981$\,/\,$6.981$ & 10000 & 13.09 \\
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.9\columnwidth]{fig_3-1_model_render.png}
-\caption{机械臂仿真模型：2 滑轨 + 6 旋转关节（按并行保真 URDF 渲染，惯量取自文件）。}
-\label{fig:render}
-\end{figure}
-
-\begin{figure*}[!t]
-\centering
-\includegraphics[width=0.86\textwidth]{scene_model_anatomy.pdf}
-\caption{机械臂模型解剖（保真 URDF 渲染，标注为矢量层）：六个旋转关节以转轴
+\includegraphics[width=0.9\columnwidth]{scene_model_anatomy.pdf}
+\caption{机械臂仿真模型与关节标注（保真 URDF 渲染，惯量取自文件）：六个旋转关节以转轴
 轴线与端点标注，双滑轨以平移箭头标注行程方向，拍面工具中心点（TCP）附本体三轴。}
 \label{fig:anatomy}
-\end{figure*}
+\end{figure}
 
 \begin{figure}[!t]
 \centering
@@ -139,7 +137,7 @@ joint7 & revolute & $-6.981$\,/\,$6.981$ & 10000 & 13.09 \\
 \end{figure}
 
 \subsection{PyBullet 关节控制接口}\label{sec:motor}
-PyBullet 的关节控制接口提供三种控制模式，其内在均为驱动器加力限幅结构：位置模式（POSITION\_CONTROL）以位置增益与速度增益实现 PD 驱动；速度模式（VELOCITY\_CONTROL）以目标速度驱动速度马达；力矩模式（TORQUE\_CONTROL）直接下发力矩，无内置闭环。
+PyBullet 的关节控制接口\cite{pybullet}提供三种控制模式，其内在均为驱动器加力限幅结构：位置模式（POSITION\_CONTROL）以位置增益与速度增益实现 PD 驱动；速度模式（VELOCITY\_CONTROL）以目标速度驱动速度马达；力矩模式（TORQUE\_CONTROL）直接下发力矩，无内置闭环。
 
 在实现之前，我们对这三种模式的真实语义进行了决定性实验，得到三个结论：
 \begin{enumerate}
@@ -150,22 +148,22 @@ PyBullet 的关节控制接口提供三种控制模式，其内在均为驱动�
 此外澄清一点接口约定：逆动力学求解接口按全身 8 个驱动关节（滑轨 + joint2--7）的顺序传递与返回数组，该约定在后文反复使用。
 
 \subsection{位置控制原理}\label{sec:postheory}
-本文的位置控制采用双环结构——外环为关节空间比例-微分（PD）控制律：
+本文的位置控制采用双环结构——外环为关节空间比例-微分（PD）控制律\cite{craig}：
 \begin{equation}
 \boldsymbol{\tau}_{\mathrm{ref}} = \mathbf{K}_p(\mathbf{q}_d - \mathbf{q}) + \mathbf{K}_d(\dot{\mathbf{q}}_d - \dot{\mathbf{q}})
 \label{eq:pd}
 \end{equation}
-其中 $\mathbf{q}$、$\dot{\mathbf{q}}$ 为实际关节位置与速度，$\mathbf{q}_d$、$\dot{\mathbf{q}}_d$ 为目标。其输出作为内环速度伺服的参考速度，由 \ref{sec:veltheory} 节的重力补偿伺服执行。对多关节系统，位置控制必须处理重力负载：本文以逆动力学的零加速度解 $\mathrm{ID}(\mathbf{q}, \dot{\mathbf{q}}, \mathbf{0})$ 作为平衡力矩前馈。参考轨迹生成采用梯形速度或五次多项式插值。
+其中 $\mathbf{q}$、$\dot{\mathbf{q}}$ 为实际关节位置与速度，$\mathbf{q}_d$、$\dot{\mathbf{q}}_d$ 为目标。其输出作为内环速度伺服的参考速度，由 \ref{sec:veltheory} 节的重力补偿伺服执行。对多关节系统，位置控制必须处理重力负载：本文以逆动力学的零加速度解 $\mathrm{ID}(\mathbf{q}, \dot{\mathbf{q}}, \mathbf{0})$ 作为平衡力矩前馈\cite{siciliano}。参考轨迹生成采用梯形速度或五次多项式插值。
 
 \subsection{速度控制原理}\label{sec:veltheory}
-速度控制的目标是让关节速度精确跟踪给定速度指令。关键问题是重力项：各关节保持静止所需的静态平衡力矩随位形变化，而速度马达只对速度误差响应，不含位形信息——纯速度环无法反映重力载荷，必须引入逆动力学前馈，这正是混合伺服的结构动机。
+速度控制的目标是让关节速度精确跟踪给定速度指令。关键问题是重力项\cite{siciliano}：各关节保持静止所需的静态平衡力矩随位形变化，而速度马达只对速度误差响应，不含位形信息——纯速度环无法反映重力载荷，必须引入逆动力学前馈，这正是混合伺服的结构动机。
 
 \subsection{逆运动学基础}\label{sec:iktheory}
-由微分运动学 $\dot{\mathbf{x}} = \mathbf{J}(\mathbf{q})\dot{\mathbf{q}}$ 出发，雅可比伪逆法
+由微分运动学 $\dot{\mathbf{x}} = \mathbf{J}(\mathbf{q})\dot{\mathbf{q}}$ 出发，雅可比伪逆法\cite{whitney}
 \begin{equation}
 \dot{\mathbf{q}} = \mathbf{J}^{+}\dot{\mathbf{x}} = \mathbf{J}^{\mathsf{T}}(\mathbf{J}\mathbf{J}^{\mathsf{T}})^{-1}\dot{\mathbf{x}}
 \end{equation}
-迭代收敛至目标；阻尼最小二乘法（DLS）
+迭代收敛至目标；阻尼最小二乘法（DLS）\cite{wampler,nakamura}
 \begin{equation}
 \dot{\mathbf{q}} = \mathbf{J}^{\mathsf{T}}(\mathbf{J}\mathbf{J}^{\mathsf{T}} + \lambda^2 \mathbf{I})^{-1}\dot{\mathbf{x}}
 \end{equation}
@@ -186,7 +184,7 @@ PyBullet 的关节控制接口提供三种控制模式，其内在均为驱动�
 速度控制采用重力补偿混合伺服，每个物理子步内两路命令叠加：速度闭环（速度模式指令）负责速度跟踪；重力补偿解算 $\boldsymbol{\tau}_{\mathrm{hold}} = \mathrm{ID}(\mathbf{q}, \dot{\mathbf{q}}, \mathbf{0})$ 限幅后以力矩指令下发，零速度目标时保持姿态不坠，非零目标时为速度环消除重力负载。目标速度先经软限位层过滤：当关节位置进入物理限位邻近缓冲带且目标速度仍同向推向限位时，把该轴目标速度降为 0，反向指令不受影响。软限位设计的依据见 \ref{sec:expvel} 节。
 
 \subsection{逆运动学控制实现}\label{sec:ikimpl}
-逆解控制采用完整的处理流程：以拍面中心为末端参考；自实现 6 自由度 DLS 求解器（数值雅可比 + $\lambda=0.01$ 阻尼，迭代上限 25 次、残差门槛 $10^{-4}$）——PyBullet 内置逆解按全身 8 自由度（含滑轨）求解，与滑轨保持固定的执行语义不符，故不采用；以当前关节态为种子保证解连续；路点 10 Hz 求解，段间按五次多项式插值为 240 Hz 关节参考轨迹；插值后的参考轨迹交给位置控制层执行。强化学习策略层输出速度指令，逆解流程用于示教与点位级规划，两者通过同一控制层汇合。
+逆解控制采用完整的处理流程：以拍面中心为末端参考；自实现 6 自由度 DLS 求解器（数值雅可比 + $\lambda=0.01$ 阻尼，迭代上限 25 次、残差门槛 $10^{-4}$）——PyBullet 内置逆解按全身 8 自由度（含滑轨）求解\cite{pybullet}，与滑轨保持固定的执行语义不符，故不采用；以当前关节态为种子保证解连续；路点 10 Hz 求解，段间按五次多项式插值为 240 Hz 关节参考轨迹；插值后的参考轨迹交给位置控制层执行。强化学习策略层输出速度指令，逆解流程用于示教与点位级规划，两者通过同一控制层汇合。
 
 \section{仿真实验与分析}\label{sec:exp}
 全部实验在仅含机器人的场景中进行（不含球台与球，以隔离控制动力学本身），子步 1 ms，与训练环境设定一致。
@@ -298,10 +296,10 @@ PyBullet 的关节控制接口提供三种控制模式，其内在均为驱动�
 \end{tabular}
 \end{table*}
 
-三类控制构成递进关系：位置控制解决关节稳定到达目标位形的问题，速度控制解决指令可靠执行的问题（直接服务强化学习），逆解控制解决末端任务空间定位的问题。在系统分工上：RL 策略输出速度指令，示教重放使用位置控制，击球点位规划使用逆解控制——三者共用同一底层关节层（表~\ref{tab:compare}）。
+三类控制构成递进关系：位置控制解决关节稳定到达目标位形的问题，速度控制解决指令可靠执行的问题（直接服务强化学习），逆解控制解决末端任务空间定位的问题。在系统分工上：RL 策略输出速度指令\cite{rss2023,iros2020}，示教重放使用位置控制，击球点位规划使用逆解控制——三者共用同一底层关节层（表~\ref{tab:compare}）。
 
 \section{控制器保真化：以 ABB IRB 1100 规格为基准}\label{sec:fidelity}
-前两章确立了三层控制方案并给出实验证据。强化学习策略以该执行通道为作用对象，通道特性直接决定训练成果向真机迁移的可信度。为此，本章以 ABB IRB 1100 产品规格手册（3HAC064993）为基准完成控制器的保真化。本文仿真臂对应 ABB IRB 1100（4/0.475 型号），核对确认模型六轴限位与最大轴速同手册逐项一致。
+前两章确立了三层控制方案并给出实验证据。强化学习策略以该执行通道为作用对象，通道特性直接决定训练成果向真机迁移的可信度。为此，本章以 ABB IRB 1100 产品规格手册（3HAC064993-001）\cite{abbps}为基准完成控制器的保真化。本文仿真臂对应 ABB IRB 1100（4/0.475 型号）\cite{abbps,abbds,abbpres}，核对确认模型六轴限位与最大轴速同手册逐项一致。
 
 本文的成果形式为一套独立封装的控制接口与参数档：接口自包含，关节识别、逐轴位置环驱动与轴速感知插值调度全部内置；参数档双轨并存，基线档与既有驱动参数完全一致，保真档按 ABB 规格驱动。既有环境与控制器无需任何修改，保真接口供后续训练环境调整或重写时直接接入。接口行为在独立仿真环境中经系统实验验证。
 
@@ -339,11 +337,18 @@ PyBullet 的关节控制接口提供三种控制模式，其内在均为驱动�
 \end{figure*}
 
 \subsection{运动调度：梯形速度剖面与拐角平滑}\label{sec:sched}
-插值调度从线性升级为梯形速度剖面，调度的语义是在指令一侧限速：大跨度指令被分解为轴速可行的目标序列，时长不足时自动延长并显式标记；挥拍三段之间速度连续衔接。
+插值调度从线性升级为梯形速度剖面\cite{siciliano}，调度的语义是在指令一侧限速：大跨度指令被分解为轴速可行的目标序列，时长不足时自动延长并显式标记；挥拍三段之间速度连续衔接。
 
-轴加速度无手册直接表值，由 TCP 最大加速度 144 m/s$^2$ 与各轴杠杆派生：力臂为 0.644/0.560/0.531/0.346/0.213/0.166 m，单轴上限取 $\alpha_j = 144/r_j$；多轴同时挥动实测叠加达 188 m/s$^2$、超出手册值，故统一乘 2 作为保守取值。梯形剖面的换挡点加速度阶跃经 20 ms hann 窗斜坡化平滑：实测大跨度指令（6 rad，197 步）下 jerk 峰值由 79/95 降至 21/20 rad/s$^3$ 级（削减约 75\%），执行时间代价 $+6\%$（图~\ref{fig:trapezoid}）。
+轴加速度无手册直接表值，由 TCP 最大加速度 144 m/s$^2$\cite{abbps}与各轴杠杆派生：力臂为 0.644/0.560/0.531/0.346/0.213/0.166 m，单轴上限取 $\alpha_j = 144/r_j$；多轴同时挥动实测叠加达 188 m/s$^2$、超出手册值，故统一乘 2 作为保守取值。梯形剖面的换挡点加速度阶跃经 20 ms hann 窗斜坡化平滑：实测大跨度指令（6 rad，197 步）下 jerk 峰值由 79/95 降至 21/20 rad/s$^3$ 级（削减约 75\%），执行时间代价 $+6\%$（图~\ref{fig:trapezoid}）。
 
 腕部允许扭矩（轴 4/5 为 5.0 N·m、轴 6 为 2.9 N·m）在仿真中的实现方式是本章的一个关键设计决策：手册给出的是结构强度限值而非电机饱和力矩，实测表明将其直接实现为电机力矩上限并不可行——位置环因力饱和引发极限环，速度环在小力矩下出现 45 rad/s 速度平台。因此其物理含义由规划层吸收：以轴加速度限制体现力矩上限的约束，同时保留静态力矩限幅的真实生效。这也是控制器层面可达的最深保真层次。
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.75\textwidth]{fig_6-1_arch.pdf}
+\caption{系统架构衔接：决策层（报告五，SAC 策略\cite{sac}，20 Hz 高层意图 9 维）$\rightarrow$控制层（本报告三模式保真接口、梯形调度与精度/奇异管理）$\rightarrow$物理仿真层（PyBullet 240 Hz），每回合重构观测回环。}
+\label{fig:arch}
+\end{figure*}
 
 \begin{figure*}[!t]
 \centering
@@ -376,13 +381,13 @@ PyBullet 的关节控制接口提供三种控制模式，其内在均为驱动�
 \subsection{执行层物理保真：摩擦阻尼注入与并行 URDF 惯量标定}\label{sec:phys}
 关节摩擦一项需先澄清引擎语义：实测所用版本的仿真引擎不读取模型文件中的关节阻尼与摩擦声明，关节摩擦须在驱动环节实现。保真接口每步沿关节轴施加 $\tau = -b v - f\,\mathrm{sign}(v)$（低速死区 $10^{-3}$），该项相对位置环力矩占比约 1\%，刹停、阶跃、挥拍复测全部与既有行为一致。
 
-惯量标定缺陷在腕部力矩限幅验证中暴露：以 ABB 腕部力矩驱动位置环时出现约 4900--5200$^\circ$/s 的继电式满幅切换极限环。逐层排除后确定成因为模型腕链有效惯量过小（反推约 $3\times10^{-5}$ kg·m$^2$，较球拍物理惯量低约 30 倍；末端连杆的惯性张量另有书写错误，加载时被引擎置零）。修复在模型层完成：生成并行保真 URDF，腕链惯量按球拍几何预先设定，本体总质量 21.1 kg 同手册，运动几何不变，加载时须显式启用从文件读取惯量的选项。修复后同样 5 N·m 与 560$^\circ$/s 轴速上限的位置环：0.5 rad 阶跃峰值仅 63$^\circ$/s、147 步到位刹停，力矩限幅与轴速限幅全部真实生效（图~\ref{fig:wrist}）。
+惯量标定缺陷在腕部力矩限幅验证中暴露：以 ABB 腕部力矩驱动位置环时出现约 4900--5200$^\circ$/s 的继电式满幅切换极限环。逐层排除后确定成因为模型腕链有效惯量过小（反推约 $3\times10^{-5}$ kg·m$^2$，较球拍物理惯量低约 30 倍；末端连杆的惯性张量另有书写错误，加载时被引擎置零）。修复在模型层完成：生成并行保真 URDF，腕链惯量按球拍几何预先设定，本体总质量 21.1 kg 同手册\cite{abbps}，运动几何不变，加载时须显式启用从文件读取惯量的选项\cite{pybullet}。修复后同样 5 N·m 与 560$^\circ$/s 轴速上限的位置环：0.5 rad 阶跃峰值仅 63$^\circ$/s、147 步到位刹停，力矩限幅与轴速限幅全部真实生效（图~\ref{fig:wrist}）。
 
 \subsection{精度保真：重复定位散布与路径精度滞后}\label{sec:acc}
-真机精度手册给出两个精度指标：重复定位精度 0.01 mm 与路径精度 1.03 mm。保真接口把两者作为两个正交误差源分别建模：重复定位散布建模为位置模式的目标端噪声（与运动状态无关，静止时同样存在），各轴标准差按 0.01 mm 除以该轴 TCP 杠杆换算，腕部 $\sigma$ 约 $5\times10^{-5}$ rad，对行为无扰动；路径精度滞后建模为一阶跟踪滞后（目标沿运动反方向偏移指令速度 $\times \tau_j$，全速时 TCP 偏差峰值等于手册值，静止时趋零）。见图~\ref{fig:acc}。
+真机精度手册给出两个精度指标：重复定位精度 0.01 mm 与路径精度 1.03 mm\cite{abbps,iso9283}。保真接口把两者作为两个正交误差源分别建模：重复定位散布建模为位置模式的目标端噪声（与运动状态无关，静止时同样存在），各轴标准差按 0.01 mm 除以该轴 TCP 杠杆换算，腕部 $\sigma$ 约 $5\times10^{-5}$ rad，对行为无扰动；路径精度滞后建模为一阶跟踪滞后（目标沿运动反方向偏移指令速度 $\times \tau_j$，全速时 TCP 偏差峰值等于手册值，静止时趋零）。见图~\ref{fig:acc}。
 
 \subsection{奇异规避}\label{sec:singular}
-球形腕的腕部奇异发生在轴 4 与轴 6 共线（joint6 为 0 或 $\pm\pi$）。保真接口以解析量检测：奇异裕度
+球形腕的腕部奇异发生在轴 4 与轴 6 共线（joint6 为 0 或 $\pm\pi$）\cite{siciliano,nakamura}。保真接口以解析量检测：奇异裕度
 \begin{equation}
 m(\mathbf{q}) = \min\bigl(|q_6|,\ \pi - |q_6|\bigr)
 \end{equation}
@@ -394,7 +399,7 @@ m(\mathbf{q}) = \min\bigl(|q_6|,\ \pi - |q_6|\bigr)
 修复方式为单臂环境中不再执行闲置臂复位，复位职责交由回合重置承担。验证与基线复测：修复后真实执行 3 回合挥拍峰值 854--928$^\circ$/s，与屏蔽对照同量级；以既有策略权重按基线流程复测 200 回合，成功率 0.985（基线 0.99）、回报 $74.30\pm13.53$（基线 $73.9\pm12.5$）、落点误差 0.252（基线 0.269）——修复后单臂行为与缺陷引入前统计一致，无行为漂移。该缺陷属执行层正确性范畴，其对训练语义的影响将在报告五系统评估。
 
 \subsection{规格实现小结}\label{sec:specsum}
-表~\ref{tab:spec} 汇总产品规格手册参数在仿真中的实现方式。至此，执行通道在方案层、实验证据层与规格层三个层面齐备，作为强化学习决策层的可信基础（图~\ref{fig:arch}）。
+表~\ref{tab:spec} 汇总产品规格手册参数\cite{abbps}在仿真中的实现方式。至此，执行通道在方案层、实验证据层与规格层三个层面齐备，作为强化学习决策层的可信基础（图~\ref{fig:arch}）。
 
 \begin{table*}[!t]
 \caption{产品规格手册参数在仿真中的实现方式}
@@ -417,7 +422,7 @@ TCP 最大加速度 & 144 m/s$^2$（受控运动） & 杠杆派生轴加速度 $
 路径平滑 & Smoothing/zone & 拐角加速斜坡化（20 ms 经验值），等价 S 曲线 \\
 腕部奇异 & 控制器层规避行为 & 解析裕度 + 10$^\circ$ 阈值，仅报告、不干预 \\
 电机级动力学 & 未公开 & 未建模：规划层限制已是仿真中可达的最深实现 \\
-运维语义 & 过温/停止距离/气路 IO 等 & 未建模：纯仿真无对应物理语义 \\
+运维语义 & 过温/停止距离（ISO 10218）\cite{iso10218}/气路 IO 等 & 未建模：纯仿真无对应物理语义 \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -435,20 +440,25 @@ TCP 最大加速度 & 144 m/s$^2$（受控运动） & 杠杆派生轴加速度 $
 
 下一步将把速度控制层直接接入强化学习策略输出，并依托第~\ref{sec:fidelity}~章的保真接口完成训练环境与规格手册的一致化；在此基础上完成滑轨与机械臂全系统的对打训练与预测拦截评估（强化学习决策层见报告五）。逆解控制流程进一步用于击球目标点的任务空间规划，其可达域各向异性（$+x$ 不可达）将纳入规划约束（图~\ref{fig:arch}）。
 
-\clearpage
+\section*{数据与实验可用性}
+本文全部实验数据由固定参数的批量仿真产生，数据与实验脚本均可复现：位置、速度与逆运动学三组控制实验各有独立数据集，马达语义结论来自决定性对照实验，控制器保真化各环节具备完整实现与验证覆盖，挥拍冻结修复以 200 回合行为基线验证行为一致；各图所用数据集与正文图表一一对应。
 
-
-
-\clearpage
-\onecolumn
-\section*{附录：数据与实验可用性}
-\begin{center}
-\includegraphics[width=0.95\textwidth]{fig_6-1_arch.pdf}
-\captionof{figure}{系统架构衔接：本文构建的执行通道向上支撑后续强化学习决策层，向下作用于经参数标定的仿真物理世界。}
-\label{fig:arch}
-\end{center}
-
-
-本文全部实验数据由固定参数的批量仿真产生，数据与实验脚本均已留档、可复现：位置控制、速度控制与逆运动学三组实验各有独立数据集；马达语义结论来自决定性对照实验；控制器保真化部分（三模式接口、双参数档、梯形速度调度、摩擦注入、重复定位散布与路径精度建模、奇异规避）具备完整实现与验证覆盖；挥拍冻结修复以 200 回合行为基线验证行为一致。各图所用数据集与正文图表一一对应。
+\begin{thebibliography}{14}
+\bibitem{rss2023} D'Ambrosio D B, Abelian J, Abeyruwan S, et al. Robotic table tennis: a case study into a high speed learning system[C]//Robotics: Science and Systems XIX. RSS Foundation, 2023.
+\bibitem{iros2020} Gao W, Graesser L, Choromanski K, et al. Robotic table tennis with model-free reinforcement learning[C]//2020 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS). IEEE, 2020.
+\bibitem{pybullet} Coumans E, Bai Y. PyBullet, a Python module for physics simulation for games, robotics and machine learning[CP/OL]. http://pybullet.org, 2016--2021.
+\bibitem{craig} Craig J J. Introduction to Robotics: Mechanics and Control[M]. 4th ed. Hoboken: Pearson, 2018.
+\bibitem{siciliano} Siciliano B, Sciavicco L, Villani L, et al. Robotics: Modelling, Planning and Control[M]. London: Springer, 2009.
+\bibitem{whitney} Whitney D E. Resolved motion rate control of manipulators and human prostheses[J]. IEEE Transactions on Man-Machine Systems, 1969, 10(2): 47--53.
+\bibitem{wampler} Wampler C W. Manipulator inverse kinematic solutions based on vector formulations and damped least-squares methods[J]. IEEE Transactions on Systems, Man, and Cybernetics, 1986, 16(1): 93--101.
+\bibitem{nakamura} Nakamura Y, Hanafusa H. Inverse kinematic solutions with singularity robustness for robot manipulator control[J]. ASME Journal of Dynamic Systems, Measurement, and Control, 1986, 108(3): 163--171.
+\bibitem{abbps} ABB Robotics. Product specification -- IRB 1100: 3HAC064993-001, Revision S[Z]. Zürich: ABB Robotics, 2024.
+\bibitem{abbds} ABB Robotics. IRB 1100 datasheet[Z]. ABB Robotics.
+\bibitem{abbpres} ABB Robotics. IRB 1100 -- compact and flexible robot[Z]. Rev. B: 9AKK107046A7020.
+\bibitem{iso9283} ISO. Manipulating industrial robots -- Performance criteria and related test methods: ISO 9283:1998[S]. Geneva: ISO, 1998.
+\bibitem{iso10218} ISO. Robots and robotic devices -- Safety requirements -- Part 1: Industrial robots: ISO 10218-1:2011[S]. Geneva: ISO, 2011.
+\bibitem{sac} Haarnoja T, Zhou A, Abbeel P, et al. Soft actor-critic: off-policy maximum entropy deep reinforcement learning with a stochastic actor[C]//Proceedings of the 35th International Conference on Machine Learning. PMLR, 2018: 1861--1870.
+\end{thebibliography}
+\balance  % 仅作用于末页: 参考文献跨页时平衡末页双栏(勿前移, 会误平衡倒数第二页)
 
 \end{document}

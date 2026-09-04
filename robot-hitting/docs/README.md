@@ -36,6 +36,7 @@
 
 - `survey/` — 七章综述（01 引言 … 07 结论）
 - `literature_review_notes.md` — 综述笔记底稿
+- `q2_literature.md` — 报告二文献引用清单（A 类实际依赖 + B 类方法出处 + 节次映射，全系列引用体例先例）
 - `q4_literature.md` — 报告四外部锚点文献
 - `轨迹预测算法课题文献调研.md` — 轨迹预测课题
 - `reference_deepmind_pingpong_rss2023.md` + `Robotic_Table_Tennis_RSS2023.pdf` — V2 复现线对标论文
