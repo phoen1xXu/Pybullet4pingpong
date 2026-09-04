@@ -3,7 +3,7 @@
 数据: data/q5/action_audit.npz(批 C1/C2 输出); 输出: docs/q5_figs/ 三格式:
   *.png(300dpi) + *.pdf(矢量, LaTeX 管线嵌入) + *.tikz; 图 7-2 走 png+pdf
   (swing_z 微扰值超 pgfplots 数值上限, tikz 导出会碎片化)。
-图 5-2 课程链为语义化重画(原仓库血缘图含运行名/脚本名, 不入交付)。
+图 5-2 课程训练序列为语义化重画(原仓库血缘图含运行名/脚本名, 不入交付)。
 风格: figstyle 期刊基座, 全部按最终印刷尺寸设计(COL_W 3.5 / FULL_W 7.16 in)。
 tikz 管线依赖 tools/tikz_compat.py 兼容层(mpl 3.11 × tikzplotlib 0.10.1)。
 """
@@ -186,7 +186,7 @@ def fig31():
     fig, ax = plt.subplots(figsize=(FULL_W, 2.5))
     ax.set_xlim(0, 10); ax.set_ylim(0, 3.5); ax.axis('off')
     B, A = figstyle.box, figstyle.arrow
-    # 上排主链
+    # 上排主执行流程
     B(ax, '策略 MLP 256×256', 0.15, 2.0, 1.95, 1.15, role='blue',
       detail='SAC · 无时间记忆')
     B(ax, '高层意图 9D', 2.75, 2.0, 1.95, 1.15, role='green',
@@ -214,7 +214,7 @@ def fig31():
             ha='center', va='bottom')
     save(fig, 'fig_3-1_arch',
          caption='决策-执行分离架构: 策略容量只用于击球点、拍面朝向与挥拍速度的语义决策, '
-                 '执行由确定性流程保障; 上排为主链, 下排为结局判定与观测 10 维重构, '
+                 '执行由确定性流程保障; 上排为主执行流程, 下排为结局判定与观测 10 维重构, '
                  '长回环为每回合的观测重组')
 
 
@@ -443,18 +443,18 @@ def fig51():
                  '实测系统偏差 0.20 m 处精度项仅剩 16.5, 损失 13.5 分对照成功基础奖励 +50')
 
 
-# ---------------- 图 5-2 课程链结构(语义化重画) ----------------
+# ---------------- 图 5-2 课程训练序列结构(语义化重画) ----------------
 def fig52():
     fig, ax = plt.subplots(figsize=(FULL_W, 3.0))
     ax.set_xlim(0, 10); ax.set_ylim(0, 4.35); ax.axis('off')
     B, A = figstyle.box, figstyle.arrow
-    # 主链五阶段
+    # 主训练序列五阶段
     B(ax, 'Stage 0\n基础击球', 0.30, 3.05, 1.75, 0.95, role='blue',
       detail='训练点 4 点\n命中 83%')
     B(ax, 'Stage 1\nY 拓宽', 2.60, 3.05, 1.75, 0.95, role='blue',
       detail='发球 Y 分布加宽\n命中 69%')
     B(ax, 'Stage 2a\n扩至评估档', 4.90, 3.05, 1.75, 0.95, role='blue',
-      detail='一步覆盖五档\n83% · 单臂链顶点')
+      detail='一步覆盖五档\n83% · 序列最优阶段')
     B(ax, 'Stage 3\n目标随机化', 7.20, 3.05, 1.75, 0.95, role='blue',
       detail='回球目标随机\n24% · 失败样本')
     A(ax, (2.07, 3.52), (2.58, 3.52), label='热启动', fs=6.2)
@@ -464,7 +464,7 @@ def fig52():
             fontsize=6.2, color='#555555', va='top')
     # Stage 3.5 分支(中止)
     B(ax, 'Stage 3.5', 7.20, 1.80, 1.75, 0.9, role='gray',
-      detail='短球专项 · 近网段\n35% · 未纳入后续链')
+      detail='短球专项 · 近网段\n35% · 未纳入后续训练序列')
     A(ax, (8.07, 3.03), (8.07, 2.72), color=GRAY, ls='--')
     # 扩散模仿线
     B(ax, '扩散模仿线', 0.55, 0.35, 2.75, 1.05, role='purple',
@@ -481,7 +481,7 @@ def fig52():
     ax.text(9.72, 2.2, '经验迁移', fontsize=6.2, color='#B07A2A',
             rotation=90, va='center', ha='center')
     save(fig, 'fig_5-2_lineage',
-         caption='课程式训练链结构: 单臂主链逐阶段热启动, 继承权重与归一化统计'
+         caption='课程式训练序列结构: 单臂主训练序列逐阶段热启动, 继承权重与归一化统计'
                  '(部分阶段含经验池); Stage 2a 的专家回合数据作为示范供扩散模仿线训练, '
                  '目标随机化的经验迁移至双臂自对弈线(逐拍结算的多拍对打结构)',
          tikz=False)
