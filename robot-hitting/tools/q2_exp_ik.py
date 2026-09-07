@@ -1,13 +1,14 @@
 """Q2 报告 §5.3 逆解控制实验(数据): 笛卡尔直线/圆弧轨迹 + 边界退化。
 
 管线(与报告 §4.3 一致): 笛卡尔目标(拍面=face_link 中心, 位置)→ IK 求解
-(pybullet calculateInverseKinematics, 种子=上一解, 带限位/阻尼)→ 关节角序列
+(自实现 6-DOF DLS, 种子=上一解, 迭代上限 25 / 残差门槛 1e-4)→ 关节角序列
 (10Hz 路点, 五次多项式插值到 240Hz)→ 位置控制层(手动 PD+ID 前馈, 增益取 pos_matrix)。
 滑轨保持 INIT(原生 PD)。场景=仅机器人。
-输出: data/q2/ik_{line,arc,edge}.npz + 指标打印。
+输出: data/q2/ik_{line,arc,edge}.npz(含 ik_solve_ms 单次逆解耗时) + 指标打印。
 """
 import os
 import sys
+import time
 
 import numpy as np
 
@@ -112,6 +113,7 @@ def run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path, dur):
     arm_idx = np.array(ARM)
     n = int(dur / DT)
     wp_t, wp_q, wp_p = [], [], []
+    solve_ms = []                      # 每次路点逆解的 wall-clock 耗时(ms)
     rec = {'t': np.arange(n) * DT, 'q': np.zeros((n, 8)), 'qd': np.zeros((n, 8)),
            'p': np.zeros((n, 3)), 'pt': np.zeros((n, 3))}
     to_init(cid, body, idx)
@@ -121,7 +123,9 @@ def run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path, dur):
         # 路点边界: 求解当前目标(含轨迹终点之后的保持段), 从上一解出发
         if k % int(1.0 / WP_HZ / DT) == 0:
             pt = path(min(t, dur))
+            t_sol = time.perf_counter()
             sol6, _ = solve_ik(cid, body, idx, ee, pt, seed)
+            solve_ms.append((time.perf_counter() - t_sol) * 1e3)
             seed = sol6.copy()
             wp_t.append(t); wp_q.append(sol6); wp_p.append(pt)
         # 段内五次插值(上一路点 → 当前路点)
@@ -156,7 +160,14 @@ def run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path, dur):
         rec['p'][k] = fk(cid, body, ee)
         rec['pt'][k] = path(min(t, dur))
     rec['wp_t'] = np.array(wp_t); rec['wp_q'] = np.array(wp_q); rec['wp_p'] = np.array(wp_p)
+    rec['ik_solve_ms'] = np.array(solve_ms)
     return rec
+
+
+def solve_timing(rec, name):
+    sm = rec['ik_solve_ms']
+    print(f'ik solve ms ({name}): mean {sm.mean():.2f} max {sm.max():.2f} n={len(sm)}')
+    print(np.round(sm, 2))
 
 
 def metrics(rec, t0, t1, name):
@@ -198,8 +209,10 @@ def main():
         return P0 + d * fifth(u) * dvec
     rec = run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path_line, 2.5)
     metrics(rec, 0.5, 2.2, f'straight-line track (dir {dvec})')
+    solve_timing(rec, 'line')
     np.savez(os.path.join(OUT, 'ik_line.npz'), t=rec['t'], q=rec['q'], qd=rec['qd'],
-             p=rec['p'], pt=rec['pt'], p0=P0, dvec=dvec, wp_t=rec['wp_t'], wp_q=rec['wp_q'])
+             p=rec['p'], pt=rec['pt'], p0=P0, dvec=dvec, wp_t=rec['wp_t'], wp_q=rec['wp_q'],
+             ik_solve_ms=rec['ik_solve_ms'])
 
     # ---- 圆弧: y-z 平面 60°, r=0.15, 2.0 s + 0.5 s 保持 ----
     r = 0.15
@@ -211,8 +224,10 @@ def main():
         return C + r * np.array([0.0, np.cos(th), np.sin(th)])
     rec = run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path_arc, 2.5)
     metrics(rec, 0.5, 2.2, 'arc track')
+    solve_timing(rec, 'arc')
     np.savez(os.path.join(OUT, 'ik_arc.npz'), t=rec['t'], q=rec['q'], qd=rec['qd'],
-             p=rec['p'], pt=rec['pt'], p0=P0, wp_t=rec['wp_t'], wp_q=rec['wp_q'])
+             p=rec['p'], pt=rec['pt'], p0=P0, wp_t=rec['wp_t'], wp_q=rec['wp_q'],
+             ik_solve_ms=rec['ik_solve_ms'])
 
     # ---- 边界退化: 沿首选可达方向加长(先扫可达域, 取 d_max+0.1 用不可达尾段) ----
     best_d = 0.0
@@ -235,9 +250,10 @@ def main():
     errmag = np.linalg.norm(e, axis=1)
     tcross = rec['t'][m0 + int(np.argmax(errmag > 0.01))] if np.any(errmag > 0.01) else None
     print(f'edge track: max err={np.max(errmag):.4f} m; first>1cm at t={tcross}')
+    solve_timing(rec, 'edge')
     np.savez(os.path.join(OUT, 'ik_edge.npz'), t=rec['t'], q=rec['q'], qd=rec['qd'],
              p=rec['p'], pt=rec['pt'], p0=P0, d_edge=d_edge, best_d=best_d,
-             wp_t=rec['wp_t'], wp_q=rec['wp_q'])
+             wp_t=rec['wp_t'], wp_q=rec['wp_q'], ik_solve_ms=rec['ik_solve_ms'])
     print('DONE ik experiments')
 
 
