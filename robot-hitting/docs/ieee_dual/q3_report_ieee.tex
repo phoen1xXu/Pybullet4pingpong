@@ -18,6 +18,10 @@
 \renewcommand{\tablename}{表}
 \renewcommand{\refname}{参考文献}
 
+% 引文标号上标化(GB/T 7714 句末标注式惯例): 全文 \cite 输出包一层上标, 编号解析机制不变(与 q2 一致)
+\let\origcite\cite
+\renewcommand{\cite}[1]{\textsuperscript{\origcite{#1}}}
+
 \graphicspath{{../q3_figs/}}
 
 \newcommand{\codeword}[1]{\texttt{#1}}
@@ -646,15 +650,15 @@ robot\_action & 0.071 & 0.0057 & 动作发送$\to$执行延迟 \\
 
 \balance
 \begin{thebibliography}{9}
-\bibitem{dambrosio2023} D. B. D'Ambrosio, N. Jaitly, V. Sindhwani, \emph{et al.}, ``Robotic table tennis: A case study into a high speed learning system,'' in \emph{Robotics: Science and Systems (RSS)}, 2023, arXiv:2309.03315.
-\bibitem{ittf2011} ITTF, ``Technical Leaflet T3: The Ball,'' Ref 06/10, BoD Approval, 2011.
-\bibitem{tanaka2014} K. Tanaka, T. Fukuju, T. Miyazaki, and R. Himeno, ``Aerodynamic properties of a table tennis ball,'' \emph{Nagare (Journal of the Japan Society of Fluid Mechanics)}, vol. 33, pp. 37--45, 2014.
-\bibitem{miyazaki2017} T. Miyazaki, W. Sakai, T. Komatsu, N. Takahashi, and R. Himeno, ``Lift crisis of a spinning table tennis ball,'' \emph{European Journal of Physics}, vol. 38, 024001, 2017.
-\bibitem{brandan1984} M. E. Brandan, ``Measurement of the terminal velocity in air of a ping-pong ball using a time-to-amplitude converter in the millisecond range,'' \emph{American Journal of Physics}, vol. 52, pp. 890--893, 1984.
-\bibitem{inaba2017} Y. Inaba, S. Tamaki, H. Ikebukuro, K. Yamada, H. Ozaki, and K. Yoshida, ``Effect of changing table tennis ball material from celluloid to plastic on the post-collision ball trajectory,'' \emph{Journal of Human Kinetics}, vol. 55, pp. 29--38, 2017.
-\bibitem{haron2012} A. Haron and K. A. Ismail, ``Coefficient of restitution of sports balls: A normal drop test,'' \emph{IOP Conference Series: Materials Science and Engineering}, vol. 36, 012038, 2012.
-\bibitem{coumans2021} E. Coumans and Y. Bai, ``PyBullet, a Python module for physics simulation for games, robotics and machine learning,'' 2016--2021. [Online]. Available: http://pybullet.org
-\bibitem{xiao2001} 蕭美珠, ``不同桌球拍膠皮摩擦係數與恢復係數之研究,'' 北體學報, 第 9 期, 第 45--62 頁, 2001.
+\bibitem{dambrosio2023} D'Ambrosio D B, Abelian J, Abeyruwan S, et al. Robotic table tennis: a case study into a high speed learning system[C]//Robotics: Science and Systems XIX. RSS Foundation, 2023.
+\bibitem{ittf2011} ITTF. Technical Leaflet T3: The Ball[S]. Ref 06/10, BoD Approval, 2011.
+\bibitem{tanaka2014} Tanaka K, Fukuju T, Miyazaki T, et al. Aerodynamic properties of a table tennis ball[J]. Nagare (Journal of the Japan Society of Fluid Mechanics), 2014, 33: 37--45.
+\bibitem{miyazaki2017} Miyazaki T, Sakai W, Komatsu T, et al. Lift crisis of a spinning table tennis ball[J]. European Journal of Physics, 2017, 38: 024001.
+\bibitem{brandan1984} Brandan M E. Measurement of the terminal velocity in air of a ping-pong ball using a time-to-amplitude converter in the millisecond range[J]. American Journal of Physics, 1984, 52: 890--893.
+\bibitem{inaba2017} Inaba Y, Tamaki S, Ikebukuro H, et al. Effect of changing table tennis ball material from celluloid to plastic on the post-collision ball trajectory[J]. Journal of Human Kinetics, 2017, 55: 29--38.
+\bibitem{haron2012} Haron A, Ismail K A. Coefficient of restitution of sports balls: A normal drop test[J]. IOP Conference Series: Materials Science and Engineering, 2012, 36: 012038.
+\bibitem{coumans2021} Coumans E, Bai Y. PyBullet, a Python module for physics simulation for games, robotics and machine learning[CP/OL]. http://pybullet.org, 2016--2021.
+\bibitem{xiao2001} 蕭美珠. 不同桌球拍膠皮摩擦係數與恢復係數之研究[J]. 北體學報, 2001(9): 45--62.
 \end{thebibliography}
 
 \end{document}
