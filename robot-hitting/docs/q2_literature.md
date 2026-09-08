@@ -89,7 +89,7 @@ Nakamura Y, Hanafusa H. Inverse kinematic solutions with singularity robustness 
 Haarnoja T, Zhou A, Abbeel P, et al. Soft actor-critic: off-policy maximum entropy deep reinforcement learning with a stochastic actor [C]// Proceedings of the 35th International Conference on Machine Learning. PMLR, 2018: 1861–1870.
 **支持**：图 7-1 图注"报告五 SAC 策略"。若图注保留 SAC 缩写则引；若表述层清掉该缩写则可撤。
 
-**不单列**：hann 窗拐角平滑（§6.2）为通行窗函数，无单条原始文献必要；软限位、速度伺服等工程结构为本项目自产（决定性实验支撑），不外引。
+**不单列**：hann 窗拐角平滑（§6.2）为通行窗函数，无单条原始文献必要；限位速度整形（旧称软限位）、速度伺服等工程结构为本项目自产（决定性实验支撑），不外引。**2026-09-08 二轮评审更新**：评审要求为汉宁窗选型补充文献或理由；候选 S 曲线文献（Broquere-Lerebours, IEEE/ASME Trans. Mechatronics 2012）经 Semantic Scholar 精确题名匹配、CrossRef 题名/作者两路、通用搜索共四次核验均查无，按"书目必须核验、不编造条目"红线放弃新增，回退为挂 [5] Siciliano（三角函数运动律）并以实测 jerk 削减与时间代价承担选型论证；[3] 补引用日期、[10][11] 补出版地 Zürich 与引用日期已落两轨。
 
 ---
 

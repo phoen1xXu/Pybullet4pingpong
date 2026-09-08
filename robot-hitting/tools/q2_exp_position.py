@@ -141,8 +141,11 @@ def settle_metrics(rc, j, dt, step=STEP):
     return ovs, t_settle, e_ss
 
 
-def tune_arm_outer(cid, body, idx, eff, j):
-    """臂外环增益扫描: 伺服内环固定, 外环 Kp×Kd 网格, 按(调节时间+超调罚)选优。"""
+def tune_arm_outer(cid, body, idx, eff, j, grid_rows=None):
+    """臂外环增益扫描: 伺服内环固定, 外环 Kp×Kd 网格, 按(调节时间+超调罚)选优。
+
+    grid_rows 非 None 时留档全网格行 (joint, Kp, Kd, ovs%, ts) → pos_matrix_full.npz。
+    """
     qd = INIT.copy(); qd[j] += STEP
     step = make_driver(cid, body, idx, eff)
     best = None
@@ -152,6 +155,9 @@ def tune_arm_outer(cid, body, idx, eff, j):
             reset_to_init(cid, body, idx)
             rc = run(cid, body, idx, step, lambda t: qd, kpv, kdv, 4.0, dt=DT)
             ovs, t_settle, _ = settle_metrics(rc, j, DT)
+            if grid_rows is not None:
+                grid_rows.append((JT_NAMES[j], float(Kp), float(f * Kp),
+                                  float(ovs), float(t_settle)))
             score = t_settle + 2.0 * max(0.0, ovs - 5.0)
             if best is None or score < best[0]:
                 best = (score, Kp, f * Kp, ovs, t_settle)
@@ -178,17 +184,23 @@ def main():
 
     # ---- 滑轨: 沿用 Q1 量级增益 + 臂外环整定 (伺服) ----
     ku_tab = [None] * 8
+    grid_rows = []
     for j in SLIDE:
         j = int(j)
         ku_tab[j] = (JT_NAMES[j], 'native', np.nan, SLIDE_KP, SLIDE_KD, np.nan, np.nan)
         print(f'tune {JT_NAMES[j]:14s} native: 沿用 Q1 量级增益 Kp={SLIDE_KP} Kd={SLIDE_KD}')
     for j in ARM:
         j = int(j)
-        Kp, Kd, ovs, ts = tune_arm_outer(cid, body, idx, eff, j)
+        Kp, Kd, ovs, ts = tune_arm_outer(cid, body, idx, eff, j, grid_rows)
         ku_tab[j] = (JT_NAMES[j], 'servo', np.nan, Kp, Kd, ovs, ts)
         print(f'tune {JT_NAMES[j]:14s} servo : Kp={Kp:5.1f} Kd={Kd:5.2f} '
               f'(ovs={ovs:.1f}% t_s={ts:.2f}s)')
     np.savez(os.path.join(OUT, 'pos_matrix.npz'), names=np.array(ku_tab, dtype=object))
+    np.savez(os.path.join(OUT, 'pos_matrix_full.npz'),
+             grid=np.array(grid_rows, dtype=object))
+    print('full grid rows (joint, Kp, Kd, ovs%, ts):')
+    for row in grid_rows:
+        print(row)
     tbase = tuned_base(ku_tab)   # 整定后: 非目标关节按各自整定增益刚性保持
 
     # ---- 阶跃响应(臂): 伺服开(前馈) vs 关(无前馈) ----

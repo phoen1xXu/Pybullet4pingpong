@@ -104,7 +104,7 @@ def solve_ik(cid, body, idx, ee, target, seed_q6):
     return q6, p_cur
 
 
-def run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path, dur):
+def run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path, dur, builtin=False):
     """路径跟踪: 路点 10Hz IK 求解(种子连续), 段间五次插值, 位置层执行。
 
     位置层与 §5.1 臂实验相同: 外环 PD 速度指令 + 重力补偿(vc 马达 + ID 力矩叠加),
@@ -124,7 +124,15 @@ def run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path, dur):
         if k % int(1.0 / WP_HZ / DT) == 0:
             pt = path(min(t, dur))
             t_sol = time.perf_counter()
-            sol6, _ = solve_ik(cid, body, idx, ee, pt, seed)
+            if builtin:
+                sol = p.calculateInverseKinematics(
+                    body, ee, pt.tolist(),
+                    lowerLimits=lo.tolist(), upperLimits=hi.tolist(),
+                    jointRanges=(hi - lo).tolist(), restPoses=INIT.tolist(),
+                    maxNumIterations=100, physicsClientId=cid)
+                sol6 = np.asarray(sol, dtype=float)[:8][ARM]
+            else:
+                sol6, _ = solve_ik(cid, body, idx, ee, pt, seed)
             solve_ms.append((time.perf_counter() - t_sol) * 1e3)
             seed = sol6.copy()
             wp_t.append(t); wp_q.append(sol6); wp_p.append(pt)
@@ -187,17 +195,21 @@ def main():
     # ---- 可达方向选择: 扫描 ±x/±y/±z, 取最先可达的作为直线/边界方向 ----
     def reachability(dirs, d_try=0.22):
         seed = INIT[ARM].copy()
-        out = []
+        out, res = [], []
         for dl in dirs:
             target = P0 + d_try * dl
             sol6, p_cur = solve_ik(cid, body, idx, ee, target, seed)
-            out.append(np.linalg.norm(target - p_cur) < 0.01)
-        return out
+            r = float(np.linalg.norm(target - p_cur))
+            out.append(r < 0.01)
+            res.append(r)
+        return out, np.array(res)
 
     dirs = [np.array(d, dtype=float) for d in
             [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]]
-    ok = reachability(dirs)
-    print('reachability @0.22m:', {str(d): o for d, o in zip(dirs, ok)})
+    ok, residuals = reachability(dirs)
+    print('reachability @0.22m residuals(m):', np.round(residuals, 5))
+    np.savez(os.path.join(OUT, 'ik_reach.npz'), dirs=np.array(dirs),
+             residuals=residuals, d_try=0.22)
     if not any(ok):
         raise RuntimeError('无可达直线方向')
     dvec = dirs[ok.index(True)]
@@ -213,6 +225,15 @@ def main():
     np.savez(os.path.join(OUT, 'ik_line.npz'), t=rec['t'], q=rec['q'], qd=rec['qd'],
              p=rec['p'], pt=rec['pt'], p0=P0, dvec=dvec, wp_t=rec['wp_t'], wp_q=rec['wp_q'],
              ik_solve_ms=rec['ik_solve_ms'])
+
+    # ---- 内置 IK 对照: 全身 8 DOF 求解, 滑轨仍锁定 → 误差=被忽略的滑轨分量 ----
+    rec_b = run_ik(cid, body, idx, lo, hi, eff, ee, kp, kd, path_line, 2.5,
+                   builtin=True)
+    metrics(rec_b, 0.5, 2.2, 'builtin-ik straight-line track')
+    solve_timing(rec_b, 'builtin-line')
+    np.savez(os.path.join(OUT, 'ik_builtin.npz'), t=rec_b['t'], q=rec_b['q'],
+             qd=rec_b['qd'], p=rec_b['p'], pt=rec_b['pt'], p0=P0, dvec=dvec,
+             ik_solve_ms=rec_b['ik_solve_ms'])
 
     # ---- 圆弧: y-z 平面 60°, r=0.15, 2.0 s + 0.5 s 保持 ----
     r = 0.15
