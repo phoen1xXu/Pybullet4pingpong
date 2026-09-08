@@ -64,7 +64,9 @@ def convergence():
         sl = []
         for row in err:
             x = np.log10(1 / DT_SET)
-            y = np.log10(np.maximum(row, 1e-12))
+            # 下限只为防 log(0): 须低于最细档真实误差(1D RK4 @1/480 约 3.7e-13),
+            # 旧值 1e-12 会截断该档、把拟合斜率压成 3.68(伪影), 取 1e-14。
+            y = np.log10(np.maximum(row, 1e-14))
             sl.append(np.polyfit(x, y, 1)[0])
         return np.array(sl)
     s3d, s1d = slopes(order3d), slopes(order1d)

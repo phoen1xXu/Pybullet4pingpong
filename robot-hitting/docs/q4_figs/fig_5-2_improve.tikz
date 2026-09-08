@@ -12,7 +12,7 @@
 height=0.321\textwidth,
 tick align=outside,
 tick pos=left,
-title={首落点误差(模型失配误差下界)},
+title={首落点误差(比对参照系偏差下界)},
 width=\textwidth,
 x grid style={darkgrey176},
 xmajorgrids,

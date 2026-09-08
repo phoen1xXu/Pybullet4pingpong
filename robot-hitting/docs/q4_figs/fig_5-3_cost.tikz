@@ -20,16 +20,14 @@ xmajorgrids,
 xmin=0.068219207650254, xmax=307.533924295775,
 xmode=log,
 xtick style={color=black},
-xtick={0.001,0.01,0.1,1,10,100,1000,10000},
+xtick={0.01,0.1,1,10,100,1000},
 xticklabels={
-  $\mathrm{10^{-3}}$,
   $\mathrm{10^{-2}}$,
   $\mathrm{10^{-1}}$,
   $\mathrm{10^{0}}$,
   $\mathrm{10^{1}}$,
   $\mathrm{10^{2}}$,
-  $\mathrm{10^{3}}$,
-  $\mathrm{10^{4}}$
+  $\mathrm{10^{3}}$
 },
 y grid style={darkgrey176},
 ylabel={落点误差中位数 (mm)},
@@ -119,7 +117,7 @@ table {%
   anchor=base west,
   text=grey,
   rotate=0.0
-]{模型失配误差下界≈14 mm};
+]{比对参照系偏差下界≈14 mm};
 \end{axis}
 
 \end{tikzpicture}
