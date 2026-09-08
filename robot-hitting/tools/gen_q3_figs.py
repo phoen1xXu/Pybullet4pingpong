@@ -220,7 +220,7 @@ def fig42():
     m = load('paddle_probe.npz')
     tt = m['table'].item()
     fig, ax = plt.subplots(figsize=(COL_W, 2.9))
-    ax.axvspan(0.45, 0.7, color='#999999', alpha=0.18)
+    ax.axvspan(0.15, 0.7, color='#999999', alpha=0.18)
     ax.axvspan(0.75, 2.6, color=ORANGE, alpha=0.12)
     ax.semilogx(m['V'], m['e'], 'o-', color=BLUE, ms=3, lw=1.2,
                 label='球-拍面(rest 1.0×1.0)')
@@ -230,19 +230,20 @@ def fig42():
     ax.axhline(sc['paddle'][2, 2], color=BLUE, ls='--', lw=0.8)
     ax.axhline(sc['table'][2, 2], color=GREEN, ls='--', lw=0.8,
                label='论文调优值等效: 台 0.766 / 拍 0.815')
-    ax.annotate('粘滞死区\n(球不回弹)', (0.56, 0.18), fontsize=6.5, ha='center')
+    ax.annotate('粘滞死区\n(球贴住不回弹)', (0.33, 0.18), fontsize=6.5, ha='center')
     ax.annotate('过渡带\n(相位伪影)', (1.62, 0.26), fontsize=6.5, ha='center')
     ax.annotate('操作域\n$e\\approx$1.0', (5.2, 1.12), fontsize=6.5, ha='center')
-    ax.set_xticks([0.5, 1, 2, 3, 6.5], ['0.5', '1', '2', '3', '6.5'])
+    ax.set_xticks([0.2, 0.5, 1, 2, 3, 6.5], ['0.2', '0.5', '1', '2', '3', '6.5'])
     ax.minorticks_off()
-    ax.set_xlim(0.4, 8.5)
+    ax.set_xlim(0.15, 8.5)
     ax.set_xlabel('法向冲击速度 V (m/s)')
     ax.set_ylabel('有效恢复系数 $e_{eff}$')
     ax.set_ylim(-0.08, 1.35)
     ax.legend(loc='upper left', fontsize=6.2)
     save(fig, 'fig_4-2_eff',
          caption='有效恢复系数的速度依赖(1ms 子步、env 同口径): 球-拍面与球-台面实验点, '
-                 '虚线为论文调优原始值等效(台 0.766 / 拍 0.815), 色带为粘滞死区/过渡带/操作域')
+                 '虚线为论文调优原始值等效(台 0.766 / 拍 0.815), 色带为粘滞死区/过渡带/操作域; '
+                 '死区实测 e_eff 为数值零(球贴住, 接触持续超 1 s)')
 
 
 def fig43():
@@ -451,7 +452,7 @@ def fig21():
     fig, ax = plt.subplots(figsize=(FULL_W, 1.45))
     steps = [
         ('规格调研', 'ITTF 官方规格\n品牌参数筛选', 'gray', '§4.1/§4.3'),
-        ('参数标定', '三选一出处\n决定性实验', 'blue', '§4'),
+        ('参数标定', '三选一出处\n实验标定', 'blue', '§4'),
         ('交互物理', '恢复系数三带\n事件判定 1 ms', 'blue', '§4'),
         ('比赛语义', '状态机·发球\n奖励组件', 'green', '§5'),
         ('平台实现', 'Gym 环境\n系统验证覆盖', 'green', '§6'),
@@ -471,7 +472,7 @@ def fig21():
     ax.set_axis_off()
     save(fig, 'fig_2-1_path', tikz=False,
          caption='五环研究路径: 规格调研、参数标定、交互物理、比赛语义、平台实现, '
-                 '每环以发现缺口、决定性实验、验证确认的循环推进(章节号见各环下方)')
+                 '五环依次衔接、逐环推进(章节号见各环下方)')
 
 
 def fig32():
@@ -659,7 +660,7 @@ def fig81():
     rows = [
         ('弹性维度 e', '可用', '三带可复现 · ITTF 达标 · 方案可区分',
          'green', 1.52),
-        ('切向维度 μ', '半可用', 'μ ≥ 0.8 饱和失活 · 粘套实测区间全落饱和区',
+        ('切向维度 μ', '半可用', 'μ ≥ 0.8 完全饱和 · 粘套实测区间全落饱和区',
          'orange', 0.86),
         ('旋转维度 ω', '不可用', '单帧接触抹平 · 求解器饱和 ≈100 rad/s',
          'red', 0.20),
@@ -683,8 +684,9 @@ def fig81():
     ax.set_ylim(0.05, 2.25)
     ax.set_axis_off()
     save(fig, 'fig_8-1_boundary', tikz=False,
-         caption='球-胶皮高速接触的能力边界三层: 弹性维度可用参数还原, 切向维度在真实胶皮'
-                 '摩擦区间内饱和失活, 旋转维度被单帧接触求解抹平; 紫色为突破方向的注入位置')
+         caption='球-胶皮高速接触的能力边界三层: 弹性维度可用参数还原, 切向维度超过阈值后'
+                 '进入饱和、真实胶皮摩擦区间全部落于饱和区, 旋转维度被单帧接触求解抹平; '
+                 '紫色为突破方向的注入位置')
 
 
 def fig91():

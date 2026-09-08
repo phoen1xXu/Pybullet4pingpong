@@ -25,7 +25,7 @@ width=\textwidth,
 x grid style={darkgrey176},
 xlabel={法向冲击速度 V (m/s)},
 xmajorgrids,
-xmin=0.4, xmax=8.5,
+xmin=0.15, xmax=8.5,
 xmode=log,
 xtick style={color=black},
 y grid style={darkgrey176},
@@ -64,23 +64,23 @@ table {%
 \addlegendentry{球-台面(rest 1.0×1.0)}
 \addplot [line width=0.32pt, darkcyan0114178, dashed, forget plot]
 table {%
-0.4 0.815054502561818
+0.15 0.815054502561818
 8.5 0.815054502561818
 };
 \addplot [line width=0.32pt, darkcyan0158115, dashed]
 table {%
-0.4 0.76634160195628
+0.15 0.76634160195628
 8.5 0.76634160195628
 };
 \addlegendentry{论文调优值等效: 台 0.766 / 拍 0.815}
-\draw (axis cs:0.56,0.18) node[
+\draw (axis cs:0.33,0.18) node[
   scale=0.325,
   anchor=base,
   text=black,
   rotate=0.0,
   align=center
 ]{粘滞死区
-(球不回弹)};
+(球贴住不回弹)};
 \draw (axis cs:1.62,0.26) node[
   scale=0.325,
   anchor=base,
