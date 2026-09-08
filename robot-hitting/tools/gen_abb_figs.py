@@ -67,19 +67,19 @@ def fig21():
     bw, bh, by = 2.95, 1.30, 2.55
     _box(ax, '阶段一 系统建模', 'URDF 加载 · 关节接口\n位置·速度·逆解基础', 0.30, by, bw, bh)
     _box(ax, '阶段二 控制方案', '三层结构: 位置外环\n速度伺服 · 阻尼最小二乘 IK', 3.55, by, bw, bh)
-    _box(ax, '阶段三 控制器保真化', 'ABB IRB 1100 规格基准\n调度 · 摩擦 · 精度 · 奇异', 6.80, by, bw, bh)
+    _box(ax, '阶段三 控制器特性校准', 'ABB IRB 1100 规格基准\n调度 · 摩擦 · 精度 · 奇异', 6.80, by, bw, bh)
     _arrow(ax, 3.30, 3.20, 3.50, 3.20)
     _arrow(ax, 6.55, 3.20, 6.75, 3.20)
     # RL 决策层(外部, 蓝): 阶段三 底部正交下行接入
-    _box(ax, 'RL 决策层(报告五)', '可信执行通道', 3.50, 0.70, 3.05, 0.95, role='blue', lw=1.1)
+    _box(ax, 'RL 决策层(报告五)', '按真机规格校准的执行通道', 3.50, 0.70, 3.05, 0.95, role='blue', lw=1.1)
     ax.plot([8.30, 8.30], [2.52, 1.18], color=BLUE, lw=1.1)
     _arrow(ax, 8.30, 1.18, 6.58, 1.18, color=BLUE)
-    ax.text(7.45, 1.30, '保真接口底座', fontsize=7, color=BLUE, ha='center')
-    ax.text(5.00, 0.22, '保真接口为调整/改写训练环境提供自包含底座',
+    ax.text(7.45, 1.30, '校准接口底座', fontsize=7, color=BLUE, ha='center')
+    ax.text(5.00, 0.22, '校准接口为调整/改写训练环境提供自包含底座',
             fontsize=7.5, color='#777777', ha='center')
     save(fig, 'fig_2-1_roadmap',
          caption='三阶段研究路径: 系统建模与控制基础, 三层控制方案, '
-                 '以 ABB IRB 1100 规格为基准的控制器保真化, 为报告五 RL 决策层提供可信执行通道')
+                 '以 ABB IRB 1100 规格为基准的控制器特性校准, 为报告五 RL 决策层提供按真机规格校准的执行通道')
 
 
 def fig31():
@@ -177,7 +177,7 @@ def fig31():
                     ha='right' if dx < 0 else 'left',
                     arrowprops=dict(arrowstyle='-', color='#666666', lw=0.45))
     save(fig, 'fig_3-1_model_render',
-         caption='机械臂仿真模型: 2 滑轨 + 6 旋转关节(按并行保真 URDF 渲染, '
+         caption='机械臂仿真模型: 2 滑轨 + 6 旋转关节(按并行标定 URDF 渲染, '
                  '惯量取自文件), 标注为滑轨与各轴关节',
          tikz=False, raster=True)
 
@@ -193,7 +193,7 @@ def fig61():
     bw, bh, by = 2.95, 1.30, 3.45
     _box(ax, '决策层(报告五)', 'SAC 策略 · 20 Hz 决策\n高层意图 9D(击球点/法向/挥速)',
          0.30, by, bw, bh, role='blue', lw=1.1)
-    _box(ax, '控制层(本报告)', '位置/速度/IK 三模式\n保真接口 · 梯形调度 · 精度/奇异',
+    _box(ax, '控制层(本报告)', '位置/速度/IK 三模式\n校准接口 · 梯形调度 · 精度/奇异',
          3.55, by, bw, bh, role='orange', lw=2.2)
     _box(ax, '物理仿真层', 'PyBullet 240 Hz\n碰撞动力学 · 裁判裁决',
          6.80, by, bw, bh, role='green', lw=1.1)
@@ -210,7 +210,7 @@ def fig61():
     _arrow(ax, 1.78, 1.83, 1.78, 3.42, color='#7F7F7F')
     ax.text(1.92, 2.62, '重构观测', fontsize=7, color='#7F7F7F', ha='left')
     save(fig, 'fig_6-1_arch',
-         caption='RL 决策层(20 Hz 高频语义决策) → 控制层(本报告保真接口确定性执行) → '
+         caption='RL 决策层(20 Hz 高频语义决策) → 控制层(本报告校准接口确定性执行) → '
                  '物理仿真层(240 Hz), 每回合重构观测回环')
 
 
@@ -232,7 +232,7 @@ def abb_modes():
     _box(ax, '调用方(训练/评估环境)', '仅经公开接口调用 · 接口自包含',
          0.30, 3.85, 2.60, 0.75, role='blue', lw=1.1, fs_title=8.5)
     # 控制器头(本报告, 加重突出), 居中于三模式上方
-    _box(ax, '保真挥拍控制器', '8 自由度(2 滑轨 + 6 臂) · 保真接口',
+    _box(ax, '校准挥拍控制器', '8 自由度(2 滑轨 + 6 臂) · 校准接口',
          4.15, 2.60, 3.20, 0.65, role='orange', lw=2.0, fs_title=8.5)
     ax.plot([1.60, 1.60], [3.82, 2.925], color='#444444', lw=1.1)
     _arrow(ax, 1.60, 2.925, 4.12, 2.925)
@@ -248,7 +248,7 @@ def abb_modes():
         _arrow(ax, xc, 2.52, xc, 2.42)
     ax.text(9.05, 2.60, '三种模式', fontsize=6.5, color='#555555', ha='center')
     # 双参数档(数据, 灰)↑参数档加载; 模式↓目标平滑进调度
-    _box(ax, '双参数档', '基线档(与既有一致) · 保真档(ABB 规格)',
+    _box(ax, '双参数档', '基线档(与既有一致) · 规格档(ABB 规格)',
          2.00, 0.55, 3.55, 0.75, role='gray', lw=1.0, fs_title=8)
     _box(ax, '插值调度 · 拐角平滑', '三段规划 → 平滑 → 执行',
          5.95, 0.55, 3.55, 0.75, role='orange', lw=1.0, fs_title=8)
@@ -257,8 +257,8 @@ def abb_modes():
     _arrow(ax, 8.35, 1.52, 8.35, 1.33)
     ax.text(8.47, 1.42, '目标平滑', fontsize=6.5, color='#555555', ha='left')
     save(fig, 'abb_modes',
-         caption='保真挥拍控制器三模式接口(位置/速度/逆向 IK)与双参数档'
-                 '(基线档全等主线 / 保真档走 ABB 规格), 自包含、可独立使用; '
+         caption='校准挥拍控制器三模式接口(位置/速度/逆向 IK)与双参数档'
+                 '(基线档与既有一致 / 规格档走 ABB 规格), 自包含、可独立使用; '
                  '值为示意, 能力清单见正文')
 
 
@@ -271,8 +271,8 @@ def abb_trapezoid():
     ax.plot(t, v, 'o-', color=BLUE, lw=1.5, ms=2.8)
     ax.fill_between(t, v, alpha=0.1, color=BLUE)
     ax.axhline(2.0, color=GRAY, lw=0.7, ls='--')
-    ax.text(1.35, 1.80, '轴速上限(ABB 表钳制)', fontsize=7, color=GRAY)
-    ax.text(1.50, 0.55, '加速段\nα 由 TCP 144 m/s² 杠杆派生\n×系数 2 保守取值', fontsize=7)
+    ax.text(1.35, 1.80, '轴速上限(ABB 表值)', fontsize=7, color=GRAY)
+    ax.text(1.50, 0.55, '加速段\nα 由 TCP 144 m/s² 杠杆派生\n保守系数 2: α=144/(2r)', fontsize=7)
     ax.text(5.95, 1.0, '减速段\n时长不足自动拉长\n(exceeded_requested)', fontsize=7,
             ha='right')
     ax.set_xlabel('规划步'); ax.set_ylabel('速度 (归一化)')
@@ -287,8 +287,8 @@ def abb_trapezoid():
         (tt[i0 - 3:i1 + 3] - tt[i0 - 3]) / (tt[i1 + 2] - tt[i0 - 3]), 0, 1))
     ax.plot(tt, np.gradient(step, tt), color=RED, lw=1.3, label='阶跃加速度(换挡点 jerk→∞)')
     ax.plot(tt, np.gradient(hann, tt), color=BLUE, lw=1.3,
-            label='hann 斜坡(20 ms, jerk 削减 ~75%)')
-    ax.text(0.98, 0.84, '实测: 大步阶(6 rad)jerk 79/95 → 21/20 rad/s³\n'
+            label='汉宁窗斜坡(20 ms, jerk 削减 ~75%)')
+    ax.text(0.98, 0.84, '实测: 大步阶(6 rad)jerk 79.4/94.7 → 20.9/20.1 rad/s³\n'
                         '步数 197 → 209(+6% 用时代价)', fontsize=7, ha='right',
             va='top', transform=ax.transAxes,
             bbox=dict(fc='#fffbe8', ec='#b08c4a', lw=0.6))
@@ -297,9 +297,10 @@ def abb_trapezoid():
     ax.legend(loc='lower right')
     figstyle.panel(ax, 'b')
     save(fig, 'abb_trapezoid',
-         caption='梯形速度剖面调度与拐角平滑: (a) 轴速钳制于 ABB 表值, 加速度由 TCP '
-                 '144 m/s² 杠杆派生并 ×2 保守取值(多轴叠加实测超限); (b) 换挡点加速度阶跃经 '
-                 '20 ms hann 斜坡化, jerk 削减约 75% 用时代价 +6%; 曲线为示意, 数值引自实测记录')
+         caption='梯形速度剖面调度与拐角平滑: (a) 轴速限制于 ABB 表值, 加速度由 TCP '
+                 '144 m/s² 杠杆派生并取保守系数 2(对照档多轴叠加复测 188.3 m/s² 超手册值); '
+                 '(b) 换挡点加速度阶跃经 20 ms 汉宁窗斜坡化, jerk 削减约 75% 用时代价 +6%; '
+                 '曲线为示意, 数值引自实测记录')
 
 
 def abb_wrist_fix():
@@ -335,10 +336,9 @@ def abb_wrist_fix():
     ax.set_title('修复后: 阶跃收敛(力矩/轴速钳真实生效)')
     figstyle.panel(ax, 'b')
     save(fig, 'abb_wrist_fix',
-         caption='腕部极限环根因与修复验证(数值引自实测记录): (a) 修复前 URDF 腕链惯量过低'
-                 '(有效 I≈3e-5 kg·m², 与拍子物理惯量差约 30 倍)致 5 N·m 满幅交替产生 '
-                 '~4900-5200°/s 极限环; (b) 运行时注入 0.002 kg·m² 后阶跃峰值 63°/s、'
-                 '147 步收敛, 力矩钳与轴速钳全部真实生效; 曲线为示意')
+         caption='腕部力矩饱和形态与惯量标定验证示意(曲线为示意): (a) 小惯量下力矩限幅'
+                 '位置环的继电式交替形态; (b) 惯量标定后阶跃的平滑收敛; 有效惯量与整定'
+                 '步数的定量指标以正文惯量实验与阶跃复测数据为准')
 
 
 def abb_accuracy():
@@ -382,12 +382,15 @@ def abb_singular():
     ax1.set_xlabel('joint6 (rad)')
     ax1.set_ylabel('奇异距离 margin (°)')
     ax1.set_ylim(bottom=-3)
+    ax1.text(0.97, 0.52, 'cond(J 6×6):  奇异位形 1.3×10⁶\n挥拍三段位形 15–28\n(与解析裕度相互印证)',
+             fontsize=6.6, transform=ax1.transAxes, ha='right', va='top',
+             bbox=dict(fc='#fffbe8', ec='#b08c4a', lw=0.6))
 
     save(fig, 'abb_singular',
          caption='腕部奇异解析裕度检测: margin(q6)=min(|q6|, π−|q6|), 默认 10° 阈值, '
                  '模型零位(预定义初始位形)恰为奇异位形, 工作区间挥拍三段全程远离; '
-                 '数值条件数在奇异点附近仅 29→36、区分度差, 接口不设条件数阈值'
-                 '(锚点值引自实测, 曲线为示意)', tex_width=r'\columnwidth')
+                 '6×6 雅可比条件数在奇异位形达 10⁶ 量级、挥拍位形 15–28, 与解析裕度相互印证'
+                 '(标注值引自实测, 曲线为示意)', tex_width=r'\columnwidth')
 
 
 def _dump_merged():

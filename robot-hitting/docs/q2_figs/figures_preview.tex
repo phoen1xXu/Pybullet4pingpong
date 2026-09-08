@@ -32,11 +32,11 @@
 \begin{center}
 \input{fig_2-1_roadmap.tikz}
 \end{center}
-\begin{center}\footnotesize 图 2-1: 三阶段研究路径: 系统建模与控制基础, 三层控制方案, 以 ABB IRB 1100 规格为基准的控制器保真化, 为报告五 RL 决策层提供可信执行通道\end{center}
+\begin{center}\footnotesize 图 2-1: 三阶段研究路径: 系统建模与控制基础, 三层控制方案, 以 ABB IRB 1100 规格为基准的控制器特性校准, 为报告五 RL 决策层提供按真机规格校准的执行通道\end{center}
 \begin{center}
 \includegraphics[width=.95\textwidth]{fig_3-1_model_render.png}
 \end{center}
-\begin{center}\footnotesize 图 3-1: 机械臂仿真模型: 2 滑轨 + 6 旋转关节(按并行保真 URDF 渲染, 惯量取自文件), 标注为滑轨与各轴关节\end{center}
+\begin{center}\footnotesize 图 3-1: 机械臂仿真模型: 2 滑轨 + 6 旋转关节(按并行标定 URDF 渲染, 惯量取自文件), 标注为滑轨与各轴关节\end{center}
 \begin{center}
 \input{fig_4-1_phase.tikz}
 \end{center}
@@ -56,7 +56,7 @@
 \begin{center}
 \input{fig_5-3_droop.tikz}
 \end{center}
-\begin{center}\footnotesize 图 5-3: 零目标保持对照: 纯 vc(马达比例"钉住", 0.8s 蠕变 ~2e-4 rad) vs 重力补偿伺服(0); 仓库 0.024–0.035 rad 记录属未驱动自由下坠态; 纵轴为相对初始位形位移 Δq(×10⁻⁴ rad)\end{center}
+\begin{center}\footnotesize 图 5-3: 零目标保持对照: 纯速度环(马达比例锁定, 0.8 s 蠕变至多 2×10⁻⁴ rad) vs 重力补偿伺服(低于 1×10⁻⁶ rad); 纵轴为相对初始位形位移 Δq(×10⁻⁴ rad)\end{center}
 \begin{center}
 \input{fig_5-4_vel_track.tikz}
 \end{center}
@@ -72,25 +72,25 @@
 \begin{center}
 \input{fig_6-1_arch.tikz}
 \end{center}
-\begin{center}\footnotesize 图 6-1: RL 决策层(20 Hz 高频语义决策) → 控制层(本报告保真接口确定性执行) → 物理仿真层(240 Hz), 每回合重构观测回环\end{center}
+\begin{center}\footnotesize 图 6-1: RL 决策层(20 Hz 高频语义决策) → 控制层(本报告校准接口确定性执行) → 物理仿真层(240 Hz), 每回合重构观测回环\end{center}
 \begin{center}
 \input{abb_modes.tikz}
 \end{center}
-\begin{center}\footnotesize 图 abb\_modes: FidelitySwingController 三模式接口(位置/速度/逆向 IK)与双 profile 注册表(legacy 全等主线 / abb\_fidelity\_v1 走 ABB 规格), 自包含不依赖 env; 值为示意, 能力清单见正文\end{center}
+\begin{center}\footnotesize 图 abb\_modes: 校准挥拍控制器三模式接口(位置/速度/逆向 IK)与双参数档(基线档与既有一致 / 规格档走 ABB 规格), 自包含、可独立使用; 值为示意, 能力清单见正文\end{center}
 \begin{center}
 \input{abb_trapezoid.tikz}
 \end{center}
-\begin{center}\footnotesize 图 abb\_trapezoid: 梯形速度剖面调度与拐角平滑: (a) 轴速钳制于 ABB 表值, 加速度由 TCP 144 m/s² 杠杆派生并 ×2 保守化(多轴叠加实测超限); (b) 换挡点加速度阶跃经 20 ms hann 斜坡化, jerk 削减约 75\% 用时代价 +6\%; 曲线为示意, 数值引自实测记录\end{center}
+\begin{center}\footnotesize 图 abb\_trapezoid: 梯形速度剖面调度与拐角平滑: (a) 轴速限制于 ABB 表值, 加速度由 TCP 144 m/s² 杠杆派生并取保守系数 2(对照档多轴叠加复测 188.3 m/s² 超手册值); (b) 换挡点加速度阶跃经 20 ms 汉宁窗斜坡化, jerk 削减约 75\% 用时代价 +6\%; 曲线为示意, 数值引自实测记录\end{center}
 \begin{center}
 \input{abb_wrist_fix.tikz}
 \end{center}
-\begin{center}\footnotesize 图 abb\_wrist\_fix: 腕部极限环根因与修复验证(数值引自实测记录): (a) 修复前 URDF 腕链惯量过低(有效 I≈3e-5 kg·m², 与拍子物理惯量差约 30 倍)致 5 N·m 满幅交替产生 ~4900-5200°/s 极限环; (b) 运行时注入 0.002 kg·m² 后阶跃峰值 63°/s、147 步收敛, 力矩钳与轴速钳全部真实生效; 曲线为示意\end{center}
+\begin{center}\footnotesize 图 abb\_wrist\_fix: 腕部力矩饱和形态与惯量标定验证示意(曲线为示意): (a) 小惯量下力矩限幅位置环的继电式交替形态; (b) 惯量标定后阶跃的平滑收敛; 有效惯量与整定步数的定量指标以正文探针与阶跃复测数据为准\end{center}
 \begin{center}
 \input{abb_accuracy.tikz}
 \end{center}
-\begin{center}\footnotesize 图 abb\_accuracy: 精度建模的一静一动两个误差源(数值引自实测记录, 曲线为示意): (a) 重复定位散布 0.01 mm 以目标侧噪声建模(与运动状态无关, 静止也存在), 按 TCP 杠杆换算各轴 σ; (b) 路径精度 1.03 mm 以一阶跟踪滞后建模(目标沿运动反方向偏移 指令速度·τ), 指令静止时滞后趋零\end{center}
+\begin{center}\footnotesize 图 abb\_accuracy: 路径精度滞后建模(数值引自实测记录, 曲线为示意): 路径精度 1.03 mm 以一阶跟踪滞后建模(目标沿运动反方向偏移 指令速度·τ), 指令静止时滞后趋零; 重复定位散布 0.01 mm 以目标侧噪声建模, 与运动状态无关(见正文)\end{center}
 \begin{center}
 \input{abb_singular.tikz}
 \end{center}
-\begin{center}\footnotesize 图 abb\_singular: 腕部奇异双证据检测: (a) 解析裕度 margin(q6)=min(|q6|, π−|q6|), 默认 10° 阈值, URDF 零位(READY\_POSE)恰为奇异位形, 工作区间挥拍三段全程远离; (b) 6×6 数值雅可比条件数在奇异点附近仅 29→36、区分度差, 故接口不设条件数阈值(锚点值引自实测, 曲线为示意)\end{center}
+\begin{center}\footnotesize 图 abb\_singular: 腕部奇异解析裕度检测: margin(q6)=min(|q6|, π−|q6|), 默认 10° 阈值, 模型零位(预定义初始位形)恰为奇异位形, 工作区间挥拍三段全程远离; 6×6 雅可比条件数在奇异位形达 10⁶ 量级、挥拍位形 15–28, 与解析裕度相互印证(标注值引自实测, 曲线为示意)\end{center}
 \end{document}

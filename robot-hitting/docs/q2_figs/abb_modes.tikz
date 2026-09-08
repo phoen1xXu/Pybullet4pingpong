@@ -149,28 +149,28 @@ table {%
   scale=0.425,
   text=black26,
   rotate=0.0
-]{\bfseries 调用方(训练/评估 env)};
+]{\bfseries 调用方(训练/评估环境)};
 \draw (axis cs:1.6,4.09) node[
   scale=0.35,
   text=dimgrey85,
   rotate=0.0
-]{不 import 内部 · 接口自包含};
+]{仅经公开接口调用 · 接口自包含};
 \draw (axis cs:5.75,3.055) node[
   scale=0.425,
   text=black26,
   rotate=0.0
-]{\bfseries FidelitySwingController};
+]{\bfseries 校准挥拍控制器};
 \draw (axis cs:5.75,2.808) node[
   scale=0.35,
   text=dimgrey85,
   rotate=0.0
-]{8 自由度(2 滑轨 + 6 臂) · 保真接口};
+]{8 自由度(2 滑轨 + 6 臂) · 校准接口};
 \draw (axis cs:2.9,3.05) node[
   scale=0.325,
   anchor=base,
   text=dimgrey85,
   rotate=0.0
-]{API 调用};
+]{接口调用};
 \draw (axis cs:3.15,2.145) node[
   scale=0.425,
   text=black26,
@@ -180,7 +180,7 @@ table {%
   scale=0.35,
   text=dimgrey85,
   rotate=0.0
-]{set\_joint\_positions};
+]{逐轴位置目标};
 \draw (axis cs:5.75,2.145) node[
   scale=0.425,
   text=black26,
@@ -190,7 +190,7 @@ table {%
   scale=0.35,
   text=dimgrey85,
   rotate=0.0
-]{set\_joint\_velocities};
+]{逐轴速度目标};
 \draw (axis cs:8.35,2.145) node[
   scale=0.425,
   text=black26,
@@ -200,23 +200,23 @@ table {%
   scale=0.35,
   text=dimgrey85,
   rotate=0.0
-]{solve\_ik};
+]{拍心位姿求关节角};
 \draw (axis cs:9.05,2.6) node[
   scale=0.325,
   anchor=base,
   text=dimgrey85,
   rotate=0.0
-]{三模式 API};
+]{三种模式};
 \draw (axis cs:3.775,1.075) node[
   scale=0.4,
   text=black26,
   rotate=0.0
-]{\bfseries JointDriveProfile 注册表};
+]{\bfseries 双参数档};
 \draw (axis cs:3.775,0.79) node[
   scale=0.35,
   text=dimgrey85,
   rotate=0.0
-]{legacy(与既有一致) · abb\_fidelity\_v1(ABB 规格)};
+]{基线档(与既有一致) · 规格档(ABB 规格)};
 \draw (axis cs:7.725,1.075) node[
   scale=0.4,
   text=black26,
@@ -226,7 +226,7 @@ table {%
   scale=0.35,
   text=dimgrey85,
   rotate=0.0
-]{plan\_three\_phase → smooth → execute};
+]{三段规划 → 平滑 → 执行};
 \draw (axis cs:3.9,1.42) node[
   scale=0.325,
   anchor=base west,

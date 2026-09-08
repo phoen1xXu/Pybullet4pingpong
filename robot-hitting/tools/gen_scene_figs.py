@@ -415,12 +415,12 @@ def fig_anatomy():
                         path_effects=_halo(3.2),
                         arrowprops=dict(arrowstyle='-', color=LEAD, lw=0.7,
                                         shrinkA=2, shrinkB=3))
-    label_text(ax, (14, 24), '2 滑轨 + 6 旋转关节 · 并行保真 URDF(惯量取自文件)',
+    label_text(ax, (14, 24), '2 滑轨 + 6 旋转关节 · 并行标定 URDF(惯量取自文件)',
                fs=8.2, bold=True)
     save_pair(fig, 'scene_model_anatomy',
               '- **scene_model_anatomy** 报告二 §3 机械臂模型解剖:'
               '旋转关节以轴线+端点标注, 双滑轨以橙色平移箭头标注, 拍面 TCP 附'
-              '本体三轴。底图按保真 URDF 离屏渲染, 关节位姿为 FK 实时投影。')
+              '本体三轴。底图按标定 URDF 离屏渲染, 关节位姿为 FK 实时投影。')
     p.disconnect(cid)
 
 

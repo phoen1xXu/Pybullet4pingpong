@@ -5,6 +5,8 @@
 \definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkcyan0158115}{RGB}{0,158,115}
 \definecolor{darkgrey176}{RGB}{176,176,176}
+\definecolor{oldlace255251232}{RGB}{255,251,232}
+\definecolor{peru17614074}{RGB}{176,140,74}
 
 \begin{axis}[
 height=0.743\textwidth,
@@ -460,6 +462,19 @@ table {%
   text=darkcyan0158115,
   rotate=0.0
 ]{工作区间(挥拍三段)全程 ≥10°};
+\draw (axis cs:0.97,0.52) node[
+  scale=0.33,
+  fill=oldlace255251232,
+  draw=peru17614074,
+  line width=0.24pt,
+  inner sep=6.1pt,
+  anchor=north east,
+  text=black,
+  rotate=0.0,
+  align=right
+]{cond(J 6×6):  奇异位形 1.3×10⁶
+挥拍三段位形 15–28
+(与解析裕度相互印证)};
 \end{axis}
 
 \end{tikzpicture}

@@ -106,7 +106,7 @@ table {%
   rotate=0.0,
   align=center
 ]{位置/速度/IK 三模式
-保真接口 · 梯形调度 · 精度/奇异};
+校准接口 · 梯形调度 · 精度/奇异};
 \draw (axis cs:8.275,4.36) node[
   scale=0.45,
   text=black26,

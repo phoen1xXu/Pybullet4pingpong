@@ -3030,7 +3030,7 @@ table {%
   anchor=base east,
   text=darkcyan0158115,
   rotate=0.0
-]{位移 0.000000 rad};
+]{位移 <1×10⁻⁶ rad};
 \end{groupplot}
 
 \end{tikzpicture}

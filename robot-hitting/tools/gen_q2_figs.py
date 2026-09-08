@@ -302,11 +302,11 @@ def fig53():
     axes[0].legend(loc='upper left')
     axes[1].set_xlim(0, 2)
     axes[1].set_ylim(-1, 1)
-    axes[1].text(0.97, 0.06, '位移 0.000000 rad', transform=axes[1].transAxes,
+    axes[1].text(0.97, 0.06, '位移 <1×10⁻⁶ rad', transform=axes[1].transAxes,
                  fontsize=6.8, ha='right', color=figstyle.GREEN)
     save(fig, 'fig_5-3_droop',
-         caption='零目标保持对照: 纯 vc(马达比例"钉住", 0.8s 蠕变 ~2e-4 rad) vs '
-                 '重力补偿伺服(0); 仓库 0.024–0.035 rad 记录属未驱动自由下坠态; '
+         caption='零目标保持对照: 纯速度环(马达比例锁定, 0.8 s 蠕变至多 2×10⁻⁴ rad) vs '
+                 '重力补偿伺服(低于 1×10⁻⁶ rad); '
                  '纵轴为相对初始位形位移 Δq(×10⁻⁴ rad)', tex_width=r'\textwidth')
 
 
