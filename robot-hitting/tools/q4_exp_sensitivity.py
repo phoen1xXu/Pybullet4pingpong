@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, 'archives', 'arch_v1_single_arm'))
 import q4_common as c5
 from src.config import PhysicsConstants
 
-OUT = os.path.join(ROOT, 'data', 'q5')
+OUT = os.path.join(ROOT, 'data', 'q4')
 os.makedirs(OUT, exist_ok=True)
 RNG = np.random.default_rng(1)
 LEVELS = np.array([-0.2, -0.1, 0.1, 0.2])   # 相对扰动

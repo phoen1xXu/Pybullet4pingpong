@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, 'archives', 'arch_v1_single_arm'))
 import q4_common as c5
 from src.config import PhysicsConstants
 
-OUT = os.path.join(ROOT, 'data', 'q5')
+OUT = os.path.join(ROOT, 'data', 'q4')
 os.makedirs(OUT, exist_ok=True)
 RNG = np.random.default_rng(0)
 SIGMA_P = np.array([0.0, 1.0, 2.0, 5.0, 10.0]) * 1e-3   # m

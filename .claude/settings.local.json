@@ -16,7 +16,11 @@
       "Bash(/e/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe -c 'import numpy; print\\('\\\\''numpy'\\\\'', numpy.__version__\\)')",
       "Bash(/e/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe -c 'import open3d; print\\('\\\\''open3d'\\\\'', open3d.__version__\\)')",
       "Bash(./.venv311/Scripts/python.exe tools/state_publisher.py --selftest)",
-      "Bash(./.venv311/Scripts/python.exe \"C:\\\\Users\\\\Phoenix\\\\AppData\\\\Local\\\\Temp\\\\pp_diag.py\")"
+      "Bash(./.venv311/Scripts/python.exe \"C:\\\\Users\\\\Phoenix\\\\AppData\\\\Local\\\\Temp\\\\pp_diag.py\")",
+      "Bash(PYTHONIOENCODING=utf-8 .venv311/Scripts/python.exe tools/q2_exp_ik.py)",
+      "Bash(PYTHONIOENCODING=utf-8 .venv311/Scripts/python.exe tools/q4_exp_integrators.py)",
+      "Bash(echo \"EXIT=$?\")",
+      "Read(//tmp/**)"
     ]
   }
 }

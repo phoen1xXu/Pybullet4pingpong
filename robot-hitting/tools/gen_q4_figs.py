@@ -316,11 +316,11 @@ def fig52():
     bars(axes[1], ['bw_cur_dt240', 'bw_impA_dt240', 'bw_impAB_dt240'])
     figstyle.panel(axes[0], 'a')
     figstyle.panel(axes[1], 'b')
-    axes[0].set_title('首落点误差(比对参照系偏差下界)', fontsize=8)
+    axes[0].set_title('首落点误差(数值方案偏差下界)', fontsize=8)
     axes[1].set_title('弹跳后 0.25 s 轨迹误差(改进作用段)', fontsize=8)
     save(fig, 'fig_5-2_improve',
          caption='触台处理改进前后误差对比(dt=1/240, 柱为中位数, 标注为 95 分位): '
-                 '(a) 首落点误差与弹跳律无关, 构成比对参照系偏差下界; (b) 弹跳后轨迹误差为改进作用段')
+                 '(a) 首落点误差与弹跳律无关, 构成数值方案偏差下界; (b) 弹跳后轨迹误差为改进作用段')
 
 
 def fig53():
@@ -353,11 +353,11 @@ def fig53():
     ax.set_ylabel('落点误差中位数 (mm)')
     ax.set_xscale('log')
     ax.axhline(14, color='gray', ls='--', lw=0.7)
-    ax.text(0.12, 15.2, '比对参照系偏差下界≈14 mm', fontsize=6, color='gray')
+    ax.text(0.12, 15.2, '数值方案偏差下界≈14 mm', fontsize=6, color='gray')
     ax.set_ylim(5, 205)
     save(fig, 'fig_5-3_cost',
          caption='积分器耗时对误差的性价比扫描(对数横轴, dt 档位值见表 5-3): 三条步长扫描'
-                 '轨迹与 RKF45 自适应容差档, 灰色虚线为比对参照系偏差下界, 自适应路线被成本曲线排除')
+                 '轨迹与 RKF45 自适应容差档, 灰色虚线为数值方案偏差下界, 自适应路线被成本曲线排除')
 
 
 def fig61():
@@ -471,7 +471,7 @@ def fig82():
         figstyle.panel(ax, tag)
     save(fig, 'fig_8-2_noise',
          caption='观测噪声对落点误差的传播(200 发 × 5 噪声实现): (a) 位置噪声 5 mm 内基本淹没在'
-                 '比对参照系偏差下界下, 10 mm 抬升 38%%; (b) 速度噪声 0.05 m/s 即翻倍, 速度分量为精度敏感端')
+                 '数值方案偏差下界下, 10 mm 抬升 38%%; (b) 速度噪声 0.05 m/s 即翻倍, 速度分量为精度敏感端')
 
 
 def main():
