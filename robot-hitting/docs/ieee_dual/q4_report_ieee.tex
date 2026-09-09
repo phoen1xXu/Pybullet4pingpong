@@ -38,7 +38,7 @@
 \setlength{\@fpsep}{8pt}
 \setlength{\@fpbot}{0pt plus 1fil}
 \setlength{\@dblfptop}{0pt}
-\setlength{\@dblfpsep}{8pt}
+\setlength{\@dblfpsep}{5pt}
 \setlength{\@dblfpbot}{0pt plus 1fil}
 \makeatother
 
@@ -46,8 +46,7 @@
 
 \title{第四次季度报告\\ {\Large ——乒乓球轨迹预测：模型选型、参数敏感性与误差归因}}
 
-\author{\IEEEauthorblockN{徐子鹏、方欣然、娄琮、李政利、盛昕}
-\IEEEauthorblockA{PyBullet 仿真与强化学习主线}}
+\author{\IEEEauthorblockN{徐子鹏、方欣然、娄琮、李政利、盛昕}}
 
 \maketitle
 
@@ -142,14 +141,14 @@ v'_n = -e\,v_n,\quad v'_t = \kappa\,v_t
 \end{figure}
 
 \subsection{能量损失：多弹跳衰减链}
-高度比与恢复系数平方关系 $h'/h = e^2$ 在单次落高实验外，还可以用一条连续弹跳链整体验证。实验场景见图~\ref{fig:scene}：竖直落球（起点高 1.2 米、$y=-0.5$ 避开球网线、无初速），仿真 1/240 秒连弹，记录每次飞行的峰值高度；理论衰减线两条：$e=0.953$（落高法实测）与 $e=0.90$（预测器现行取值）。
+高度比与恢复系数平方关系 $h'/h = e^2$ 在单次落高实验外，还可以用一条连续弹跳链整体验证。实验场景与实测高度轨迹见图~\ref{fig:scene}：竖直落球（起点高 1.2 米、$y=-0.5$ 避开球网线、无初速），仿真 1/240 秒连弹，记录每次飞行的峰值高度；理论衰减线两条：$e=0.953$（落高法实测）与 $e=0.90$（预测器现行取值）。
 
 图~\ref{fig:decay} 给出实测 10 段飞行峰值链 [1.20, 1.087, 0.996, 0.931, 0.90, 0.871, 0.849, 0.838, 0.81, 0.806] 对两条理论线：实测链的衰减比 $e=0.953$ 线略缓、远缓于 $e=0.90$ 线。由相邻峰值比反测 $e = \sqrt{h_{n+1}/h_n}$，中位 0.983、首段 0.952，与落高法 0.953 在首段交叉吻合；序列呈现 $e$ 随速度下降而升高（1.087$\to$0.806 链上从 0.95 缓升到 0.99），是有效恢复系数速度依赖性在单链内的直接表现。预测器常数取值 0.90 在本链条的低速段低估回弹高度：能量损耗率 $1-0.90^2 = 19\%$ 对本链条低速段 $1-0.953^2 \approx 9.2\%$，约为两倍。该低估是常数化近似对恢复系数速度依赖性的偏离：常数 0.90 对应实测曲线的中速段而本链条位于低速段（\ref{sec:anchor}~节）；第~\ref{sec:tuning}~章在任务速度带内重标定得 $e=0.895$、弹跳后窗误差降低 29\%，全带剩余偏差为已知简化（第~\ref{sec:concl}~章参数取值说明）。
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig_bounce_scene.png}
-\caption{多弹跳衰减链实验场景（PyBullet 仿真渲染）：竖直落球自 1.2 米高度无初速下落，三格依次为下落中、首次弹起顶点与第二次弹起顶点，相邻峰值高度之比给出恢复系数。}
+\includegraphics[width=0.95\columnwidth]{fig_bounce_scene.png}
+\caption{多弹跳衰减链实验场景与实测轨迹：上排为竖直落球实验的三格场景（下落中、首次弹起顶点与第二次弹起顶点），下排为实测高度时间轨迹（实线）与理论峰值衰减对照（虚线，$h_n = h_0 e^{2n}$，由 $e=\sqrt{h_{n+1}/h_n}$ 推得），(a)(b)(c) 标记与上排三格时刻对应。}
 \label{fig:scene}
 \end{figure}
 

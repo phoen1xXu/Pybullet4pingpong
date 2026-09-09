@@ -198,13 +198,14 @@ def fig41():
 
 
 def fig_bounce_scene():
-    """图 4-2 多弹跳衰减链实验场景: PyBullet 渲染三格(复用 q4_exp_bounce_scene)。"""
+    """图 4-2 多弹跳衰减链实验场景+实测轨迹: PyBullet 三格与高度时间曲线
+    (复用 q4_exp_bounce_scene, 曲线为同参数复跑的实测轨迹)。"""
     import q4_exp_bounce_scene
     q4_exp_bounce_scene.main()
     CAPTIONS['fig_bounce_scene'] = (
-        '多弹跳衰减链实验场景(PyBullet 仿真渲染): 竖直落球自 1.2 m 高度无初速下落, '
-        '三格依次为下落中、首次弹起顶点与第二次弹起顶点, '
-        '相邻峰值高度之比给出恢复系数(e1=0.952, e2=0.957)')
+        '多弹跳衰减链实验场景与实测轨迹: 上排 PyBullet 渲染三格(下落中/首弹顶点/次弹顶点), '
+        '下排实测高度时间轨迹(实线)与理论峰值衰减对照(虚线, h_n=h_0·e^{2n}, '
+        '由 e=√(h_{n+1}/h_n) 推得), (a)(b)(c) 标记对应上排三格时刻')
 
 
 def fig42():
