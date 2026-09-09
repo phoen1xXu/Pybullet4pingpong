@@ -48,7 +48,9 @@ LATEX_SPECIALS = {
 FIG_FULL = ('fig_2-1_path.png', 'fig_3-1_scene.png', 'fig_4-1_aero.png',
             'fig_4-3_combo.png', 'fig_5-1_fsm.png', 'fig_5-2_referee.png',
             'fig_6-1_dataflow.png', 'fig_6-2_latency.png',
-            'fig_7-1_smoke.png', 'fig_8-1_boundary.png', 'fig_9-1_arch.png')
+            'fig_7-1_smoke.png', 'fig_8-1_boundary.png', 'fig_9-1_arch.png',
+            'fig_calib_scenes.png', 'fig_bounce_mech.png',
+            'fig_boundary_scene.png')
 FIG_NARROW = ('fig_3-2_frame.png', 'fig_4-2_eff.png', 'fig_4-4_oblique.png',
               'fig_5-3_serve.png', 'fig_5-4_sigma.png')
 FIG_WIDTHS = {n: '100%' for n in FIG_FULL}
