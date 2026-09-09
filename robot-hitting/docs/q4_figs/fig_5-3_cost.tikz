@@ -10,6 +10,15 @@
 
 \begin{axis}[
 height=0.857\textwidth,
+legend cell align={left},
+legend style={
+  fill opacity=0.92,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.97)},
+  anchor=north west,
+  draw=lightgray
+},
 log basis x={10},
 tick align=outside,
 tick pos=left,
@@ -20,14 +29,6 @@ xmajorgrids,
 xmin=0.111515204084728, xmax=395.196305620188,
 xmode=log,
 xtick style={color=black},
-xtick={0.1,1,10,100,1000},
-xticklabels={
-  $\mathrm{10^{-1}}$,
-  $\mathrm{10^{0}}$,
-  $\mathrm{10^{1}}$,
-  $\mathrm{10^{2}}$,
-  $\mathrm{10^{3}}$
-},
 y grid style={darkgrey176},
 ylabel={落点误差中位数 (mm)},
 ymajorgrids,
@@ -42,6 +43,7 @@ table {%
 1.29077429999961 23.5253695478141
 2.29731449999963 18.6932843525958
 };
+\addlegendentry{欧拉}
 \addplot [orange2301590, mark=*, mark size=1.5, mark options={solid}]
 table {%
 0.270297000000028 12.8300046965398
@@ -50,6 +52,7 @@ table {%
 1.68865869999991 13.8464340718895
 3.23614670000006 13.8527092104852
 };
+\addlegendentry{显式中点}
 \addplot [darkcyan0158115, mark=*, mark size=1.5, mark options={solid}]
 table {%
 0.410334700000021 13.1600641008624
@@ -58,62 +61,60 @@ table {%
 3.57704979999926 13.8514119672492
 7.13080929999978 13.8539545619581
 };
+\addlegendentry{RK4(现行)}
 \addplot [chocolate213940, dashed, mark=square*, mark size=2.25, mark options={solid}]
 table {%
 10.7172283999998 187.467586286017
 48.3957860999999 128.160044077163
 272.5667846 31.8617059987934
 };
-\addplot [line width=0.28pt, grey, dashed]
+\addlegendentry{RKF45(自适应)}
+\addplot [line width=0.28pt, grey, dashed, forget plot]
 table {%
 0.111515204084728 14
 395.196305620188 14
 };
-\draw (axis cs:2.29731449999963,18.6932843525958) ++(4pt,3pt) node[
-  scale=0.325,
-  anchor=base west,
-  text=darkcyan0114178,
-  rotate=0.0
-]{欧拉};
-\draw (axis cs:3.23614670000006,13.8527092104852) ++(4pt,3pt) node[
-  scale=0.325,
-  anchor=base west,
-  text=orange2301590,
-  rotate=0.0
-]{显式中点};
-\draw (axis cs:7.13080929999978,13.8539545619581) ++(4pt,12pt) node[
-  scale=0.325,
-  anchor=base west,
-  text=darkcyan0158115,
-  rotate=0.0
-]{RK4(现行)};
-\draw (axis cs:10.7172283999998,187.467586286017) ++(-7pt,-3pt) node[
+\draw (axis cs:10.7172283999998,187.467586286017) ++(5pt,4pt) node[
   scale=0.3,
-  anchor=base east,
+  fill=white,
+  draw=none,
+  line width=0.4pt,
+  inner sep=1.7pt,
+  fill opacity=0.85,
+  anchor=base west,
   text=chocolate213940,
   rotate=0.0
 ]{tol=1e-02};
-\draw (axis cs:48.3957860999999,128.160044077163) ++(-7pt,-3pt) node[
+\draw (axis cs:48.3957860999999,128.160044077163) ++(5pt,4pt) node[
   scale=0.3,
-  anchor=base east,
+  fill=white,
+  draw=none,
+  line width=0.4pt,
+  inner sep=1.7pt,
+  fill opacity=0.85,
+  anchor=base west,
   text=chocolate213940,
   rotate=0.0
 ]{tol=1e-03};
-\draw (axis cs:272.5667846,31.8617059987934) ++(-7pt,-3pt) node[
+\draw (axis cs:272.5667846,31.8617059987934) ++(-8pt,-2pt) node[
   scale=0.3,
+  fill=white,
+  draw=none,
+  line width=0.4pt,
+  inner sep=1.7pt,
+  fill opacity=0.85,
   anchor=base east,
   text=chocolate213940,
   rotate=0.0
 ]{tol=1e-04};
-\draw (axis cs:272.5667846,31.8617059987934) ++(-4pt,6pt) node[
-  scale=0.325,
-  anchor=base east,
-  text=chocolate213940,
-  rotate=0.0
-]{RKF45(自适应)};
-\draw (axis cs:0.12,15.2) node[
+\draw (axis cs:60,21) node[
   scale=0.3,
-  anchor=base west,
+  fill=white,
+  draw=none,
+  line width=0.4pt,
+  inner sep=1.7pt,
+  fill opacity=0.85,
+  anchor=south,
   text=grey,
   rotate=0.0
 ]{方案间偏差下界≈14 mm};

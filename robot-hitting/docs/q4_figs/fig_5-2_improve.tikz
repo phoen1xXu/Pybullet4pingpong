@@ -65,19 +65,19 @@ table {%
 table {%
 2 17.1563132142324
 };
-\draw (axis cs:0,16.6362076663606) node[
+\draw (axis cs:0,18.279264050056) node[
   scale=0.325,
   anchor=base,
   text=black,
   rotate=0.0
 ]{17};
-\draw (axis cs:1,16.6362076663606) node[
+\draw (axis cs:1,18.279264050056) node[
   scale=0.325,
   anchor=base,
   text=black,
   rotate=0.0
 ]{17};
-\draw (axis cs:2,16.647480311162) node[
+\draw (axis cs:2,18.2719490482734) node[
   scale=0.325,
   anchor=base,
   text=black,
@@ -147,19 +147,19 @@ table {%
 table {%
 2 25.7464573658846
 };
-\draw (axis cs:0,25.111375713356) node[
+\draw (axis cs:0,30.2811206239601) node[
   scale=0.325,
   anchor=base,
   text=black,
   rotate=0.0
 ]{28};
-\draw (axis cs:1,23.0591012028779) node[
+\draw (axis cs:1,27.4942193011611) node[
   scale=0.325,
   anchor=base,
   text=black,
   rotate=0.0
 ]{26};
-\draw (axis cs:2,23.1174365991417) node[
+\draw (axis cs:2,27.5946008781451) node[
   scale=0.325,
   anchor=base,
   text=black,

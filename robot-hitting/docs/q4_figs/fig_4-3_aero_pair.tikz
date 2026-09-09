@@ -11,7 +11,15 @@
 \nextgroupplot[
 height=0.349\textwidth,
 legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=none},
+legend columns=2,
+legend style={
+  fill opacity=0.92,
+  draw opacity=1,
+  text opacity=1,
+  at={(0,1.02)},
+  anchor=south west,
+  draw=lightgray
+},
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -607,13 +615,18 @@ table {%
 table {%
 -0.831404884316537 0.78
 };
-\draw[->,draw=chocolate213940] (axis cs:-0.831404884316537,0.84) -- (axis cs:-0.5496444443837,0.8);
-\draw (axis cs:-0.690524664350119,0.87) node[
+\draw (axis cs:1.15,0.845) node[
   scale=0.325,
-  anchor=base,
+  fill=white,
+  draw=none,
+  line width=0.4pt,
+  inner sep=2.3pt,
+  fill opacity=0.9,
   text=chocolate213940,
-  rotate=0.0
-]{风阻致落点偏移 28.2 cm};
+  rotate=0.0,
+  align=center
+]{风阻致落点偏移
+28.2 cm};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,
   anchor=south west,
@@ -657,11 +670,16 @@ ytick style={color=black}
 \draw[draw=none,fill=darkcyan0114178,fill opacity=0.75] (axis cs:295.770892377071,0) rectangle (axis cs:307.841720453319,2);
 \addplot [chocolate213940, dashed]
 table {%
-164.645571582021 -4.44089209850063e-16
+164.645571582021 0
 164.645571582021 11.55
 };
 \draw (axis cs:169.645571582021,10.395) node[
   scale=0.325,
+  fill=white,
+  draw=none,
+  line width=0.4pt,
+  inner sep=1.5pt,
+  fill opacity=0.85,
   anchor=base west,
   text=chocolate213940,
   rotate=0.0

@@ -61,6 +61,16 @@ def despine(ax):
     ax.spines['right'].set_visible(False)
 
 
+def legend(ax, **kw):
+    """白底图例: 图例叠在数据区时不透柱体/曲线(审计 F 类伪阳性处置, §2.2)。"""
+    kw.setdefault('frameon', True)
+    kw.setdefault('facecolor', 'white')
+    kw.setdefault('framealpha', 0.92)
+    kw.setdefault('edgecolor', '0.75')
+    kw.setdefault('fancybox', False)
+    return ax.legend(**kw)
+
+
 # ---------------------------------------------------------------------------
 # 架构图/流程图工具箱(顶刊风格, §2.9): 语义色注册表 + 盒 + 正交箭头
 # ---------------------------------------------------------------------------

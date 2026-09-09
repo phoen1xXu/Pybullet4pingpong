@@ -12,12 +12,12 @@
 height=0.349\textwidth,
 legend cell align={left},
 legend style={
-  fill opacity=0.8,
+  fill opacity=0.92,
   draw opacity=1,
   text opacity=1,
   at={(0.03,0.03)},
   anchor=south west,
-  draw=none
+  draw=lightgray
 },
 tick align=outside,
 tick pos=left,
@@ -84,12 +84,12 @@ table {%
 height=0.349\textwidth,
 legend cell align={left},
 legend style={
-  fill opacity=0.8,
+  fill opacity=0.92,
   draw opacity=1,
   text opacity=1,
   at={(0.97,0.03)},
   anchor=south east,
-  draw=none
+  draw=lightgray
 },
 tick align=outside,
 tick pos=left,
@@ -100,7 +100,7 @@ xmajorgrids,
 xmin=0.6, xmax=9.4,
 xtick style={color=black},
 y grid style={darkgrey176},
-ylabel={反测 e = $\sqrt{h_{n+1}/h_n}$},
+ylabel={反测恢复系数 e},
 ymajorgrids,
 ymin=0.9, ymax=1.02,
 ytick style={color=black}

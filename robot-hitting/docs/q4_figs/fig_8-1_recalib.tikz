@@ -9,7 +9,7 @@
 \nextgroupplot[
 height=0.335\textwidth,
 legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=none},
+legend style={fill opacity=0.92, draw opacity=1, text opacity=1, draw=lightgray},
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -80,12 +80,18 @@ table {%
 10.7144869878934 0
 10.7144869878934 91.35
 };
-\draw (axis cs:0.97,0.74) node[
-  scale=0.35,
-  anchor=base east,
-  text=black,
+\draw (axis cs:15.1415435461866,1.02) node[
+  scale=0.34,
+  anchor=south,
+  text=darkcyan0114178,
   rotate=0.0
-]{中位 15.1 → 10.7 mm};
+]{15.1};
+\draw (axis cs:10.7144869878934,1.02) node[
+  scale=0.34,
+  anchor=south,
+  text=darkcyan0158115,
+  rotate=0.0
+]{10.7};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,
   anchor=south west,

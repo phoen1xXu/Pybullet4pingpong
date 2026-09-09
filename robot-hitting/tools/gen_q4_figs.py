@@ -16,6 +16,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import matplotlib.transforms as mtransforms
 
 import tikz_compat  # noqa: F401  必须先于 tikzplotlib import
 import tikzplotlib
@@ -222,7 +223,7 @@ def fig42():
             label='理论衰减线 e=%.2f(预测器现行)' % m['e_ref_pred'])
     ax.set_xlabel('飞行序号(0=下落段)')
     ax.set_ylabel('飞行峰值高度 (m)')
-    ax.legend(fontsize=6.2, loc='lower left')
+    figstyle.legend(ax, fontsize=6.2, loc='lower left')
     figstyle.panel(ax, 'a')
     ax = axes[1]
     er = m['e_ratio']
@@ -230,9 +231,9 @@ def fig42():
     ax.axhline(m['e_ref_meas'], color=GREEN, ls='--', lw=1.0,
                label='落高法 e=%.3f' % m['e_ref_meas'])
     ax.set_xlabel('弹跳序号')
-    ax.set_ylabel('反测 e = $\\sqrt{h_{n+1}/h_n}$')
+    ax.set_ylabel('反测恢复系数 e')
     ax.set_ylim(0.90, 1.02)
-    ax.legend(fontsize=6.2, loc='lower right')
+    figstyle.legend(ax, fontsize=6.2, loc='lower right')
     figstyle.panel(ax, 'b')
     save(fig, 'fig_4-2_decay',
          caption='竖直落球连弹(起点高 1.2 m)峰值高度衰减与理论衰减线对比, 横轴为飞行序号(0 为初始下落段); '
@@ -254,21 +255,24 @@ def fig43():
     ax.plot([l_on[1]], [0.78], 'o', color=BLUE, ms=4)
     ax.plot([l_off[1]], [0.78], 'o', color=ORANGE, ms=4)
     dx = l_off[1] - l_on[1]
-    ax.annotate('', xy=(l_on[1], 0.80), xytext=(l_off[1], 0.84),
-                arrowprops=dict(arrowstyle='->', color=RED, lw=1.0))
-    ax.text((l_on[1] + l_off[1]) / 2, 0.87, '风阻致落点偏移 %.1f cm' % (abs(dx) * 100),
-            ha='center', fontsize=6.5, color=RED)
+    # 偏移标注放左下空白区(曲线下降通道与格线位置之外, 右移避开 y 轴脊线), 白底隔离
+    ax.text(1.15, 0.845, '风阻致落点偏移\n%.1f cm' % (abs(dx) * 100),
+            ha='center', va='center', fontsize=6.5, color=RED, linespacing=1.4,
+            bbox=dict(facecolor='white', edgecolor='none', alpha=0.9, pad=1.5))
     ax.set_xlabel('y (m)')
     ax.set_ylabel('z (m)')
     ax.set_xlim(1.6, -1.0)
-    ax.legend(fontsize=6.2, loc='upper right')
+    # 图例横排置于轴上方: 右上角压橙色下降段(数据遮挡), 轴内无处可放
+    figstyle.legend(ax, fontsize=6.2, loc='lower left', bbox_to_anchor=(0, 1.02),
+                    ncol=2, columnspacing=0.9, handlelength=1.6)
     figstyle.panel(ax, 'a')
     ax2 = axes[1]
     off = m['off'] * 1000
     ax2.hist(off, bins=18, color=BLUE, alpha=0.75)
     ax2.axvline(np.median(off), color=RED, ls='--', lw=1.0)
     ax2.text(np.median(off) + 5, ax2.get_ylim()[1] * 0.9,
-             '中位 %.0f mm' % np.median(off), fontsize=6.5, color=RED)
+             '中位 %.0f mm' % np.median(off), fontsize=6.5, color=RED,
+             bbox=dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1.0))
     ax2.set_xlabel('反解目标落点与实际落点偏差 (mm)')
     ax2.set_ylabel('发球数')
     figstyle.panel(ax2, 'b')
@@ -286,14 +290,16 @@ def fig51():
                ('RK4(现行)', m['order3d'][2], GREEN)]
     fig, ax = plt.subplots(figsize=(COL_W, 2.9))
     for nm, err, col in methods:
-        ax.loglog(1 / dt, err, 'o-', color=col, lw=1.1, ms=3.5, label=nm)
         sl = -np.polyfit(np.log10(1 / dt), np.log10(err), 1)[0]
-        ax.text(1 / dt[2], err[2] * 1.7, '实测阶 %.2f' % sl, fontsize=6.5, color=col)
+        ax.loglog(1 / dt, err, 'o-', color=col, lw=1.1, ms=3.5,
+                  label='%s(实测阶 %.1f)' % (nm, sl))
     ax.set_xticks([30, 60, 120, 240, 480], ['30', '60', '120', '240', '480'])
+    # 对数轴刻度改明文, 灭 mathtext 上标(设计值 0.7x 缩后跌破 5pt 地板)
+    ax.set_yticks([10, 100], ['10', '100'])
     ax.minorticks_off()
     ax.set_xlabel('积分步长倒数 (1/s)')
     ax.set_ylabel('0.5 s 飞行端点位置误差 (m)')
-    ax.legend(fontsize=6.2, loc='lower left')
+    figstyle.legend(ax, fontsize=6.2, loc='upper right')
     save(fig, 'fig_5-1_order',
          caption='三种积分器收敛阶双对数图(RK4@1e-4 步长为参考解), 实测阶与理论阶 1/2/4 一致')
 
@@ -311,10 +317,11 @@ def fig52():
             p95.append(np.percentile(s, 95) * 1000)
         xpos = np.arange(3)
         ax.bar(xpos, med, 0.5, color=[BLUE, ORANGE, GREEN])
+        ytop = max(p95) * 1.3  # 与 ylim 一致, 标注放须线帽顶上方, 不压须线
         for i, (me, p9) in enumerate(zip(med, p95)):
             ax.errorbar(i, me, yerr=[[me * 0.01], [max(p9 - me, 0.1)]], ecolor='k',
                         elinewidth=0.8, capsize=2.5, fmt='none')
-            ax.text(i, me + (p9 - me) * 0.72 + 0.4, '%.0f' % p9, ha='center',
+            ax.text(i, p9 + ytop * 0.05, '%.0f' % p9, ha='center',
                     fontsize=6.5, color='k')
         ax.set_xticks(xpos)
         ax.set_xticklabels(names)
@@ -342,29 +349,33 @@ def fig53():
     sets = m['timing_set']
     sec, err = m['timing_sec'], m['timing_err'] * 1000
     fig, ax = plt.subplots(figsize=(COL_W, 3.0))
-    # 线尾方法名标注: (终点偏移 dx, dy, 对齐)
-    lab_pos = {'euler': (4, 3, 'left'), 'mid': (4, 3, 'left'), 'rk4': (4, 12, 'left')}
+    # 方法名入图例(左上空白区): 三方法端点在偏差下界附近几乎重合, 线尾标注必互撞
+    _wb = dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1.0)
     for meth, col, lab in (('euler', BLUE, '欧拉'), ('mid', ORANGE, '显式中点'),
                            ('rk4', GREEN, 'RK4(现行)')):
         sel = np.where(names == meth)[0]
-        ax.plot(sec[sel], err[sel], 'o-', color=col, ms=3, lw=1.0)
-        dx, dy, ha = lab_pos[meth]
-        ax.annotate(lab, (sec[sel[-1]], err[sel[-1]]), fontsize=6.5, color=col,
-                    textcoords='offset points', xytext=(dx, dy), ha=ha)
+        ax.plot(sec[sel], err[sel], 'o-', color=col, ms=3, lw=1.0, label=lab)
     sel = np.where(names == 'rkf45')[0]
-    ax.plot(sec[sel], err[sel], 's--', color=RED, ms=4.5, lw=1.0)
-    for i in sel:
+    ax.plot(sec[sel], err[sel], 's--', color=RED, ms=4.5, lw=1.0,
+            label='RKF45(自适应)')
+    # tol 档标注: 末点(最低)放点左侧同高, 其余放右上(入线来自左上, 右侧净空)
+    for j, i in enumerate(sel):
+        last = j == len(sel) - 1
         ax.annotate('tol=%.0e' % sets[i], (sec[i], err[i]), fontsize=6,
-                    color=RED, textcoords='offset points', xytext=(-7, -3),
-                    ha='right')
-    ax.annotate('RKF45(自适应)', (float(sec[sel[-1]]), float(err[sel[-1]])),
-                fontsize=6.5, color=RED, textcoords='offset points',
-                xytext=(-4, 6), ha='right')
+                    color=RED, textcoords='offset points',
+                    xytext=(-8, -2) if last else (5, 4),
+                    ha='right' if last else 'left', bbox=_wb)
+    figstyle.legend(ax, fontsize=6.2, loc='upper left')
     ax.set_xlabel('400 发总耗时 (s)')
     ax.set_ylabel('落点误差中位数 (mm)')
     ax.set_xscale('log')
+    # 对数轴刻度改明文, 灭 mathtext 上标(设计值 0.7x 缩后跌破 5pt 地板)
+    ax.set_xticks([1, 10, 100], ['1', '10', '100'])
+    ax.minorticks_off()
     ax.axhline(14, color='gray', ls='--', lw=0.7)
-    ax.text(0.12, 15.2, '方案间偏差下界≈14 mm', fontsize=6, color='gray')
+    # 下界文字放右端净空区, 与虚线留足字号间隙
+    ax.text(60, 21, '方案间偏差下界≈14 mm', fontsize=6, color='gray',
+            ha='center', va='bottom', bbox=_wb)
     ax.set_ylim(5, 205)
     save(fig, 'fig_5-3_cost',
          caption='积分器耗时对误差的性价比扫描(对数横轴, dt 档位值见表 5-3): 三条步长扫描'
@@ -376,7 +387,7 @@ def fig61():
     m = load('sensitivity.npz')
     lev = m['levels'] * 100
     fig, axes = plt.subplots(2, 2, figsize=(FULL_W, 2.9))
-    pairs = [(axes[0, 0], lev, m['dl_beta'] * 1000, 'β(风阻 $C_D$)—首落点指标', m['S_beta']),
+    pairs = [(axes[0, 0], lev, m['dl_beta'] * 1000, 'β(风阻)—首落点指标', m['S_beta']),
              (axes[0, 1], lev, m['dl2_e'] * 1000, '台面恢复系数 e—第二落点指标', m['S_e']),
              (axes[1, 0], lev, m['dl2_kappa'] * 1000, '切向保留系数 κ—第二落点指标', m['S_kappa'])]
     for ax, lv, yy, title, sv in pairs:
@@ -437,11 +448,15 @@ def fig81():
             label='重标定 e=%.3f/κ=%.3f' % (m['e_med'], m['kappa_med']))
     ax.axvline(np.median(a), color=BLUE, ls='--', lw=0.9)
     ax.axvline(np.median(b), color=GREEN, ls='--', lw=0.9)
-    ax.text(0.97, 0.74, '中位 %.1f → %.1f mm' % (np.median(a), np.median(b)),
-            transform=ax.transAxes, ha='right', fontsize=7)
+    # 中位数字挂轴顶外侧、与各自虚线同色对位, 不占柱体与图例区
+    tr = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
+    ax.text(np.median(a), 1.02, '%.1f' % np.median(a), transform=tr,
+            color=BLUE, ha='center', va='bottom', fontsize=6.8)
+    ax.text(np.median(b), 1.02, '%.1f' % np.median(b), transform=tr,
+            color=GREEN, ha='center', va='bottom', fontsize=6.8)
     ax.set_xlabel('弹跳后 0.25 s 轨迹误差 (mm)')
     ax.set_ylabel('发球数')
-    ax.legend(fontsize=6.2, loc='upper right')
+    figstyle.legend(ax, fontsize=6.2, loc='upper right')
     figstyle.panel(ax, 'a')
     ax = axes[1]
     ax.axis('off')
@@ -471,14 +486,14 @@ def fig82():
     fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.3))
     for ax, xvec, mean, p95, xlab, tag in (
             (axes[0], m['sigma_p'] * 1000, m['err_p_mean'] * 1000, m['err_p_p95'] * 1000,
-             '位置噪声 $\\sigma_p$ (mm)', 'a'),
+             '位置噪声标准差 (mm)', 'a'),
             (axes[1], m['sigma_v'] * 1000, m['err_v_mean'] * 1000, m['err_v_p95'] * 1000,
-             '速度噪声 $\\sigma_v$ (mm/s)', 'b')):
+             '速度噪声标准差 (mm/s)', 'b')):
         ax.plot(xvec, mean, 'o-', color=BLUE, ms=3, lw=1.1, label='均值')
         ax.plot(xvec, p95, 's--', color=RED, ms=3, lw=1.0, label='95 分位')
         ax.set_xlabel(xlab)
         ax.set_ylabel('落点误差 (mm)')
-        ax.legend(fontsize=6.2, loc='upper left')
+        figstyle.legend(ax, fontsize=7, loc='upper left')
         figstyle.panel(ax, tag)
     save(fig, 'fig_8-2_noise',
          caption='观测噪声对落点误差的传播(200 发 × 5 噪声实现): (a) 位置噪声 5 mm 内基本淹没在'
