@@ -5,7 +5,8 @@
     - 被动静止(全零位姿): 触球率(记录 0% — 可达域外对照组);
     - 随机策略(INIT, a~U(-1,1)^8): 步数分布/结局分布/触球率(SPEC 记录 ~45 步)。
 (b) 域随机化弹跳前后对照: 同一固定发球, 世界A=URDF 原值(无任何动力学覆盖,
-    球 3.31g/rest 0 语义), 世界B=现行(球 2.7g+rest 1.0+台 rest 1.0+风阻),
+    球 3.31g/rest 0 语义), 世界C=论文调优(球/台 rest 0.9, [1]附录J表VIII),
+    世界B=现行(球 2.7g+rest 1.0+台 rest 1.0+风阻),
     各自首次触台后球心 z 峰值(相对台面)——复现仓库"0.02→0.58 m"记录。
 (c) 延迟读回: env(latency=True, 无机器人, 固定 seed)跑 30 步, 实测观测读回
     延迟 δ* = argmin|obs(t) − 真值(t−δ)| 与采样 τ_ball 对账。
@@ -88,14 +89,19 @@ def bounce_peak():
     table = p.loadURDF(TABLE_URDF, basePosition=[0, 0, 0], useFixedBase=True,
                        physicsClientId=cid)
     peaks = {}
-    for tag, ball_dyn, table_fixed in [('urdf_default', False, False),
-                                       ('current', True, True)]:
+    # paper_tuned = 论文调优基线([1] 附录 J 表 VIII Tuned 列): 球/台恢复系数 0.9
+    # (拍面 0.7 不参与首弹), 其余动力学与现行一致, 用于 §4.2 取值论证的对照世界
+    for tag, ball_dyn, table_fixed, rest in [
+            ('urdf_default', False, False, None),
+            ('paper_tuned', True, True, 0.9),
+            ('current', True, True, 1.0)]:
         tn = {p.getJointInfo(table, i)[12].decode(): i
               for i in range(p.getNumJoints(table))}
         tlinks = {i for nm, i in tn.items() if nm.startswith('table_link')}
         if table_fixed:
             for ln in tlinks:
-                p.changeDynamics(table, ln, **TABLE_FIXED, physicsClientId=cid)
+                p.changeDynamics(table, ln, **{**TABLE_FIXED, 'restitution': rest},
+                                 physicsClientId=cid)
         bid = p.loadURDF(BALL_URDF,
                          basePosition=[SERVE['start'][0], SERVE['start'][1],
                                        0.76 + SERVE['start'][2]],
@@ -103,7 +109,8 @@ def bounce_peak():
         p.resetBaseVelocity(bid, SERVE['vel'].tolist(), [0, 0, 0],
                             physicsClientId=cid)
         if ball_dyn:
-            p.changeDynamics(bid, -1, **BALL_DYNAMICS, physicsClientId=cid)
+            p.changeDynamics(bid, -1, **{**BALL_DYNAMICS, 'restitution': rest},
+                             physicsClientId=cid)
             p.changeDynamics(bid, -1, ccdSweptSphereRadius=0.02,
                              physicsClientId=cid)
         zmax, hit = 0.0, False

@@ -227,9 +227,11 @@ def fig42():
     ax.semilogx(tt['V'], tt['e'], 's-', color=GREEN, ms=3, lw=1.2,
                 label='球-台面(rest 1.0×1.0)')
     sc = m['scan'].item()
-    ax.axhline(sc['paddle'][2, 2], color=BLUE, ls='--', lw=0.8)
-    ax.axhline(sc['table'][2, 2], color=GREEN, ls='--', lw=0.8,
-               label='论文调优值等效: 台 0.766 / 拍 0.815')
+    # 论文调优基线([1] 附录 J 表 VIII): 台 0.9×球 0.9 -> 实测格 [2,2]=0.766;
+    # 拍 0.7×球 0.9 -> 实测格 [0,2]=0.639(五轮评审更正: 原误取拍 [2,2]=0.815)
+    ax.axhline(sc['table'][2, 2], color=GREEN, ls='--', lw=0.8)
+    ax.axhline(sc['paddle'][0, 2], color=BLUE, ls='--', lw=0.8,
+               label='论文调优值等效: 台 0.766 / 拍 0.639')
     ax.annotate('粘滞死区\n(球贴住不回弹)', (0.33, 0.18), fontsize=6.5, ha='center')
     ax.annotate('过渡带\n(相位伪影)', (1.62, 0.26), fontsize=6.5, ha='center')
     ax.annotate('操作域\n$e\\approx$1.0', (5.2, 1.12), fontsize=6.5, ha='center')
@@ -242,7 +244,7 @@ def fig42():
     ax.legend(loc='upper left', fontsize=6.2)
     save(fig, 'fig_4-2_eff',
          caption='有效恢复系数的速度依赖(1ms 子步、env 同口径): 球-拍面与球-台面实验点, '
-                 '虚线为论文调优原始值等效(台 0.766 / 拍 0.815), 色带为粘滞死区/过渡带/操作域; '
+                 '虚线为论文调优值等效(台 0.766 / 拍 0.639), 色带为粘滞死区/过渡带/操作域; '
                  '死区实测 e_eff 为数值零(球贴住, 接触持续超 1 s)')
 
 

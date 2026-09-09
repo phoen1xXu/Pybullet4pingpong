@@ -62,17 +62,17 @@ table {%
 6.5 0.952646724897109
 };
 \addlegendentry{球-台面(rest 1.0×1.0)}
-\addplot [line width=0.32pt, darkcyan0114178, dashed, forget plot]
-table {%
-0.15 0.815054502561818
-8.5 0.815054502561818
-};
-\addplot [line width=0.32pt, darkcyan0158115, dashed]
+\addplot [line width=0.32pt, darkcyan0158115, dashed, forget plot]
 table {%
 0.15 0.76634160195628
 8.5 0.76634160195628
 };
-\addlegendentry{论文调优值等效: 台 0.766 / 拍 0.815}
+\addplot [line width=0.32pt, darkcyan0114178, dashed]
+table {%
+0.15 0.638514314260908
+8.5 0.638514314260908
+};
+\addlegendentry{论文调优值等效: 台 0.766 / 拍 0.639}
 \draw (axis cs:0.33,0.18) node[
   scale=0.325,
   anchor=base,

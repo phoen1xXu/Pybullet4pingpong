@@ -73,7 +73,7 @@ def exp_r1_elasticity():
     """R1: 球 0.305m 落水平胶皮(方案 e 扫描), 测合成回弹高度。"""
     out = {}
     for name, s in SCHEMES.items():
-        for _ in range(3):
+        for _ in range(40):
             reset_scene()
             bid = build_ball()
             top = s["thick"] / 2.0
@@ -161,9 +161,9 @@ def exp_r4_spin_generation():
 def exp_r4b_mu_extremes():
     """R4b: 极端 μ 反证(0.05~2.5), 60° 入射, 检验 μ 是否完全惰性。"""
     out = {}
-    for mu in (0.05, 0.3, 0.8, 1.8, 2.5):
+    for mu in (0.05, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.8, 2.5):
         ws, vs = [], []
-        for _ in range(3):
+        for _ in range(5):
             reset_scene()
             bid = build_ball()
             rubber_id = build_rubber(0.0021, 0.84, mu, 0.05, p.getQuaternionFromEuler([0, np.pi / 2, 0]))
@@ -177,31 +177,42 @@ def exp_r4b_mu_extremes():
 
 
 if __name__ == "__main__":
+    import os
     p.connect(p.DIRECT)
+    out = {}
 
     r1 = exp_r1_elasticity()
+    out["r1_peaks"] = {k: v for k, v in r1.items()}
     print("[R1] ball-rest=0.93, 305mm drop onto horizontal rubber, peak heights (m):")
     for k, arr in r1.items():
         print(k, arr)
 
     r2 = exp_r2_friction_scan()
+    out["r2"] = {k: (v, w, a) for k, (v, w, a) in r2.items()}
     print("[R2] 30deg incidence, mu scan -> out speed / out spin(omega_y) / out angle(deg off normal):")
     for mu, (v, w, a) in r2.items():
         print("mu=%.1f" % mu, "|v|", v, "w_y", w, "ang", a)
 
     r3 = exp_r3_scheme_compare()
+    out["r3"] = {k: (v, w, a) for k, (v, w, a) in r3.items()}
     print("[R3] schemes, incidence 30deg + topspin 40rad/s -> out speed / spin / angle:")
     for k, (v, w, a) in r3.items():
         print(k, "|v|", v, "w_y", w, "ang", a)
 
     r4 = exp_r4_spin_generation()
+    out["r4"] = {repr(k): v for k, v in r4.items()}
     print("[R4] spin_in -> out spin(omega_y), soft=False/True (contactStiffness=80):")
     for (spin_in, soft), arr in r4.items():
         print("spin_in=%g soft=%d w_out" % (spin_in, soft), arr)
 
     r4b = exp_r4b_mu_extremes()
+    out["r4b_mu"] = {k: (v, w) for k, (v, w) in r4b.items()}
     print("[R4b] extreme mu scan, 60deg incidence -> |v| / w_out:")
     for mu, (v, w) in r4b.items():
         print("mu=%.2f" % mu, "|v|", v, "w_out", w)
 
+    out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "..", "data", "q3")
+    np.savez(os.path.join(out_dir, "rubber_scheme.npz"), **out)
+    print("saved data/q3/rubber_scheme.npz")
     p.disconnect()
