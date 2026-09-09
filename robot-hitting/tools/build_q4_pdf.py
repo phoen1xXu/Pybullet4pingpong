@@ -46,7 +46,8 @@ LATEX_SPECIALS = {
 
 # 嵌入宽度: FULL_W 双/多面板图 100% 防字号缩水; COL_W 窄图 62% 防拉伸失真
 FIG_FULL = ('fig_4-2_decay.png', 'fig_4-3_aero_pair.png', 'fig_5-2_improve.png',
-            'fig_6-1_sensitivity.png', 'fig_8-1_recalib.png', 'fig_8-2_noise.png')
+            'fig_6-1_sensitivity.png', 'fig_8-1_recalib.png', 'fig_8-2_noise.png',
+            'fig_bounce_scene.png')
 FIG_NARROW = ('fig_4-1_oblique.png', 'fig_5-1_order.png', 'fig_5-3_cost.png',
               'fig_7-1_matrix.png')
 FIG_WIDTHS = {n: '100%' for n in FIG_FULL}

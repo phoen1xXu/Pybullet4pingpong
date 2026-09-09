@@ -197,6 +197,16 @@ def fig41():
         print('copied', dst)
 
 
+def fig_bounce_scene():
+    """图 4-2 多弹跳衰减链实验场景: PyBullet 渲染三格(复用 q4_exp_bounce_scene)。"""
+    import q4_exp_bounce_scene
+    q4_exp_bounce_scene.main()
+    CAPTIONS['fig_bounce_scene'] = (
+        '多弹跳衰减链实验场景(PyBullet 仿真渲染): 竖直落球自 1.2 m 高度无初速下落, '
+        '三格依次为下落中、首次弹起顶点与第二次弹起顶点, '
+        '相邻峰值高度之比给出恢复系数(e1=0.952, e2=0.957)')
+
+
 def fig42():
     """图 4-2 多弹跳能量衰减: 峰值高度对飞行序号 + 理论衰减线两条 + 反测 e 子图。"""
     m = load('fidelity.npz')
@@ -224,7 +234,7 @@ def fig42():
     ax.legend(fontsize=6.2, loc='lower right')
     figstyle.panel(ax, 'b')
     save(fig, 'fig_4-2_decay',
-         caption='竖直落球连弹(起点高 1.2 m)峰值高度衰减与理论衰减线对比; '
+         caption='竖直落球连弹(起点高 1.2 m)峰值高度衰减与理论衰减线对比, 横轴为飞行序号(0 为初始下落段); '
                  '(b) 由峰值序列反测恢复系数(中位 %.3f), 与落高法在首段互证' % np.median(er))
 
 
@@ -316,11 +326,11 @@ def fig52():
     bars(axes[1], ['bw_cur_dt240', 'bw_impA_dt240', 'bw_impAB_dt240'])
     figstyle.panel(axes[0], 'a')
     figstyle.panel(axes[1], 'b')
-    axes[0].set_title('首落点误差(数值方案偏差下界)', fontsize=8)
+    axes[0].set_title('首落点误差(方案间偏差下界)', fontsize=8)
     axes[1].set_title('弹跳后 0.25 s 轨迹误差(改进作用段)', fontsize=8)
     save(fig, 'fig_5-2_improve',
          caption='触台处理改进前后误差对比(dt=1/240, 柱为中位数, 标注为 95 分位): '
-                 '(a) 首落点误差与弹跳律无关, 构成数值方案偏差下界; (b) 弹跳后轨迹误差为改进作用段')
+                 '(a) 首落点误差与弹跳律无关, 构成方案间偏差下界; (b) 弹跳后轨迹误差为改进作用段')
 
 
 def fig53():
@@ -353,11 +363,11 @@ def fig53():
     ax.set_ylabel('落点误差中位数 (mm)')
     ax.set_xscale('log')
     ax.axhline(14, color='gray', ls='--', lw=0.7)
-    ax.text(0.12, 15.2, '数值方案偏差下界≈14 mm', fontsize=6, color='gray')
+    ax.text(0.12, 15.2, '方案间偏差下界≈14 mm', fontsize=6, color='gray')
     ax.set_ylim(5, 205)
     save(fig, 'fig_5-3_cost',
          caption='积分器耗时对误差的性价比扫描(对数横轴, dt 档位值见表 5-3): 三条步长扫描'
-                 '轨迹与 RKF45 自适应容差档, 灰色虚线为数值方案偏差下界, 自适应路线被成本曲线排除')
+                 '轨迹与 RKF45 自适应容差档, 灰色虚线为方案间偏差下界, 自适应路线被成本曲线排除')
 
 
 def fig61():
@@ -365,9 +375,9 @@ def fig61():
     m = load('sensitivity.npz')
     lev = m['levels'] * 100
     fig, axes = plt.subplots(2, 2, figsize=(FULL_W, 2.9))
-    pairs = [(axes[0, 0], lev, m['dl_beta'] * 1000, 'β(风阻 $C_D$)—首落点口径', m['S_beta']),
-             (axes[0, 1], lev, m['dl2_e'] * 1000, '台面恢复系数 e—第二落点口径', m['S_e']),
-             (axes[1, 0], lev, m['dl2_kappa'] * 1000, '切向保留系数 κ—第二落点口径', m['S_kappa'])]
+    pairs = [(axes[0, 0], lev, m['dl_beta'] * 1000, 'β(风阻 $C_D$)—首落点指标', m['S_beta']),
+             (axes[0, 1], lev, m['dl2_e'] * 1000, '台面恢复系数 e—第二落点指标', m['S_e']),
+             (axes[1, 0], lev, m['dl2_kappa'] * 1000, '切向保留系数 κ—第二落点指标', m['S_kappa'])]
     for ax, lv, yy, title, sv in pairs:
         ax.plot(lv, yy, 'o-', color=BLUE, ms=3, lw=1.1)
         ax.set_xlabel('参数扰动 (%)')
@@ -387,7 +397,7 @@ def fig61():
     figstyle.panel(axes[1, 1], 'd')
     save(fig, 'fig_6-1_sensitivity',
          caption='参数敏感性响应曲线(扫档至 ±100%%, 落点偏移中位数): 归一化敏感系数排序 '
-                 'κ(%.2f) > e(%.2f) > β(%.2f) ≫ Magnus(旋度口径 %.2f, 无旋口径响应恒为零)'
+                 'κ(%.2f) > e(%.2f) > β(%.2f) ≫ Magnus(旋度批次 %.2f, 无旋设定响应恒为零)'
                  % (m['S_kappa'], m['S_e'], m['S_beta'], m['S_magnus']))
 
 
@@ -471,11 +481,12 @@ def fig82():
         figstyle.panel(ax, tag)
     save(fig, 'fig_8-2_noise',
          caption='观测噪声对落点误差的传播(200 发 × 5 噪声实现): (a) 位置噪声 5 mm 内基本淹没在'
-                 '数值方案偏差下界下, 10 mm 抬升 38%%; (b) 速度噪声 0.05 m/s 即翻倍, 速度分量为精度敏感端')
+                 '方案间偏差下界下, 10 mm 抬升 38%%; (b) 速度噪声 0.05 m/s 即翻倍, 速度分量为精度敏感端')
 
 
 def main():
     fig41()
+    fig_bounce_scene()
     fig42()
     fig43()
     fig51()

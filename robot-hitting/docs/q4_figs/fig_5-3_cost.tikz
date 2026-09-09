@@ -116,7 +116,7 @@ table {%
   anchor=base west,
   text=grey,
   rotate=0.0
-]{数值方案偏差下界≈14 mm};
+]{方案间偏差下界≈14 mm};
 \end{axis}
 
 \end{tikzpicture}
