@@ -294,13 +294,14 @@ def fig44():
              length_includes_head=True)
     ax.arrow(0, 0, o['vt'], o['vn'], head_width=0.3, color=BLUE, lw=1.4,
              length_includes_head=True)
-    ax.annotate('入射 $v_{in}$(16.7°)', (vin_t + 0.12, vin_n), color=RED,
+    # 图内文字一律平实中文(§2.11): mathtext 上下标设计值 0.7×7pt=4.9pt, 缩放嵌入必破 5pt 地板
+    ax.annotate('入射(16.7°)', (vin_t + 0.12, vin_n), color=RED,
                 fontsize=7, ha='left', va='center')
-    ax.annotate('出射 $v_{out}$(14.2°)', (o['vt'] + 0.12, o['vn']), color=BLUE,
+    ax.annotate('出射(14.2°)', (o['vt'] + 0.12, o['vn']), color=BLUE,
                 fontsize=7, ha='left', va='center')
-    ax.annotate(r'切向 $\hat t$', (3.05, 0.2), fontsize=7, ha='center')
-    ax.annotate('法向 n', (0.1, 6.9), fontsize=7, ha='left')
-    ax.annotate('摩擦把出射拉向法向\n$v_t$: 1.87→1.59 m/s\n$e_{eff}$=%.3f' % o['e'],
+    ax.annotate('切向', (3.05, 0.2), fontsize=7, ha='center')
+    ax.annotate('法向', (0.1, 6.9), fontsize=7, ha='left')
+    ax.annotate('摩擦把出射拉向法向\n切向分量 1.87→1.59 m/s\n有效恢复系数 %.3f' % o['e'],
                 (-2.75, 4.6), fontsize=7, ha='left')
     ax.annotate("自旋 ±100 rad/s → 出射 ω'=0.00\n(1 ms 接触内被摩擦冲量全吸收)",
                 (-2.75, -6.5), fontsize=7, ha='left')

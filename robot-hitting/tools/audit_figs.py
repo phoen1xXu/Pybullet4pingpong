@@ -211,7 +211,8 @@ def audit_one(pdf, min_pt):
     block = fail > 0 or below > 0 or not coll['auditable']
     if not coll['auditable']:
         verdict = VERDICT_ZH['NOT AUDITABLE']
-    elif fail:
+    elif fail or below > 0:
+        # 字号不足与碰撞同级阻断(此前只在 block 计数、verdict 仍显示通过)
         verdict = VERDICT_ZH['FIX BEFORE DELIVERY']
     elif warn:
         verdict = VERDICT_ZH['REVIEW REQUIRED']

@@ -49,25 +49,25 @@ table {%
   anchor=west,
   text=chocolate213940,
   rotate=0.0
-]{入射 $v_{in}$(16.7°)};
+]{入射(16.7°)};
 \draw (axis cs:1.71128868229656,6.28475937053848) node[
   scale=0.35,
   anchor=west,
   text=darkcyan0114178,
   rotate=0.0
-]{出射 $v_{out}$(14.2°)};
+]{出射(14.2°)};
 \draw (axis cs:3.05,0.2) node[
   scale=0.35,
   anchor=base,
   text=black,
   rotate=0.0
-]{切向 $\hat t$};
+]{切向};
 \draw (axis cs:0.1,6.9) node[
   scale=0.35,
   anchor=base west,
   text=black,
   rotate=0.0
-]{法向 n};
+]{法向};
 \draw (axis cs:-2.75,4.6) node[
   scale=0.35,
   anchor=base west,
@@ -75,8 +75,8 @@ table {%
   rotate=0.0,
   align=left
 ]{摩擦把出射拉向法向
-$v_t$: 1.87→1.59 m/s
-$e_{eff}$=1.009};
+切向分量 1.87→1.59 m/s
+有效恢复系数 1.009};
 \draw (axis cs:-2.75,-6.5) node[
   scale=0.35,
   anchor=base west,
