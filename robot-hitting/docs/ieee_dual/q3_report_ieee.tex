@@ -227,12 +227,12 @@ J_n = -\,(1+e)\,\frac{v^{\mathrm{rel}}_n}{1/m_B + 1/m_S}
 
 以重力落高法（$e=\sqrt{h'/h}$，运动球类恢复系数的标准落体测试方法~\cite{haron2012}）交叉验证：$h=0.10/0.30/0.60$ m 测得 $e=0.568/1.007/0.968$，与无重力速度法同带吻合。过渡带内的单点测量不具备可重复性，早期单点实测曾得到互异的组合值（0.842 与 0.59 量级），均属该伪影，本报告以稳定带实测为准。
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig_bounce_mech.pdf}
+\includegraphics[width=\textwidth]{fig_bounce_mech.pdf}
 \caption{台面与网实验机理示意：(a) 有效恢复系数三带及其接触时序成因；(b) 落高法交叉验证（$e=\sqrt{h'/h}$）；(c) 10 ms 聚合采样的隧道漏检与 1 ms 子步捕获。}
 \label{fig:mech}
-\end{figure}
+\end{figure*}
 
 \textbf{两体组合律：经验性及其速度域。}恢复系数的两体组合无纸面公式，本文以两组标定实验划定其经验形态。本文所称操作速度域指任务实际承受的冲击速度范围，即发球初速对应的 6.5--9.4 m/s，整体落于稳定带内，标定取 6.5 m/s 为代表点。该速度域：对（表面 $e_s$ × 球 $e_b$）$\in\{0.7,0.8,0.9,1.0\}^2$ 做 $4\times4$ 十字扫描（图~\ref{fig:combo}），实测近似满足乘积律
 \begin{equation}
@@ -650,12 +650,12 @@ robot\_action & 0.071 & 0.0057 & 动作发送$\to$执行延迟 \\
 \label{fig:boundary}
 \end{figure*}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig_boundary_scene.pdf}
+\includegraphics[width=\textwidth]{fig_boundary_scene.pdf}
 \caption{三个物理维度能力边界的场景对比：弹性维度出射随参数分化，切向与旋转维度输入变化而出射重合；紫色虚框为接触分析模型的注入位置（与图~\ref{fig:boundary}对应）。}
 \label{fig:scene}
-\end{figure}
+\end{figure*}
 
 \subsection{三层能力边界}\label{sec:layers}
 \textbf{弹性维度：可用。}恢复系数参数能还原法向弹性行为：有效恢复系数的三带结构可稳定复现（\ref{sec:bounce}~节），球体基准工作点的合成回弹落于 ITTF 官方区间（\ref{sec:ball}~节），三套胶皮方案的弹性在仿真中可区分且排序与设定一致（\ref{sec:paddle}~节）。弹性标定的工作方法由此成立。
