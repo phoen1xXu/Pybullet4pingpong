@@ -27,7 +27,7 @@ xmajorgrids,
 xmin=-0.796, xmax=8.796,
 xtick style={color=black},
 xtick={0,1,2,3,4,5,6,7,8},
-xticklabel style={rotate=30.0,anchor=east},
+xticklabel style={rotate=45.0,anchor=east},
 xticklabels={hit\_x,hit\_y,hit\_z,n\_x,n\_y,n\_z,swing\_x,swing\_y,swing\_z},
 y grid style={darkgrey176},
 ylabel={动作分布 std},
@@ -65,114 +65,6 @@ table {%
 8.796 0.05
 };
 \addlegendentry{近常数维度阈值 (0.05)}
-\draw (axis cs:-0.18,0.471806277036667) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.45};
-\draw (axis cs:0.18,0.192712564468384) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.17};
-\draw (axis cs:0.82,0.193949643969536) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.17};
-\draw (axis cs:1.18,0.199513618350029) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.18};
-\draw (axis cs:1.82,0.0455473535507917) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.03};
-\draw (axis cs:2.18,0.0433230832964182) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.02};
-\draw (axis cs:2.82,0.180994619131088) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.16};
-\draw (axis cs:3.18,0.0888200294971466) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.07};
-\draw (axis cs:3.82,0.0635887537896633) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.04};
-\draw (axis cs:4.18,0.0200582690590818) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.00};
-\draw (axis cs:4.82,0.212534640431404) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.19};
-\draw (axis cs:5.18,0.102980014383793) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.08};
-\draw (axis cs:5.82,1.10993756771088) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{1.09};
-\draw (axis cs:6.18,0.971778888702393) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.95};
-\draw (axis cs:6.82,0.0654838871955872) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.05};
-\draw (axis cs:7.18,0.020363440165529) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.00};
-\draw (axis cs:7.82,0.217046160697937) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.20};
-\draw (axis cs:8.18,0.302866179943085) node[
-  scale=0.29,
-  anchor=base,
-  text=black,
-  rotate=0.0
-]{0.28};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,
   anchor=south west,
@@ -199,7 +91,7 @@ xmajorgrids,
 xmin=-0.796, xmax=8.796,
 xtick style={color=black},
 xtick={0,1,2,3,4,5,6,7,8},
-xticklabel style={rotate=30.0,anchor=east},
+xticklabel style={rotate=45.0,anchor=east},
 xticklabels={hit\_x,hit\_y,hit\_z,n\_x,n\_y,n\_z,swing\_x,swing\_y,swing\_z},
 y grid style={darkgrey176},
 ylabel={边界触达率 (\%)},

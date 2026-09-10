@@ -55,12 +55,12 @@ tick align=outside,
 tick pos=left,
 width=\textwidth,
 x grid style={darkgrey176},
-xlabel={n$_x$},
+xlabel={n\_x},
 xmajorgrids,
 xmin=-1.25, xmax=1.25,
 xtick style={color=black},
 y grid style={darkgrey176},
-ylabel={n$_z$},
+ylabel={n\_z},
 ymajorgrids,
 ymin=-1.35, ymax=1.15,
 ytick style={color=black}
@@ -277,17 +277,20 @@ table {%
 0.999501589126174 -0.0315685497648102
 1 -2.44929359829471e-16
 };
-\draw (axis cs:-1.05,0.62) node[
+\draw[-,draw=chocolate213940] (axis cs:-1.22,1.13) -- (axis cs:0.12439216149219,0.526361488163319);
+\draw (axis cs:-1.22,1.13) node[
   scale=0.325,
-  anchor=base west,
+  anchor=north west,
   text=chocolate213940,
-  rotate=0.0
-]{Stage 2a 均值方向};
+  rotate=0.0,
+  align=left
+]{Stage 2a
+均值方向};
 \draw (axis cs:0,-1.22) node[
   scale=0.31,
   text=black,
   rotate=0.0
-]{n$_y$ ≥ 0.1 半球约束(朝向对方, 垂直纸面)};
+]{n\_y ≥ 0.1 朝向对方半球约束};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,
   anchor=south west,
@@ -301,12 +304,12 @@ tick align=outside,
 tick pos=left,
 width=\textwidth,
 x grid style={darkgrey176},
-xlabel={v$_x$ (m/s)},
+xlabel={v\_x (m/s)},
 xmajorgrids,
 xmin=-3.6, xmax=3.6,
 xtick style={color=black},
 y grid style={darkgrey176},
-ylabel={v$_y$ (m/s)},
+ylabel={v\_y (m/s)},
 ymajorgrids,
 ymin=0.4, ymax=6.6,
 ytick style={color=black}
@@ -316,14 +319,14 @@ ytick style={color=black}
   anchor=base,
   text=black,
   rotate=0.0
-]{v$_x$ ∈ [−3, 3]};
+]{v\_x ∈ [−3, 3]};
 \draw (axis cs:2.05,1.6) node[
   scale=0.325,
   anchor=base,
   text=black,
   rotate=0.0,
   align=center
-]{v$_y$ ≥ 1
+]{v\_y ≥ 1
 (朝对方)};
 \addplot [line width=0.52pt, chocolate213940, mark=*, mark size=2.5, mark options={solid}, only marks]
 table {%
@@ -336,7 +339,7 @@ table {%
   rotate=0.0,
   align=left
 ]{Stage 2a 均值
-v$_y$=1.15, std=0.045};
+v\_y=1.15, std=0.045};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,
   anchor=south west,

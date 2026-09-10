@@ -845,25 +845,33 @@ def fig_rally(episodes=8, min_beats=4):
     def draw_num(xy, n, c):
         ax.text(xy[0], xy[1], str(n), fontsize=8.6, fontweight='bold',
                 color='white', ha='center', va='center', zorder=7,
-                bbox=dict(boxstyle='circle,pad=0.30', fc=c, ec='white',
+                bbox=dict(boxstyle='circle,pad=0.42', fc=c, ec='white',
                           lw=0.9))
 
     num_colors = {0: TRAJ_IN, 1: TRAJ_OUT}
+    arc_px = np.array([P(pt) for seg in segs for pt in seg[::4]])
     placed = []
     for bi, seg in enumerate(segs):
         c = num_colors[bi % 2]            # 蓝=去程(+y), 绿=回程(−y)交替
         draw_polyline(ax, P, seg[::4], c, lw=1.9, alpha=0.95)
         apex = seg[int(np.argmax(seg[:, 2]))]
-        # 顶点易堆叠: 像素空间贪心避让, 逐级抬升取首个不重叠位
+        # 像素空间贪心避让: 逐级抬升取首个可行位——需同时让开已放圈号(≥64px)
+        # 与全部弧线像素(≥40px)并留在画布内; 圈底贴弧顶即几何阻断, 审计按
+        # 路径相交判, 白底圈遮挡不算豁免
         xy = None
-        for lift in (0.06, 0.20, 0.34, 0.48, 0.62):
+        for lift in (0.20, 0.34, 0.48, 0.62, 0.76, 0.90):
             cand = P(apex + [0, 0, lift])
-            if all((cand[0] - q[0]) ** 2 + (cand[1] - q[1]) ** 2 > 36 ** 2
-                   for q in placed):
+            if not (60 <= cand[0] <= W - 60 and 60 <= cand[1] <= H - 60):
+                continue
+            if all((cand[0] - q[0]) ** 2 + (cand[1] - q[1]) ** 2 > 64 ** 2
+                   for q in placed) and (
+                    len(arc_px) == 0
+                    or np.min((arc_px[:, 0] - cand[0]) ** 2
+                              + (arc_px[:, 1] - cand[1]) ** 2) > 40 ** 2):
                 xy = cand
                 break
         if xy is None:
-            xy = P(apex + [0, 0, 0.62])
+            xy = P(apex + [0, 0, 0.90])
         placed.append(xy)
         draw_num(xy, bi + 1, c)
     # 臂标注

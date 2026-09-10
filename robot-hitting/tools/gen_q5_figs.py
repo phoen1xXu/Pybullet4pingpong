@@ -244,23 +244,25 @@ def fig41():
     nv = nv / np.linalg.norm(nv)
     ax.arrow(0, 0, nv[0], nv[2], head_width=0.07, color=RED, lw=1.4,
              length_includes_head=True)
-    ax.annotate('Stage 2a 均值方向', (nv[0], nv[2]), xytext=(-1.05, 0.62),
-                fontsize=6.5, color=RED)
-    ax.text(0.0, -1.22, 'n$_y$ ≥ 0.1 半球约束(朝向对方, 垂直纸面)',
+    # 两行短行贴左上角: 单行长标签右端会够到单位圆顶点(实线笔画)
+    ax.annotate('Stage 2a\n均值方向', (nv[0], nv[2]), xytext=(-1.22, 1.13),
+                fontsize=6.5, color=RED, ha='left', va='top',
+                arrowprops=dict(arrowstyle='-', lw=0.6, color=RED))
+    ax.text(0.0, -1.22, 'n_y ≥ 0.1 朝向对方半球约束',
             fontsize=6.2, ha='center', va='center')
     ax.set_xlim(-1.25, 1.25); ax.set_ylim(-1.35, 1.15); ax.set_aspect('equal')
-    ax.set_xlabel('n$_x$'); ax.set_ylabel('n$_z$')
+    ax.set_xlabel('n_x'); ax.set_ylabel('n_z')
     figstyle.panel(ax, 'b')
     # (c) 挥拍速度盒域(vx–vy)
     ax = axes[2]
     ax.add_patch(Rectangle((-3.0, 1.0), 6.0, 5.0, fill=False, ec=GREEN, lw=1.4))
-    ax.text(0, 3.6, 'v$_x$ ∈ [−3, 3]', ha='center', fontsize=6.8)
-    ax.text(2.05, 1.6, 'v$_y$ ≥ 1\n(朝对方)', fontsize=6.5, ha='center')
+    ax.text(0, 3.6, 'v_x ∈ [−3, 3]', ha='center', fontsize=6.8)
+    ax.text(2.05, 1.6, 'v_y ≥ 1\n(朝对方)', fontsize=6.5, ha='center')
     ax.plot(mean[6], mean[7], 'o', color=RED, ms=5, zorder=3)
-    ax.annotate('Stage 2a 均值\nv$_y$=%.2f, std=%.3f' % (mean[7], sy_std),
+    ax.annotate('Stage 2a 均值\nv_y=%.2f, std=%.3f' % (mean[7], sy_std),
                 (mean[6], mean[7]), xytext=(-2.85, 2.6), fontsize=6.5, color=RED)
     ax.set_xlim(-3.6, 3.6); ax.set_ylim(0.4, 6.6)
-    ax.set_xlabel('v$_x$ (m/s)'); ax.set_ylabel('v$_y$ (m/s)')
+    ax.set_xlabel('v_x (m/s)'); ax.set_ylabel('v_y (m/s)')
     figstyle.panel(ax, 'c')
     save(fig, 'fig_4-1_action',
          caption='高层意图动作空间 9 维的盒域约束与策略实际使用(Stage 2a 实测均值): '
@@ -278,9 +280,10 @@ def fig42():
     zz = 1.0 + 2.52 * tt - 4.9 * tt * tt
     ax.plot(y, zz, color=BLUE, lw=1.5)
     ax.axhline(0.9125, color='#8C564B', ls='--', lw=0.9)
-    ax.text(1.02, 0.945, '网顶', fontsize=6.5, color='#8C564B')
+    # 两条参考线标签移左端净空: 右端是轨迹起点区, 标签贴线即阻断(§2.11)
+    ax.text(-1.5, 0.945, '网顶', fontsize=6.5, color='#8C564B')
     ax.axhline(0.76, color='k', lw=1.0)
-    ax.text(1.02, 0.79, '台面', fontsize=6.5)
+    ax.text(-1.5, 0.79, '台面', fontsize=6.5)
     ax.axvline(0, color='#8C564B', lw=0.8, ls=':')
     i_max = int(np.argmax(zz))
     ax.plot(y[i_max], zz[i_max], 'o', color=ORANGE, ms=5)
@@ -304,11 +307,12 @@ def fig42():
     ax.axhline(-1.37, color='k', lw=0.8)
     ax.axhline(1.37, color='k', lw=0.8)
     ax.text(0.66, -1.31, '本侧底线', fontsize=6.2, ha='center')
-    ax.text(0.66, 1.28, '对方底线', fontsize=6.2, ha='center')
+    ax.text(0.66, 1.32, '对方底线', fontsize=6.2, ha='center', va='top')
     ax.add_patch(Rectangle((-0.4, 1.0), 0.8, 0.3, fc='#E3F2ED', ec=GREEN, alpha=0.9))
     ax.text(0, 1.16, '发球起球区', fontsize=6.2, ha='center', color=GREEN)
     ax.add_patch(Rectangle((-0.635, -1.0), 1.27, 0.18, fc='#F6E3D8', ec=RED, alpha=0.9))
-    ax.text(0, -1.08, '落点采样带', fontsize=6.2, ha='center', color=RED)
+    ax.text(0, -1.06, '落点采样带', fontsize=6.2, ha='center', color=RED,
+            va='top')
     ax.plot(x0, 0.77, 'o', color=RED, ms=5)
     ax.annotate('击球点', (x0, 0.77), xytext=(x0 + 0.3, 0.45), fontsize=6.8,
                 arrowprops=dict(arrowstyle='->', lw=0.7))
@@ -335,7 +339,10 @@ def fig43():
     t = np.linspace(tp - 0.14, tp + 0.14, 100)
     y = 1.15 - 3.75 * t + 0.1 * np.sin(t * 10)
     zz = 1.0 + 2.52 * t - 4.9 * t * t
-    ax.plot(y, zz, color=BLUE, lw=1.1, alpha=0.65, label='来球轨迹')
+    # 只画窗口内可见段: PDF 中未裁剪的路径延伸会几何穿越轴外刻度文字
+    # (pymupdf 按原始路径坐标判, 与视觉裁剪无关)
+    vis = ((zz >= 1.05) & (zz <= 1.47) & (y >= -0.80) & (y <= 0.40))
+    ax.plot(y[vis], zz[vis], color=BLUE, lw=1.1, alpha=0.65, label='来球轨迹')
     ax.plot([pre[0], post[0]], [pre[1], post[1]], color=GREEN, lw=2.2,
             label='挥拍扫描线')
     for q, nm in [(pre, 'p$_{pre}$'), (post, 'p$_{post}$')]:
@@ -345,13 +352,13 @@ def fig43():
                 arrowprops=dict(arrowstyle='->', lw=0.6))
     ax.annotate('p(接触点)', p, xytext=(-0.78, 1.335), fontsize=7.5, color=RED,
                 arrowprops=dict(arrowstyle='->', lw=0.6))
-    ax.annotate('p$_{post}$', post, xytext=(0.02, 1.30), fontsize=7.5,
+    ax.annotate('p$_{post}$', post, xytext=(0.02, 1.25), fontsize=7.5,
                 arrowprops=dict(arrowstyle='->', lw=0.6))
     ax.annotate('', (p[0] + s[0] * 0.155, p[1] + s[1] * 0.155), (p[0], p[1]),
                 arrowprops=dict(arrowstyle='-|>', color=GREEN, lw=1.3))
     ax.text(p[0] + s[0] * 0.175 - 0.035, p[1] + s[1] * 0.175 + 0.012, 's',
             fontsize=8, color=GREEN)
-    ax.text(-0.76, 1.085, '挥拍时间窗 0.14 s\n(两半段各 0.07 s)', fontsize=6.5,
+    ax.text(-0.60, 1.085, '挥拍时间窗 0.14 s\n(两半段各 0.07 s)', fontsize=6.5,
             va='bottom')
     ax.set_xlim(-0.80, 0.40); ax.set_ylim(1.05, 1.47)
     ax.set_xlabel('y (m)'); ax.set_ylabel('z (m)')
@@ -424,9 +431,10 @@ def fig51():
     # (b) 精度项与塑形项衰减 + 0.2 m 锚点
     ax = axes[1]
     d = np.linspace(0, 0.8, 300)
-    ax.plot(d, 30 * np.exp(-3 * d), color=BLUE, lw=1.4, label='精度项 30·e$^{-3d}$')
+    ax.plot(d, 30 * np.exp(-3 * d), color=BLUE, lw=1.4,
+            label='精度项 30·exp(−3d)')
     ax.plot(d, 10 * np.exp(-8 * d), color=ORANGE, lw=1.4,
-            label='塑形项 10·e$^{-8d}$')
+            label='塑形项 10·exp(−8d)')
     ax.plot([0.2], [30 * np.exp(-0.6)], 'o', color=RED, ms=5, zorder=3)
     ax.annotate('d=0.20 m → 精度项剩 16.5\n(损失 13.5 对照成功 +50)',
                 (0.2, 30 * np.exp(-0.6)), xytext=(0.30, 22.5), fontsize=6.5,
@@ -469,8 +477,10 @@ def fig52():
     # 扩散模仿线
     B(ax, '扩散模仿线', 0.55, 0.35, 2.75, 1.05, role='purple',
       detail='专家回合数据重标定\n→ 条件扩散策略 · 落台 82%')
-    A(ax, (5.55, 3.03), (2.35, 1.44), color='#8A5AA8', label='专家回合数据',
-      fs=6.2)
+    # 斜箭头标签移线侧(figstyle.arrow 的 lab_dy 只动纵向, 斜线必被穿越 §2.2)
+    A(ax, (5.55, 3.03), (2.35, 1.44), color='#8A5AA8')
+    ax.text(3.84, 2.46, '专家回合数据', fontsize=6.2, color='#8A5AA8',
+            ha='center')
     # 双臂自对弈线
     B(ax, '双臂自对弈线', 6.30, 0.35, 2.65, 1.05, role='orange',
       detail='Stage 4A→4B 目标随机化\n多拍对打 · 单拍命中 97.7%')
@@ -499,11 +509,9 @@ def fig66():
     st4 = np.array([s['std'] for s in s4b])
     ax.bar(idx - 0.18, st2, width=0.36, color=BLUE, label='Stage 2a 单臂')
     ax.bar(idx + 0.18, st4, width=0.36, color=GREEN, label='Stage 4B 双臂对打')
-    for i, (a, b) in enumerate(zip(st2, st4)):
-        ax.text(i - 0.18, a + 0.02, '%.2f' % a, ha='center', fontsize=5.8)
-        ax.text(i + 0.18, b + 0.02, '%.2f' % b, ha='center', fontsize=5.8)
+    # 18 根柱的逐柱数值在半栏宽内必然互撞, 删数值标签改纯图形表达(阈值线承载判读)
     ax.axhline(0.05, color=RED, ls='--', lw=0.9, label='近常数维度阈值 (0.05)')
-    ax.set_xticks(idx, AXES, fontsize=6.2, rotation=30, ha='right')
+    ax.set_xticks(idx, AXES, fontsize=6.2, rotation=45, ha='right')
     ax.set_ylabel('动作分布 std')
     ax.set_ylim(0, 1.22)
     ax.legend(loc='upper left')
@@ -520,7 +528,7 @@ def fig66():
         if b > 0:
             ax.text(i + 0.18, b + 3, '%.0f' % b, ha='center', fontsize=6,
                     color=ORANGE)
-    ax.set_xticks(idx, AXES, fontsize=6.2, rotation=30, ha='right')
+    ax.set_xticks(idx, AXES, fontsize=6.2, rotation=45, ha='right')
     ax.set_ylabel('边界触达率 (%)')
     ax.set_ylim(0, 118)
     ax.legend(loc='upper left')
@@ -552,7 +560,9 @@ def fig72():
                 dd = np.linspace(d.min(), d.max(), 50)
                 ax.plot(dd, coef[0] * dd + coef[1], 'k--', lw=0.9,
                         label='斜率 %+.2f' % coef[0])
-                ax.legend(loc='lower right', fontsize=6)
+                # 图例放拟合线终点对侧的空角: 负斜率线尾在右下, 图例取右上
+                ax.legend(loc='upper right' if coef[0] < 0 else 'lower right',
+                          fontsize=6)
             else:
                 ax.text(0.97, 0.05, '有效样本不足', ha='right', va='bottom',
                         fontsize=6.5, color=RED, transform=ax.transAxes)

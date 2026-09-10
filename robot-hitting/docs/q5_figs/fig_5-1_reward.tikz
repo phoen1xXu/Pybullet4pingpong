@@ -399,7 +399,7 @@ table {%
 0.797324414715719 2.74347163235146
 0.8 2.72153859868237
 };
-\addlegendentry{精度项 30·e$^{-3d}$}
+\addlegendentry{精度项 30·exp(−3d)}
 \addplot [line width=0.56pt, orange2301590]
 table {%
 0 10
@@ -703,7 +703,7 @@ table {%
 0.797324414715719 0.0169750573892733
 0.8 0.0166155727317393
 };
-\addlegendentry{塑形项 10·e$^{-8d}$}
+\addlegendentry{塑形项 10·exp(−8d)}
 \addplot [line width=0.32pt, chocolate213940, dotted, forget plot]
 table {%
 0.2 0
