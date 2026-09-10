@@ -304,7 +304,7 @@ def fig53():
         ax.xaxis.set_major_locator(MaxNLocator(4))
         ax.yaxis.set_major_locator(MaxNLocator(4))
         figstyle.panel(ax, tag)
-    axes[0].set_xlim(0, 1)
+    axes[0].set_xlim(0, 5)
     figstyle.legend(axes[0], loc='upper left', fontsize=6.2, handlelength=1.2)
     axes[1].set_xlim(0, 2)
     axes[1].set_ylim(-1, 1)
@@ -316,7 +316,7 @@ def fig53():
     fig.subplots_adjust(left=0.12, right=0.985, bottom=0.26, top=0.93, wspace=0.32)
     save(fig, 'fig_5-3_droop',
          caption='零目标保持对照, 纵轴为相对初始位形位移 Δq(×10⁻⁴ rad): '
-                 '(a) 纯速度环(马达比例锁定, 0.8 s 蠕变至多 2×10⁻⁴ rad); '
+                 '(a) 纯速度环(马达比例锁定, 5 s 蠕变至多 1.1×10⁻³ rad); '
                  '(b) 重力补偿伺服(低于 1×10⁻⁶ rad)', tex_width=r'\columnwidth',
          tight=False)
 
@@ -409,9 +409,9 @@ def fig56():
 def fig43():
     """图 4-3 重力补偿保持作用姿态对比(渲染示意, 单栏两联; 审稿批注 #27 新增)。
 
-    姿态经 URDF 运动学取自实测末态: (a) 纯速度环 vel_droop 末端, 位移按实测形状
-    放大 500 倍以可读(实测量级见图 5-3, 0.8 s 至多 2×10⁻⁴ rad); (b) 重力补偿伺服
-    vel_hold 末端, 实测位移全零, 末态与初态重合。浅影为初态姿态。
+    姿态经 URDF 运动学取自实测末态: (a) 纯速度环 vel_droop 末端(蠕变窗口 5 s),
+    位移按实测形状放大 700 倍以可读(实测量级见图 5-3, 5 s 至多 1.1×10⁻³ rad);
+    (b) 重力补偿伺服 vel_hold 末端, 实测位移全零, 末态与初态重合。浅影为初态姿态。
     """
     import pybullet as pb
     md = load('vel_droop.npz')
@@ -495,9 +495,10 @@ def fig43():
         figstyle.panel(ax, tag, dx=-0.08)
     fig.subplots_adjust(left=0.01, right=0.99, top=0.86, bottom=0.02, wspace=0.04)
     save(fig, 'fig_4-3_gcomp_pose',
-         caption='重力补偿保持作用姿态对比(渲染示意): (a) 纯速度环零目标下姿态蠕变下坠; '
-                 '(b) 重力补偿伺服保持初态姿态(浅影为初态)。两面板姿态经 URDF 运动学'
-                 '取自实测末态, (a) 位移按实测蠕变形状放大显示以可读, 实测量级见图 5-3',
+         caption='重力补偿保持作用姿态对比(渲染示意): (a) 纯速度环零目标下姿态蠕变下坠'
+                 '(5 s 末态); (b) 重力补偿伺服保持初态姿态(浅影为初态)。两面板姿态经 '
+                 'URDF 运动学取自实测末态, (a) 位移按实测蠕变形状放大显示以可读, '
+                 '实测量级见图 5-3',
          tikz=False, raster=True, tight=False)
 
 

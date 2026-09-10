@@ -90,13 +90,18 @@ def main():
         print(f'pure-vc droop @0.8s ({tag}):', np.round(d08, 5))
         print(f'  j4-j7:', np.round(d08[4:8], 5))
 
-    # ---- (1) 零速下坠基线: 纯 VELOCITY_CONTROL 目标 0, 1.0 s (INIT) ----
+    # ---- (1) 零速下坠基线: 纯 VELOCITY_CONTROL 目标 0, 5.0 s (INIT) ----
+    # 时长 5 s(2026-09-10 拍板, 原 1.0 s): 蠕变严格线性(t 秒 ≈ t×2.1e-4 rad),
+    # 拉长窗口使图 4-3 姿态剪影对比可读; 0.8 s 读数保留供与旧记录对账
     to_init(cid, body, idx)
-    rec_d = loop(cid, body, idx, soft, servo, {t: np.zeros(8) for t in range(int(1.0 / DT))},
-                 dur=1.0, pure_vc=True)
+    rec_d = loop(cid, body, idx, soft, servo, {t: np.zeros(8) for t in range(int(5.0 / DT))},
+                 dur=5.0, pure_vc=True)
     droop08 = rec_d['q'][int(0.8 / DT)] - INIT
     print('pure-vc droop @0.8s:', np.round(droop08, 5))
     print('  j4-j7:', np.round(droop08[4:8], 5))
+    droop50 = rec_d['q'][-1] - INIT
+    print('pure-vc droop @5.0s:', np.round(droop50, 6))
+    print('  j4-j7:', np.round(droop50[4:8], 6))
     np.savez(os.path.join(OUT, 'vel_droop.npz'), t=rec_d['t'], q=rec_d['q'], init=INIT,
              jt=np.array(JT_NAMES, dtype=object))
 

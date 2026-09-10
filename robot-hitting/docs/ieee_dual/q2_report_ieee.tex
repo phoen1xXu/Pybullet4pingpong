@@ -155,7 +155,7 @@ PyBullet 的关节控制接口\cite{pybullet}提供三种控制模式，其内�
 其中 $\mathbf{q}$、$\dot{\mathbf{q}}$ 为实际关节位置与速度，$\mathbf{q}_d$、$\dot{\mathbf{q}}_d$ 为目标。其输出作为内环速度伺服的参考速度，由 \ref{sec:veltheory} 节的重力补偿伺服执行。对多关节系统，位置控制必须处理重力负载：本文以逆动力学的零加速度解 $\mathrm{ID}(\mathbf{q}, \dot{\mathbf{q}}, \mathbf{0})$ 作为平衡力矩前馈\cite{siciliano}。参考轨迹生成采用梯形速度或五次多项式插值。
 
 \subsection{速度控制原理}\label{sec:veltheory}
-速度控制的目标是让关节速度精确跟踪给定速度指令。关键问题是重力项\cite{siciliano}：各关节保持静止所需的静态平衡力矩随位形变化，而速度马达只对速度误差响应，不含位形信息。纯速度环无法反映重力载荷：零目标下比例增益形成的速度锁定只能抑制而无法消除重力蠕变，实测 0.8 s 内各关节位移至多 $2\times10^{-4}$ rad（\ref{sec:expvel} 节）。该现象与比例速度环在常值扰动力矩下的稳态误差分析一致：恒值重力力矩使比例环节在非零速度误差处达成力矩平衡，蠕变幅值与扰动力矩成正比、与环增益成反比\cite{siciliano}。必须引入逆动力学前馈，这正是混合伺服的结构动机。
+速度控制的目标是让关节速度精确跟踪给定速度指令。关键问题是重力项\cite{siciliano}：各关节保持静止所需的静态平衡力矩随位形变化，而速度马达只对速度误差响应，不含位形信息。纯速度环无法反映重力载荷：零目标下比例增益形成的速度锁定只能抑制而无法消除重力蠕变，实测 5 s 内各关节位移至多 $1.1\times10^{-3}$ rad（\ref{sec:expvel} 节）。该现象与比例速度环在常值扰动力矩下的稳态误差分析一致：恒值重力力矩使比例环节在非零速度误差处达成力矩平衡，蠕变幅值与扰动力矩成正比、与环增益成反比\cite{siciliano}。必须引入逆动力学前馈，这正是混合伺服的结构动机。
 
 \subsection{逆运动学基础}\label{sec:iktheory}
 由微分运动学 $\dot{\mathbf{x}} = \mathbf{J}(\mathbf{q})\dot{\mathbf{q}}$ 出发，雅可比伪逆法\cite{whitney}
@@ -185,7 +185,7 @@ PyBullet 的关节控制接口\cite{pybullet}提供三种控制模式，其内�
 \begin{figure}[!t]
 \centering
 \includegraphics[width=0.92\columnwidth]{fig_4-3_gcomp_pose.png}
-\caption{重力补偿保持作用姿态对比（渲染示意）：(a) 纯速度环零目标下姿态蠕变下坠，浅影为初态姿态；(b) 重力补偿伺服保持初态姿态。两面板姿态经 URDF 运动学取自实测末态，(a) 中位移按实测蠕变形状放大显示以可读，实测量级见图~\ref{fig:droop}。}
+\caption{重力补偿保持作用姿态对比（渲染示意）：(a) 纯速度环零目标下姿态蠕变下坠（5 s 末态），浅影为初态姿态；(b) 重力补偿伺服保持初态姿态。两面板姿态经 URDF 运动学取自实测末态，(a) 中位移按实测蠕变形状放大显示以可读，实测量级见图~\ref{fig:droop}。}
 \label{fig:gcomppose}
 \end{figure}
 
@@ -236,7 +236,7 @@ PyBullet 的关节控制接口\cite{pybullet}提供三种控制模式，其内�
 
 \textbf{过程与结果}：
 \begin{enumerate}
-\item 零目标基线：仅以速度模式指令（目标 0）下发，0.8 s 内各关节位移至多 $2\times10^{-4}$ rad、部分关节为数值零；作为对照，完全未驱动状态下各关节在重力作用下坠 0.009--0.88 rad（joint3 幅度最大），两者相差至多三个数量级：速度马达只能抑制而无法消除重力蠕变，与 \ref{sec:veltheory}~节的比例速度环稳态误差分析一致（图~\ref{fig:droop}）。
+\item 零目标基线：仅以速度模式指令（目标 0）下发，5 s 内各关节位移至多 $1.1\times10^{-3}$ rad、部分关节为数值零；作为对照，完全未驱动状态下各关节在重力作用下坠 0.009--0.88 rad（joint3 幅度最大），两者相差至多三个数量级：速度马达只能抑制而无法消除重力蠕变，与 \ref{sec:veltheory}~节的比例速度环稳态误差分析一致（图~\ref{fig:droop}）。
 \item 混合伺服零目标保持：2 s 内 8 关节位移低于 $1\times10^{-6}$ rad。
 \item 速度指令精度标定：8/8 关节正反双向稳态误差均值低于 0.01\%；20 Hz 决策节拍、70\% 限速档下 50 ms 单周期到位（实测一拍后最大相对误差 0.009\%）、零超调。
 \item 变速跟踪：分段速度剖面下各段稳态误差均值 0.001\%--0.008\%、最大瞬时 0.011\%（图~\ref{fig:veltrack}）。
@@ -247,7 +247,7 @@ PyBullet 的关节控制接口\cite{pybullet}提供三种控制模式，其内�
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{fig_5-3_droop.pdf}
-\caption{零目标保持对照，纵轴为相对初始位形位移 $\Delta q$（$\times10^{-4}$ rad）：(a) 纯速度环蠕变（0.8 s 内至多 $2\times10^{-4}$ rad）；(b) 重力补偿伺服（低于 $1\times10^{-6}$ rad）。}
+\caption{零目标保持对照，纵轴为相对初始位形位移 $\Delta q$（$\times10^{-4}$ rad）：(a) 纯速度环蠕变（5 s 内至多 $1.1\times10^{-3}$ rad）；(b) 重力补偿伺服（低于 $1\times10^{-6}$ rad）。}
 \label{fig:droop}
 \end{figure}
 
