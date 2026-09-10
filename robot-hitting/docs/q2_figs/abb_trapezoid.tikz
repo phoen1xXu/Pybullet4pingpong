@@ -98,8 +98,8 @@ legend style={
   fill opacity=0.8,
   draw opacity=1,
   text opacity=1,
-  at={(0.97,0.03)},
-  anchor=south east,
+  at={(0.03,0.97)},
+  anchor=north west,
   draw=none
 },
 tick align=outside,
@@ -320,7 +320,7 @@ table {%
 0.994974874371859 0
 1 0
 };
-\addlegendentry{阶跃加速度(换挡点 jerk→∞)}
+\addlegendentry{阶跃加速度}
 \addplot [line width=0.52pt, darkcyan0114178]
 table {%
 0 0
@@ -524,8 +524,8 @@ table {%
 0.994974874371859 0
 1 0
 };
-\addlegendentry{汉宁窗斜坡(20 ms, jerk 削减 ~75\%)}
-\draw (axis cs:0.98,0.84) node[
+\addlegendentry{汉宁窗斜坡}
+\draw (axis cs:0.98,0.8) node[
   scale=0.35,
   fill=oldlace255251232,
   draw=peru17614074,
@@ -535,8 +535,10 @@ table {%
   text=black,
   rotate=0.0,
   align=right
-]{实测: 大步阶(6 rad)jerk 79.4/94.7 → 20.9/20.1 rad/s³
-步数 197 → 209(+6\% 用时代价)};
+]{实测: 大步阶(6 rad)
+jerk 79.4/94.7 →
+20.9/20.1 rad/s³
+步数 197→209(+6\% 用时)};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,
   anchor=south west,

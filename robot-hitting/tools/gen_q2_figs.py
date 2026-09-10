@@ -12,6 +12,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 
 import tikz_compat  # noqa: F401  必须先于 tikzplotlib import
 import tikzplotlib
@@ -225,16 +226,14 @@ def fig42():
     for i, j in enumerate(ARM):
         c = figstyle.OI[keys[i]]
         x = sweep[i] + m['init'][j]
-        ax.plot(x, tq[i], lw=1.4, color=c)
-        ax.annotate(JT[j], (x[-1], tq[i][-1]), xytext=(2.5, 0),
-                    textcoords='offset points', fontsize=6.2, color=c,
-                    va='center')
+        ax.plot(x, tq[i], lw=1.4, color=c, label=JT[j])
     ax.axhline(0, color='k', lw=0.6)
     ax.set_xlabel('关节位置 q (rad)')
     ax.set_ylabel(r'静态平衡力矩 $\tau_g$ (N·m)')
-    ax.set_xlim(right=ax.get_xlim()[1] + 0.55)  # 给线端标签留位
+    # 线端直标在右端聚簇互撞(q5 图 5-3 同款): 改图例制, 落左下净空
+    ax.legend(loc='lower left', fontsize=6.2, ncol=2)
     save(fig, 'fig_4-2_tau_g',
-         caption='各关节静态平衡力矩随位形变化(其余关节锁定于初始位形; 线端标注为关节名)')
+         caption='各关节静态平衡力矩随位形变化(其余关节锁定于初始位形; 图例标注关节名)')
 
 
 def fig51():
@@ -334,15 +333,30 @@ def fig55():
     fig = plt.figure(figsize=(figstyle.FULL_W, 3.0))
     for k, (name, tag) in enumerate(zip(['ik_line.npz', 'ik_arc.npz'], 'ab')):
         m = load(name)
+        pts = np.vstack([m['pt'], m['p']])
+        spans = pts.max(0) - pts.min(0)
         ax = fig.add_subplot(1, 2, k + 1, projection='3d')
         ax.plot(*m['pt'].T, 'k:', lw=1.2, label='期望路径')
         ax.plot(*m['p'].T, lw=1.4, color=figstyle.BLUE, label='实际路径')
         ax.scatter(*m['p'][0], color='k', s=16, marker='s')
+        # 近常数轴(直线沿 x、圆弧在 y-z 平面)自动量程塌缩到 1e-5 量级,
+        # 偏移文本+密集长刻度互撞: 每轴量程垫到最大跨度的 1/3 以上
+        for i, setter in enumerate((ax.set_xlim3d, ax.set_ylim3d, ax.set_zlim3d)):
+            c = (pts[:, i].max() + pts[:, i].min()) / 2
+            half = max(spans[i], spans.max() / 3) * 0.6
+            setter(c - half, c + half)
+        # 3D 轴刻度收敛到 4 档: 密排长刻度列会互撞并挤压轴名
+        for axis3d in (ax.xaxis, ax.yaxis, ax.zaxis):
+            axis3d.set_major_locator(MaxNLocator(4))
+        ax.tick_params(pad=4)
         ax.set_title('(%s) %s' % (tag, '直线' if k == 0 else '圆弧'))
-        ax.set_xlabel('x (m)'); ax.set_ylabel('y (m)'); ax.set_zlabel('z (m)')
+        # labelpad 拉开轴名与密排刻度列(默认间距在 y 轴刻度上必蹭)
+        ax.set_xlabel('x (m)')
+        ax.set_ylabel('y (m)', labelpad=8)
+        ax.set_zlabel('z (m)')
     save(fig, 'fig_5-5_ik3d',
          caption='逆解控制笛卡尔轨迹跟踪(期望 vs 实际): (a) 直线; (b) 圆弧; '
-                 '3D 图为 PNG 位图嵌入(tikzplotlib 3D 转 2D 会丢 z 语义, 已禁用)',
+                 '3D 图为 PNG 位图嵌入(tikzplotlib 3D 转 2D 会丢失 z 轴信息, 已禁用)',
          tikz=False)
 
 
@@ -366,6 +380,8 @@ def fig56():
                       'ik_edge.npz': '可达域边界(+x 加长)'}[name])
         figstyle.panel(ax, tag)
     axes[0].set_ylabel('误差 (m)')
+    # (c) 误差峰顶到 0.09, 图例四条目放左上需抬升轴上限腾出甲板
+    axes[2].set_ylim(0, 0.18)
     axes[2].legend(loc='upper left')
     save(fig, 'fig_5-6_ik_err',
          caption='逆解跟踪误差时程(XYZ 分量): (a) 直线; (b) 圆弧; (c) 可达域边界(+x 加长), '

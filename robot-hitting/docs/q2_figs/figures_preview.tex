@@ -1,4 +1,5 @@
 \documentclass[11pt]{ctexart}
+\usepackage[margin=1cm]{geometry}
 \usepackage{graphicx}
 \usepackage{pgfplots}
 \usepackage{newunicodechar}
@@ -23,6 +24,9 @@
 \newunicodechar{α}{\ensuremath{\alpha}}
 \usepgfplotslibrary{groupplots}
 \pgfplotsset{compat=1.18}
+% tikzplotlib 把字号比例写成节点级 scale=0.325-0.45(11pt 基字 -> 3.6-5.0pt),
+% 全局提字阶到 \LARGE: 0.325 档回 5.6pt, 0.45 档回 7.8pt, 过 5pt 地板
+\tikzset{every node/.append style={font=\LARGE}}
 \title{报告二(机械臂控制方案) 插图预览册}
 \author{}
 \date{}
@@ -44,7 +48,7 @@
 \begin{center}
 \input{fig_4-2_tau_g.tikz}
 \end{center}
-\begin{center}\footnotesize 图 4-2: 各关节静态平衡力矩随位形变化(其余关节锁定于初始位形; 线端标注为关节名)\end{center}
+\begin{center}\footnotesize 图 4-2: 各关节静态平衡力矩随位形变化(其余关节锁定于初始位形; 图例标注关节名)\end{center}
 \begin{center}
 \input{fig_5-1_step.tikz}
 \end{center}
@@ -64,7 +68,7 @@
 \begin{center}
 \includegraphics[width=.95\textwidth]{fig_5-5_ik3d.png}
 \end{center}
-\begin{center}\footnotesize 图 5-5: 逆解控制笛卡尔轨迹跟踪(期望 vs 实际): (a) 直线; (b) 圆弧; 3D 图为 PNG 位图嵌入(tikzplotlib 3D 转 2D 会丢 z 语义, 已禁用)\end{center}
+\begin{center}\footnotesize 图 5-5: 逆解控制笛卡尔轨迹跟踪(期望 vs 实际): (a) 直线; (b) 圆弧; 3D 图为 PNG 位图嵌入(tikzplotlib 3D 转 2D 会丢失 z 轴信息, 已禁用)\end{center}
 \begin{center}
 \input{fig_5-6_ik_err.tikz}
 \end{center}
@@ -72,7 +76,7 @@
 \begin{center}
 \input{fig_6-1_arch.tikz}
 \end{center}
-\begin{center}\footnotesize 图 6-1: RL 决策层(20 Hz 高频语义决策) → 控制层(本报告校准接口确定性执行) → 物理仿真层(240 Hz), 每回合重构观测回环\end{center}
+\begin{center}\footnotesize 图 6-1: RL 决策层(20 Hz 高频决策) → 控制层(本报告校准接口确定性执行) → 物理仿真层(240 Hz), 每回合重构观测回环\end{center}
 \begin{center}
 \input{abb_modes.tikz}
 \end{center}
@@ -84,7 +88,7 @@
 \begin{center}
 \input{abb_wrist_fix.tikz}
 \end{center}
-\begin{center}\footnotesize 图 abb\_wrist\_fix: 腕部力矩饱和形态与惯量标定验证示意(曲线为示意): (a) 小惯量下力矩限幅位置环的继电式交替形态; (b) 惯量标定后阶跃的平滑收敛; 有效惯量与整定步数的定量指标以正文探针与阶跃复测数据为准\end{center}
+\begin{center}\footnotesize 图 abb\_wrist\_fix: 腕部力矩饱和形态与惯量标定验证示意(曲线为示意): (a) 小惯量下力矩限幅位置环的继电式交替形态; (b) 惯量标定后阶跃的平滑收敛; 有效惯量与整定步数的定量指标以正文惯量实验与阶跃复测数据为准\end{center}
 \begin{center}
 \input{abb_accuracy.tikz}
 \end{center}

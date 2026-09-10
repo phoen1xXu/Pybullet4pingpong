@@ -119,15 +119,15 @@ table {%
   align=center
 ]{PyBullet 240 Hz
 碰撞动力学 · 裁判裁决};
-\draw (axis cs:3.4,4.27) node[
+\draw (axis cs:3.4,4.82) node[
   scale=0.325,
-  anchor=base,
+  anchor=south,
   text=dimgrey85,
   rotate=0.0
 ]{意图 9D · 20 Hz};
-\draw (axis cs:6.65,4.27) node[
+\draw (axis cs:6.65,4.82) node[
   scale=0.325,
-  anchor=base,
+  anchor=south,
   text=dimgrey85,
   rotate=0.0
 ]{关节目标};

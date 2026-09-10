@@ -40,7 +40,8 @@ for f in ORDER:
     no = FIGNO.get(f, f[:-5] if f.endswith('.tikz') else f[:-4]).replace('_', r'\_')
     cap = caps[f].replace('_', r'\_')
     if f.endswith('.tikz'):
-        parts.append('\\begin{center}\n\\input{%s}\n\\end{center}\n'
+        parts.append('\\begin{center}\n\\input{%s}\n'
+                     '\\end{center}\n'
                      '\\begin{center}\\footnotesize 图 %s: %s\\end{center}'
                      % (f, no, cap))
     else:
@@ -49,12 +50,18 @@ for f in ORDER:
                      % (f, no, cap))
 
 HEAD = (r'\documentclass[11pt]{ctexart}' + '\n'
+        + r'\usepackage[margin=1cm]{geometry}' + '\n'
         + r'\usepackage{graphicx}' + '\n'
         + r'\usepackage{pgfplots}' + '\n'
         + r'\usepackage{newunicodechar}' + '\n'
         + UNI + '\n'
         + r'\usepgfplotslibrary{groupplots}' + '\n'
         + r'\pgfplotsset{compat=1.18}' + '\n'
+        + r'% tikzplotlib 把字号比例写成节点级 scale=0.325-0.45(11pt 基字 -> 3.6-5.0pt),'
+        + '\n'
+        + r'% 全局提字阶到 \LARGE: 0.325 档回 5.6pt, 0.45 档回 7.8pt, 过 5pt 地板'
+        + '\n'
+        + r'\tikzset{every node/.append style={font=\LARGE}}' + '\n'
         + r'\title{报告二(机械臂控制方案) 插图预览册}' + '\n'
         + r'\author{}' + '\n'
         + r'\date{}' + '\n'

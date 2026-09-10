@@ -5,8 +5,6 @@
 \definecolor{darkcyan0114178}{RGB}{0,114,178}
 \definecolor{darkcyan0158115}{RGB}{0,158,115}
 \definecolor{darkgrey176}{RGB}{176,176,176}
-\definecolor{oldlace255251232}{RGB}{255,251,232}
-\definecolor{peru17614074}{RGB}{176,140,74}
 
 \begin{axis}[
 height=0.743\textwidth,
@@ -429,8 +427,8 @@ table {%
 };
 \addplot [chocolate213940, dashed]
 table {%
--0.15707963267949 10
-3.29867228626928 10
+-0.15707963267949 9.99999999999999
+3.29867228626928 9.99999999999999
 };
 \addplot [line width=0.52pt, chocolate213940, mark=*, mark size=2.5, mark options={solid}, only marks]
 table {%
@@ -440,41 +438,30 @@ table {%
 table {%
 0.523598775598299 30
 };
-\draw (axis cs:3.08,44) node[
+\draw (axis cs:3.28,46.5) node[
   scale=0.35,
   anchor=north east,
   text=chocolate213940,
   rotate=0.0,
   align=right
 ]{阈值 10°
-(ABB 未公开半径)};
-\draw[-,draw=chocolate213940] (axis cs:0.55,6.2) -- (axis cs:0,0);
-\draw (axis cs:0.55,6.2) node[
+(ABB 未公开)};
+\draw[-,draw=chocolate213940] (axis cs:0.14,86) -- (axis cs:0,0);
+\draw (axis cs:0.14,86) node[
   scale=0.35,
-  anchor=base west,
+  anchor=north west,
   text=chocolate213940,
-  rotate=0.0
-]{模型零位恰为奇异(joint6=0)};
-\draw[-,draw=darkcyan0158115] (axis cs:0.523598775598299,30) ++(10pt,12pt) -- (axis cs:0.523598775598299,30);
-\draw (axis cs:0.523598775598299,30) ++(10pt,12pt) node[
+  rotate=0.0,
+  align=left
+]{模型零位恰为奇异
+(joint6=0)};
+\draw[-,draw=darkcyan0158115] (axis cs:1.35,14) -- (axis cs:0.523598775598299,30);
+\draw (axis cs:1.35,14) node[
   scale=0.35,
-  anchor=base west,
+  anchor=south west,
   text=darkcyan0158115,
   rotate=0.0
-]{工作区间(挥拍三段)全程 ≥10°};
-\draw (axis cs:0.97,0.52) node[
-  scale=0.33,
-  fill=oldlace255251232,
-  draw=peru17614074,
-  line width=0.24pt,
-  inner sep=6.1pt,
-  anchor=north east,
-  text=black,
-  rotate=0.0,
-  align=right
-]{cond(J 6×6):  奇异位形 1.3×10⁶
-挥拍三段位形 15–28
-(与解析裕度相互印证)};
+]{三段全程 ≥10°};
 \end{axis}
 
 \end{tikzpicture}

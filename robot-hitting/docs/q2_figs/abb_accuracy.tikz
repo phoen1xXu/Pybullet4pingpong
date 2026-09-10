@@ -843,12 +843,12 @@ table {%
 1 0.92
 };
 \addlegendentry{实际跟踪(滞后)}
-\draw (axis cs:0.55,0.78) node[
+\draw (axis cs:0.97,0.05) node[
   scale=0.35,
-  anchor=base west,
+  anchor=south east,
   text=black,
   rotate=0.0,
-  align=left
+  align=right
 ]{全速 TCP 偏差 ≈ 手册 1.03 mm
 静止时滞后趋零};
 \end{axis}

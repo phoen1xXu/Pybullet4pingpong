@@ -11,13 +11,23 @@
 
 \begin{axis}[
 height=0.743\textwidth,
+legend cell align={left},
+legend columns=2,
+legend style={
+  fill opacity=0.8,
+  draw opacity=1,
+  text opacity=1,
+  at={(0.03,0.03)},
+  anchor=south west,
+  draw=none
+},
 tick align=outside,
 tick pos=left,
 width=\textwidth,
 x grid style={darkgrey176},
 xlabel={关节位置 q (rad)},
 xmajorgrids,
-xmin=-2.00085, xmax=2.41785,
+xmin=-2.00085, xmax=1.86785,
 xtick style={color=black},
 y grid style={darkgrey176},
 ylabel={静态平衡力矩 $\tau_g$ (N·m)},
@@ -53,6 +63,7 @@ table {%
 -0.675 -2.86262441702434e-16
 -0.625 -2.86262441702434e-16
 };
+\addlegendentry{joint2}
 \addplot [line width=0.56pt, orange2301590]
 table {%
 0.492 -10.8767251059589
@@ -81,6 +92,7 @@ table {%
 1.642 -13.6282437511856
 1.692 -13.3204716222049
 };
+\addlegendentry{joint3}
 \addplot [line width=0.56pt, darkcyan0158115]
 table {%
 -0.739 -5.08080738307619
@@ -109,6 +121,7 @@ table {%
 0.411 -0.975076559915235
 0.461 -0.717463633843896
 };
+\addlegendentry{joint4}
 \addplot [line width=0.56pt, chocolate213940]
 table {%
 -0.389 0.0940523620063891
@@ -137,6 +150,7 @@ table {%
 0.761 -0.177822851698246
 0.811 -0.186727914594541
 };
+\addlegendentry{joint5}
 \addplot [line width=0.56pt, palevioletred204121167]
 table {%
 -1.477 -0.454980029257107
@@ -165,6 +179,7 @@ table {%
 -0.327 -0.420094372296399
 -0.277 -0.404052827473473
 };
+\addlegendentry{joint6}
 \addplot [line width=0.56pt, cornflowerblue86180233]
 table {%
 -0.82 0.000133785175449278
@@ -193,47 +208,12 @@ table {%
 0.33 7.15561912847342e-05
 0.38 6.57417460789541e-05
 };
-\addplot [line width=0.24pt, black]
+\addlegendentry{joint7}
+\addplot [line width=0.24pt, black, forget plot]
 table {%
 -2.00085 0
-2.41785 0
+1.86785 0
 };
-\draw (axis cs:-0.625,-2.86262441702434e-16) ++(2.5pt,0pt) node[
-  scale=0.31,
-  anchor=west,
-  text=darkcyan0114178,
-  rotate=0.0
-]{joint2};
-\draw (axis cs:1.692,-13.3204716222049) ++(2.5pt,0pt) node[
-  scale=0.31,
-  anchor=west,
-  text=orange2301590,
-  rotate=0.0
-]{joint3};
-\draw (axis cs:0.461,-0.717463633843896) ++(2.5pt,0pt) node[
-  scale=0.31,
-  anchor=west,
-  text=darkcyan0158115,
-  rotate=0.0
-]{joint4};
-\draw (axis cs:0.811,-0.186727914594541) ++(2.5pt,0pt) node[
-  scale=0.31,
-  anchor=west,
-  text=chocolate213940,
-  rotate=0.0
-]{joint5};
-\draw (axis cs:-0.277,-0.404052827473473) ++(2.5pt,0pt) node[
-  scale=0.31,
-  anchor=west,
-  text=palevioletred204121167,
-  rotate=0.0
-]{joint6};
-\draw (axis cs:0.38,6.57417460789541e-05) ++(2.5pt,0pt) node[
-  scale=0.31,
-  anchor=west,
-  text=cornflowerblue86180233,
-  rotate=0.0
-]{joint7};
 \end{axis}
 
 \end{tikzpicture}

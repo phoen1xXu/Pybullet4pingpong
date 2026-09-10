@@ -198,9 +198,12 @@ def fig61():
     _box(ax, '物理仿真层', 'PyBullet 240 Hz\n碰撞动力学 · 裁判裁决',
          6.80, by, bw, bh, role='green', lw=1.1)
     _arrow(ax, 3.30, 4.10, 3.50, 4.10)
-    ax.text(3.40, 4.27, '意图 9D · 20 Hz', fontsize=6.5, ha='center', color='#555555')
+    # 框间缝仅 0.30 单位(约 15pt), 横排标签必压两侧圆角框边: 移到框顶上方净空带
+    ax.text(3.40, 4.82, '意图 9D · 20 Hz', fontsize=6.5, ha='center', va='bottom',
+            color='#555555')
     _arrow(ax, 6.55, 4.10, 6.75, 4.10)
-    ax.text(6.65, 4.27, '关节目标', fontsize=6.5, ha='center', color='#555555')
+    ax.text(6.65, 4.82, '关节目标', fontsize=6.5, ha='center', va='bottom',
+            color='#555555')
     # 闭合观测回环(灰=数据): 物理层右下行 → 左行入观测; 观测上行回决策
     _box(ax, '每回合重构观测', '预测特征 7 + 目标 3', 0.30, 0.85, 2.95, 0.95,
          role='gray', lw=1.0)
@@ -210,7 +213,7 @@ def fig61():
     _arrow(ax, 1.78, 1.83, 1.78, 3.42, color='#7F7F7F')
     ax.text(1.92, 2.62, '重构观测', fontsize=7, color='#7F7F7F', ha='left')
     save(fig, 'fig_6-1_arch',
-         caption='RL 决策层(20 Hz 高频语义决策) → 控制层(本报告校准接口确定性执行) → '
+         caption='RL 决策层(20 Hz 高频决策) → 控制层(本报告校准接口确定性执行) → '
                  '物理仿真层(240 Hz), 每回合重构观测回环')
 
 
@@ -285,16 +288,19 @@ def abb_trapezoid():
     i0, i1 = np.searchsorted(tt, [0.38, 0.44])
     hann[i0 - 3:i1 + 3] = 0.5 + 0.5 * np.sin(np.pi * np.clip(
         (tt[i0 - 3:i1 + 3] - tt[i0 - 3]) / (tt[i1 + 2] - tt[i0 - 3]), 0, 1))
-    ax.plot(tt, np.gradient(step, tt), color=RED, lw=1.3, label='阶跃加速度(换挡点 jerk→∞)')
-    ax.plot(tt, np.gradient(hann, tt), color=BLUE, lw=1.3,
-            label='汉宁窗斜坡(20 ms, jerk 削减 ~75%)')
-    ax.text(0.98, 0.84, '实测: 大步阶(6 rad)jerk 79.4/94.7 → 20.9/20.1 rad/s³\n'
-                        '步数 197 → 209(+6% 用时代价)', fontsize=7, ha='right',
+    # 尖峰竖段横穿整个上部(x≈0.4), 宽标签/宽注框必被穿越: 图例用短标签并移左上,
+    # 注框收窄成四短行避峰右置
+    ax.plot(tt, np.gradient(step, tt), color=RED, lw=1.3, label='阶跃加速度')
+    ax.plot(tt, np.gradient(hann, tt), color=BLUE, lw=1.3, label='汉宁窗斜坡')
+    ax.text(0.98, 0.80, '实测: 大步阶(6 rad)\n'
+                        'jerk 79.4/94.7 →\n'
+                        '20.9/20.1 rad/s³\n'
+                        '步数 197→209(+6% 用时)', fontsize=7, ha='right',
             va='top', transform=ax.transAxes,
             bbox=dict(fc='#fffbe8', ec='#b08c4a', lw=0.6))
     ax.set_xlabel('时间'); ax.set_ylabel('加速度 (示意)')
     ax.set_title('拐角平滑(加速度阶跃 → 斜坡化)')
-    ax.legend(loc='lower right')
+    ax.legend(loc='upper left')
     figstyle.panel(ax, 'b')
     save(fig, 'abb_trapezoid',
          caption='梯形速度剖面调度与拐角平滑: (a) 轴速限制于 ABB 表值, 加速度由 TCP '
@@ -350,8 +356,9 @@ def abb_accuracy():
     ax.plot(t, cmd, color=GRAY, lw=1.2, ls='--', label='指令目标')
     ax.plot(t, cmd + lag, color=BLUE, lw=1.5, label='实际跟踪(滞后)')
     ax.fill_between(t, cmd, cmd + lag, alpha=0.15, color=BLUE)
-    ax.text(0.55, 0.78, '全速 TCP 偏差 ≈ 手册 1.03 mm\n静止时滞后趋零',
-            fontsize=7, transform=ax.transAxes)
+    # 对角指令线 y=x 穿越中部: 注释移到右下角滞后曲线(蓝)以下的净空
+    ax.text(0.97, 0.05, '全速 TCP 偏差 ≈ 手册 1.03 mm\n静止时滞后趋零',
+            fontsize=7, transform=ax.transAxes, ha='right', va='bottom')
     ax.set_xlabel('t')
     ax.set_ylabel('位置 (归一化)')
     ax.legend(loc='upper left')
@@ -369,22 +376,23 @@ def abb_singular():
 
     ax1.plot(q6, m * 180 / TAU, color=BLUE, lw=1.5)
     ax1.axhline(10, color=RED, lw=1.0, ls='--')
-    ax1.text(3.08, 44, '阈值 10°\n(ABB 未公开半径)', fontsize=7, color=RED,
+    # ∧ 曲线顶满图框且对角横穿, 框内大块注记无处安放: 阈值注贴顶右、
+    # 零位注移左上两行、绿注贴底左(避 10° 阈值线与底轴); 条件数数字
+    # 正文 6.5 与图注均已载, 不再入图
+    ax1.text(3.28, 46.5, '阈值 10°\n(ABB 未公开)', fontsize=7, color=RED,
              ha='right', va='top')
     ax1.plot(0, 0, 'o', color=RED, ms=5)
-    ax1.annotate('模型零位恰为奇异(joint6=0)', (0, 0), xytext=(0.55, 6.2),
-                 textcoords='data', fontsize=7, color=RED,
+    ax1.annotate('模型零位恰为奇异\n(joint6=0)', (0, 0), xytext=(0.14, 86),
+                 textcoords='data', fontsize=7, color=RED, ha='left', va='top',
                  arrowprops=dict(arrowstyle='-', color=RED, lw=0.6))
     ax1.plot(np.deg2rad(30), 30, 'o', color=GREEN, ms=4.5)
-    ax1.annotate('工作区间(挥拍三段)全程 ≥10°', (np.deg2rad(30), 30),
-                 xytext=(10, 12), textcoords='offset points', fontsize=7,
-                 color=GREEN, arrowprops=dict(arrowstyle='-', color=GREEN, lw=0.6))
+    ax1.annotate('三段全程 ≥10°', (np.deg2rad(30), 30),
+                 xytext=(1.35, 14), textcoords='data', fontsize=7,
+                 color=GREEN, ha='left', va='bottom',
+                 arrowprops=dict(arrowstyle='-', color=GREEN, lw=0.6))
     ax1.set_xlabel('joint6 (rad)')
     ax1.set_ylabel('奇异距离 margin (°)')
     ax1.set_ylim(bottom=-3)
-    ax1.text(0.97, 0.52, 'cond(J 6×6):  奇异位形 1.3×10⁶\n挥拍三段位形 15–28\n(与解析裕度相互印证)',
-             fontsize=6.6, transform=ax1.transAxes, ha='right', va='top',
-             bbox=dict(fc='#fffbe8', ec='#b08c4a', lw=0.6))
 
     save(fig, 'abb_singular',
          caption='腕部奇异解析裕度检测: margin(q6)=min(|q6|, π−|q6|), 默认 10° 阈值, '
