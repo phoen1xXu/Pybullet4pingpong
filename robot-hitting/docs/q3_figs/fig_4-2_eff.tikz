@@ -11,12 +11,12 @@
 height=0.829\textwidth,
 legend cell align={left},
 legend style={
-  fill opacity=0.8,
+  fill opacity=0.92,
   draw opacity=1,
   text opacity=1,
   at={(0.03,0.97)},
   anchor=north west,
-  draw=none
+  draw=lightgray
 },
 log basis x={10},
 tick align=outside,

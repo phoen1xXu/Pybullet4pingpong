@@ -191,7 +191,7 @@ def fig41():
     t = m['t']
     fig, axes = plt.subplots(2, 2, figsize=(FULL_W, 2.9))
     axes[0, 0].plot(t, m['z'], color=BLUE, label='数值解')
-    axes[0, 0].plot(t, m['za'], color='k', ls='--', lw=1.0, label='闭式解 $z-z_0$')
+    axes[0, 0].plot(t, m['za'], color='k', ls='--', lw=1.0, label='闭式解')
     axes[0, 0].set_ylabel('下落距离 (m)')
     axes[1, 0].plot(t, (m['z'] - m['za']) * 1000, color=RED, lw=1.0)
     axes[1, 0].axhline(0, color='k', lw=0.5)
@@ -203,8 +203,10 @@ def fig41():
     axes[1, 1].plot(t, (m['x'] - m['xa']) * 1000, color=RED, lw=1.0)
     axes[1, 1].axhline(0, color='k', lw=0.5)
     axes[1, 1].set_xlabel('t (s)')
-    axes[0, 0].legend(loc='lower right')
-    axes[0, 1].legend(loc='lower right')
+    # 图例移净空: (a) 曲线终点在右下→图例右上; (b) 位移曲线沿左下→右上对角线,
+    # 右上/左下两角都在线上→右下(曲线终端在顶部, 下方净空)
+    figstyle.legend(axes[0, 0], loc='upper right')
+    figstyle.legend(axes[0, 1], loc='lower right')
     figstyle.panel(axes[0, 0], 'a', dx=-0.30)
     figstyle.panel(axes[0, 1], 'b', dx=-0.24)
     save(fig, 'fig_4-1_aero',
@@ -220,8 +222,9 @@ def fig42():
     m = load('paddle_probe.npz')
     tt = m['table'].item()
     fig, ax = plt.subplots(figsize=(COL_W, 2.9))
-    ax.axvspan(0.15, 0.7, color='#999999', alpha=0.18)
-    ax.axvspan(0.75, 2.6, color=ORANGE, alpha=0.12)
+    # axvspan 边线 lw=0: 全高竖直边线会穿越图例文字(审计 text-stroke)
+    ax.axvspan(0.15, 0.7, color='#999999', alpha=0.18, lw=0)
+    ax.axvspan(0.75, 2.6, color=ORANGE, alpha=0.12, lw=0)
     ax.semilogx(m['V'], m['e'], 'o-', color=BLUE, ms=3, lw=1.2,
                 label='球-拍面(rest 1.0×1.0)')
     ax.semilogx(tt['V'], tt['e'], 's-', color=GREEN, ms=3, lw=1.2,
@@ -241,7 +244,7 @@ def fig42():
     ax.set_xlabel('法向冲击速度 V (m/s)')
     ax.set_ylabel('有效恢复系数 $e_{eff}$')
     ax.set_ylim(-0.08, 1.35)
-    ax.legend(loc='upper left', fontsize=6.2)
+    figstyle.legend(ax, loc='upper left', fontsize=6.2)
     save(fig, 'fig_4-2_eff',
          caption='有效恢复系数的速度依赖(1ms 子步、env 同口径): 球-拍面与球-台面实验点, '
                  '虚线为论文调优值等效(台 0.766 / 拍 0.639), 色带为粘滞死区/过渡带/操作域; '
@@ -349,7 +352,8 @@ def fig52():
     labs, vals = ['1 ms 每步裁判', '10 ms 聚合(旧)'], [e['detect_1ms'], e['detect_10ms']]
     bars = axes[1].bar(labs, vals, color=[BLUE, RED], width=0.5)
     for b, v in zip(bars, vals):
-        axes[1].text(b.get_x() + b.get_width() / 2, v + 1.0, f'{v}/40', ha='center',
+        # 抬高数字: 零高度柱体的退化底边距数字过近会触发碰撞审计
+        axes[1].text(b.get_x() + b.get_width() / 2, v + 1.6, f'{v}/40', ha='center',
                      fontsize=7)
     axes[1].set_ylabel('TABLE_ARM 检出 (n=40)')
     axes[1].set_ylim(0, 48)
@@ -411,8 +415,9 @@ def fig54():
     ax2 = ax.twinx()
     ax2.plot(xs, envp, 'o-', color=BLUE, lw=1.2, ms=3)
     for x, v in zip(xs, envp):
+        # 标签移到标记点下方: 折线上升段会穿越标记点上方的标签(白底骗不过几何审计)
         ax2.annotate(f'{v:.1f}%', (x, v), textcoords='offset points',
-                     xytext=(0, 6), fontsize=6.5, color=BLUE, ha='center',
+                     xytext=(0, -16), fontsize=6.5, color=BLUE, ha='center',
                      zorder=6, bbox=dict(fc='white', ec='none', alpha=0.85,
                                          pad=0.6))
     ax2.set_ylabel('落点包络内比例 (%)', color=BLUE)
@@ -440,7 +445,8 @@ def fig71():
     touch = np.array([sm[t][1] for t in tags]) / 40.0 * 100
     bars = axes[1].bar(labs, touch, color=[BLUE, RED, GREEN], width=0.5)
     for b, v in zip(bars, touch):
-        axes[1].text(b.get_x() + b.get_width() / 2, v + 0.5, f'{v:.0f}%', ha='center',
+        # 同 fig_5-2: 零高度柱体数字抬高, 远离底边退化笔画
+        axes[1].text(b.get_x() + b.get_width() / 2, v + 1.2, f'{v:.0f}%', ha='center',
                      fontsize=7)
     axes[1].set_ylabel('被动触球率 (%)')
     axes[1].set_ylim(0, 30)
@@ -495,8 +501,8 @@ def fig32():
     ax.text(0.46, 1.70, '发球\n起点带', fontsize=6.5, color=figstyle.BLUE, va='center')
     ax.add_patch(plt.Rectangle((0.18, -0.73), 0.24, 0.36, fc=figstyle.TINT['green'][1],
                                ec=figstyle.TINT['green'][0], lw=1.0))
-    ax.text(0.50, -0.55, '落点包络\n(本侧台)', fontsize=6.5, color=figstyle.GREEN,
-            va='center')
+    ax.text(0.14, -0.55, '落点包络\n(本侧台)', fontsize=6.5, color=figstyle.GREEN,
+            va='center', ha='right')
     ax.plot([0.332], [-1.695], 'o', ms=5, color=figstyle.RED)
     ax.text(0.44, -1.66, '拍心 P0', fontsize=6.5, color=figstyle.RED, va='center')
     figstyle.arrow(ax, (0, -0.12), (0.52, -0.12), color='#1A1A1A', lw=1.0, mut=9)
@@ -518,9 +524,10 @@ def fig32():
 def fig51():
     """图 5-1 状态机迁移图(七状态, 主链 + 网变体 + 判负兜底)。FULL_W。"""
     fig, ax = plt.subplots(figsize=(FULL_W, 2.15))
-    w, h = 1.42, 0.58
+    w, h = 1.30, 0.58
     y1, y2 = 1.52, 0.42
-    x = [0.2, 2.32, 4.44, 6.56, 8.68]
+    # 框距 0.92 单位: 最长事件标签 PADDLE_ARM(10 字符)须完全落在间隙内, 两侧不搭框
+    x = [0.15, 2.37, 4.59, 6.81, 9.03]
     figstyle.box(ax, 'P1_LAUNCH\n发球', x[0], y1, w, h, role='blue', fs_title=7.5)
     figstyle.box(ax, 'P1_TABLE\n本侧台弹起', x[1], y1, w, h, role='blue', fs_title=7.5)
     figstyle.box(ax, 'P1_PADDLE\n击球', x[2], y1, w, h, role='blue', fs_title=7.5)
@@ -529,27 +536,33 @@ def fig51():
     figstyle.box(ax, 'P1_NET\n触网', x[2], y2, w, h, role='blue', fs_title=7.5)
     figstyle.box(ax, 'LOSE\n判负', x[4], y2, w, h, role='red', fs_title=7.5)
     yc = y1 + h / 2
+    # 事件标签抬离箭头线并收窄字号(标签宽于箭头间隙会搭上两侧状态框边)
     figstyle.arrow(ax, (x[0] + w, yc), (x[1], yc), color='#1A1A1A',
-                   label='TABLE_ARM', lab_dy=0.09)
+                   label='TABLE_ARM', lab_dy=0.12, fs=6.2)
     figstyle.arrow(ax, (x[1] + w, yc), (x[2], yc), color='#1A1A1A',
-                   label='PADDLE_ARM', lab_dy=0.09)
+                   label='PADDLE_ARM', lab_dy=0.12, fs=6.2)
     figstyle.arrow(ax, (x[2] + w, yc), (x[3], yc), color='#1A1A1A',
-                   label='TABLE_OPP', lab_dy=0.09)
+                   label='TABLE_OPP', lab_dy=0.12, fs=6.2)
     figstyle.arrow(ax, (x[3] + w, yc), (x[4], yc), color='#1A1A1A',
-                   label='任意事件(确认胜)', lab_dy=0.09)
-    # 网变体: 击球后先触网再落对方台仍为胜利序列
-    figstyle.arrow(ax, (x[2] + w / 2, y1), (x[2] + w / 2, y2 + h), color='#1A1A1A',
-                   label='NET', lab_dy=0.02)
+                   label='任意事件\n(确认胜)', lab_dy=0.10, fs=6.2)
+    # 网变体: 击球后先触网再落对方台仍为胜利序列(标签置竖箭头右侧, 不压线)
+    figstyle.arrow(ax, (x[2] + w / 2, y1), (x[2] + w / 2, y2 + h), color='#1A1A1A')
+    ax.text(x[2] + w / 2 + 0.10, (y1 + y2 + h) / 2, 'NET', fontsize=6.2,
+            color='#1A1A1A', ha='left', va='center')
     figstyle.arrow(ax, (x[2] + w, y2 + h / 2), (x[3] + w / 2, y1),
                    color='#1A1A1A', ls='-', lw=0.9)
-    ax.text(6.62, 1.36, 'TABLE_OPP', fontsize=6.5, color='#1A1A1A', ha='center')
-    # 判负兜底: 虚线汇入 LOSE
-    figstyle.arrow(ax, (x[0] + w / 2, y1), (x[4], y2 + h / 2 - 0.04), color='#999999',
-                   ls='--', lw=0.9)
-    ax.text(0.2, 0.16, '其余(状态, 事件)序列一律判负\n(发球坏球、漏接双弹、二次触网、落本侧、落地等)',
+    ax.text(x[3] + w / 2 + 0.42, 1.30, 'TABLE_OPP', fontsize=6.2,
+            color='#1A1A1A', ha='center')
+    # 判负兜底: 折线沿底部汇入 LOSE(原斜线贯穿全图, 擦过 P1_NET 顶角与 NET 标签)
+    yd = 0.32
+    xc0, xc4 = x[0] + w / 2, x[4] + w / 2
+    ax.plot([xc0, xc0], [y1, yd], color='#999999', ls='--', lw=0.9)
+    ax.plot([xc0, xc4], [yd, yd], color='#999999', ls='--', lw=0.9)
+    figstyle.arrow(ax, (xc4, yd), (xc4, y2), color='#999999', ls='--', lw=0.9)
+    ax.text(0.2, 0.12, '其余(状态, 事件)序列一律判负\n(发球坏球、漏接双弹、二次触网、落本侧、落地等)',
             fontsize=6.2, color='#999999', ha='left', va='center')
     ax.set_xlim(0, 10.35)
-    ax.set_ylim(0.1, 2.35)
+    ax.set_ylim(-0.02, 2.35)
     ax.set_axis_off()
     save(fig, 'fig_5-1_fsm', tikz=False,
          caption='状态机迁移图: 实线为主胜利序列(发球本侧台→击球→落对方台), '
@@ -581,16 +594,22 @@ def fig61():
         figstyle.arrow(ax, (xs[a] + w, y1 + h / 2), (xs[b], y1 + h / 2),
                        color='#1A1A1A', label=lab, lab_dy=0.07, fs=6.2)
     # 裁判: 子步接触流形 → 事件; 观测: 子步真值帧直连入窗
+    # 竖箭头标签移到线侧(标签坐线上必被穿越), 斜线标签手动定位在净空侧
     figstyle.arrow(ax, (xs[2] + w, y1 + h / 2), (xs[3], y1 + h / 2),
                    color='#1A1A1A', label='接触', lab_dy=0.07, fs=6.2)
     figstyle.arrow(ax, (xs[3] + w / 2, y1), (xs[3] + w / 2, y2 + h),
-                   color='#1A1A1A', label='事件', lab_dy=0.0, fs=6.2)
+                   color='#1A1A1A')
+    ax.text(xs[3] + w / 2 + 0.10, (y1 + y2 + h) / 2, '事件', fontsize=6.2,
+            ha='left', va='center')
     figstyle.arrow(ax, (xs[2] + w / 2, y1), (xs[2] + w / 2, y2 + h),
-                   color='#1A1A1A', label='真值帧', lab_dy=0.0, fs=6.2)
+                   color='#1A1A1A')
+    ax.text(xs[2] + w / 2 + 0.10, (y1 + y2 + h) / 2, '真值帧', fontsize=6.2,
+            ha='left', va='center')
     figstyle.arrow(ax, (xs[2], y2 + h / 2), (xs[1] + w, y2 + h / 2),
                    color='#1A1A1A', label='缓存帧', lab_dy=0.07, fs=6.2)
     figstyle.arrow(ax, (xs[1] + w / 2, y2 + h), (xs[0] + w / 2, y1),
-                   color='#1A1A1A', label='延迟后观测', lab_dy=0.10, fs=6.2)
+                   color='#1A1A1A')
+    ax.text(3.1, 1.30, '延迟后观测', fontsize=6.2, ha='center', va='bottom')
     ax.text(xs[3] + w / 2, y2 - 0.22, '奖励与结局上报训练器', fontsize=6.2,
             color='#888888', ha='center')
     # 回合级采样(虚线注入)
@@ -614,7 +633,7 @@ def fig62():
     steps = np.arange(0, 11) * 25.0
     ax.plot(steps, np.ones_like(steps), 'o', color=figstyle.BLUE, ms=5,
             clip_on=False, zorder=3)
-    ax.text(steps[-1] + 10, 1.0, '真值帧入窗(每策略步 25 ms)', fontsize=6.5,
+    ax.text(steps[-1] + 10, 1.09, '真值帧入窗(每策略步 25 ms)', fontsize=6.5,
             color=figstyle.BLUE, va='center')
     t_read, tau = 100.0, 31.0
     t_ref = t_read - tau  # 69 ms: 落在帧 k=50 与帧 k+1=75 之间
@@ -639,8 +658,7 @@ def fig62():
     ax.text(t_ref - 4, 0.72, 'τ = 31 ms\n(采样值)', fontsize=6.5,
             color=figstyle.ORANGE, ha='right', va='center')
     ax.text(135, 0.62,
-            '插值: $x(\\tau) = (1-\\alpha)\\,x_k + \\alpha\\,x_{k+1}$'
-            '  (τ 越界取最近帧)',
+            '插值: 读取值 = (1−α)·帧k值 + α·帧k+1值  (τ 越界取最近帧)',
             fontsize=7, color='#1A1A1A', va='center')
     ax.text(135, 0.40,
             'τ 三组件每回合高斯采样一次、整集固定:\n'
@@ -761,8 +779,12 @@ def fig_calib_scenes():
 
 
 def fig_bounce_mech():
-    """图: 台面与网实验机理示意(三带成因 / 落高法 / 隧道效应)。COL_W 1x3。"""
-    fig, axs = plt.subplots(1, 3, figsize=(COL_W, 1.6))
+    """图: 台面与网实验机理示意(三带成因 / 落高法 / 隧道效应)。FULL_W 1x3。
+
+    原 COL_W 1x3 每格仅 1.1 in 宽, 图内文字 4.6~5.2 pt 设计即破 5 pt 地板,
+    升格 FULL_W 后全部 ≥6 pt(单栏 100% 嵌入 0.91 缩放仍 ≥5.4 pt)。
+    """
+    fig, axs = plt.subplots(1, 3, figsize=(FULL_W, 2.4))
     # (a) 三带与接触时序
     ax = axs[0]
     ax.axvspan(0, 0.7, color='#BBBBBB', alpha=0.35, lw=0)
@@ -771,21 +793,21 @@ def fig_bounce_mech():
     xs = [0, 0.7, 0.8, 1.1, 1.5, 1.9, 2.3, 2.5, 3.0, 5.0, 7.0]
     ys = [0, 0, 0.45, 0.95, 0.5, 1.02, 0.62, 0.95, 1.0, 0.99, 1.0]
     ax.plot(xs, ys, color='#1A1A1A', lw=1.1)
-    ax.text(1.62, 1.32, '过渡带: 接触 1~2 子步\n相位伪影', fontsize=4.6,
+    ax.text(1.62, 1.36, '过渡带\n接触 1~2 子步', fontsize=6,
             ha='center', va='top', color='#B06A00')
-    ax.text(4.95, 1.32, '稳定带: 单子步完成\n接触 1.00 ms', fontsize=4.6,
+    ax.text(4.95, 1.36, '稳定带\n接触 1.00 ms', fontsize=6,
             ha='center', va='top', color='#2C7A4B')
-    ax.annotate('死区: 球贴住\n接触 1.4~1.7 s', xy=(0.3, 0.05),
-                xytext=(2.7, 0.30), fontsize=4.6, color='#555555',
+    ax.annotate('死区: 球贴住\n接触 1.4~1.7 s', xy=(0.3, 0.08),
+                xytext=(2.75, 0.28), fontsize=6, color='#555555',
                 arrowprops=dict(arrowstyle='-', lw=0.5, color='#999999'))
     ax.set_xlim(0, 7)
-    ax.set_ylim(-0.08, 1.38)
-    ax.set_xlabel('冲击速度 (m/s)', fontsize=6)
-    ax.set_ylabel(r'$e_{\mathrm{eff}}$', fontsize=6)
+    ax.set_ylim(-0.08, 1.42)
+    ax.set_xlabel('冲击速度 (m/s)', fontsize=7)
+    ax.set_ylabel('有效恢复系数', fontsize=7)
     ax.set_xticks([0, 2, 4, 6])
-    ax.tick_params(labelsize=5.5)
+    ax.tick_params(labelsize=6)
     figstyle.despine(ax)
-    ax.set_title('(a) 三带与接触时序', fontsize=6.5)
+    ax.set_title('(a) 三带与接触时序', fontsize=7.5)
     # (b) 落高法交叉验证
     ax = axs[1]
     ax.set_axis_off()
@@ -794,30 +816,31 @@ def fig_bounce_mech():
                             lw=0.8))
     ax.annotate('', xy=(0.16, 0.66), xytext=(0.16, 0.0),
                 arrowprops=dict(arrowstyle='<->', lw=0.8, color='#555555'))
-    ax.text(0.12, 0.33, 'h', fontsize=6, ha='right', color='#555555')
+    ax.text(0.13, 0.33, 'h', fontsize=6.5, ha='right', color='#555555')
     ax.annotate('', xy=(0.74, 0.0), xytext=(0.74, 0.60),
                 arrowprops=dict(arrowstyle='<->', lw=0.8, ls='--',
                                 color='#2C7A4B'))
-    ax.text(0.78, 0.30, "h'", fontsize=6, color='#2C7A4B')
-    ax.text(0.5, 0.90, r"$e=\sqrt{h'/h}$", fontsize=6.5, ha='center')
-    ax.text(0.5, -0.16, '实测 0.568 / 1.007 / 0.968', fontsize=5, ha='center',
+    ax.text(0.77, 0.30, "h'", fontsize=6.5, color='#2C7A4B')
+    ax.text(0.5, 0.90, 'e = √(h′/h)', fontsize=7, ha='center')
+    ax.text(0.5, -0.16, '实测 0.568 / 1.007 / 0.968', fontsize=6, ha='center',
             color='#555555')
     ax.set_xlim(0, 1)
     ax.set_ylim(-0.24, 1.0)
-    ax.set_title('(b) 落高法交叉验证', fontsize=6.5)
+    ax.set_aspect('equal')
+    ax.set_title('(b) 落高法交叉验证', fontsize=7.5)
     # (c) 隧道效应: 10 ms 漏检 vs 1 ms 捕获
     ax = axs[2]
     ax.set_axis_off()
     ax.add_patch(plt.Rectangle((0.50, 0.10), 0.035, 0.58, fc='#888888',
                                ec='none'))
-    ax.text(0.55, 0.70, '网', fontsize=5.5, ha='left', color='#666666')
+    ax.text(0.565, 0.74, '网', fontsize=6.5, ha='left', color='#666666')
     y0, y1 = 0.56, 0.20
     ax.plot([0.08, 0.92], [y0, y0], color='#CCCCCC', lw=0.7, ls='--')
     ax.add_patch(plt.Circle((0.16, y0), 0.045, fc='#F2C744', ec='#8A6D00',
                             lw=0.7))
     ax.add_patch(plt.Circle((0.84, y0), 0.045, fc='white', ec='#8A6D00',
                             lw=0.9, ls=':'))
-    ax.text(0.03, y0 + 0.12, '10 ms 聚合: 漏检', fontsize=5.2, color='#B03030')
+    ax.text(0.03, y0 + 0.13, '10 ms 聚合: 漏检', fontsize=6, color='#B03030')
     ax.plot([0.08, 0.92], [y1, y1], color='#CCCCCC', lw=0.7, ls='--')
     for i in range(13):
         x = 0.08 + i * 0.07
@@ -827,10 +850,11 @@ def fig_bounce_mech():
         else:
             ax.add_patch(plt.Circle((x, y1), 0.030, fc='#F2C744',
                                     ec='#8A6D00', lw=0.5))
-    ax.text(0.03, y1 + 0.12, '1 ms 子步: 捕获', fontsize=5.2, color='#2C7A4B')
+    ax.text(0.03, y1 + 0.13, '1 ms 子步: 捕获', fontsize=6, color='#2C7A4B')
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 0.9)
-    ax.set_title('(c) 隧道效应', fontsize=6.5)
+    ax.set_aspect('equal')
+    ax.set_title('(c) 隧道效应', fontsize=7.5)
     fig.tight_layout()
     save(fig, 'fig_bounce_mech', tikz=False,
          caption='台面与网实验机理示意: (a) 有效恢复系数三带及其接触时序成因; '
@@ -838,48 +862,54 @@ def fig_bounce_mech():
 
 
 def fig_boundary_scene():
-    """图: 三维度能力边界场景对比(输入变化而出射重合的叠影)。COL_W 1x3。"""
+    """图: 三维度能力边界场景对比(输入变化而出射重合的叠影)。FULL_W 1x3。
+
+    原 COL_W 1x3 同 fig_bounce_mech 的字号债, 升格 FULL_W; 注入虚框只围中排
+    代表拍(整列虚框的竖边必穿过参数标签)。
+    """
     from matplotlib.patches import Arc
-    fig, axs = plt.subplots(1, 3, figsize=(COL_W, 1.6))
+    fig, axs = plt.subplots(1, 3, figsize=(FULL_W, 2.6))
     pur = figstyle.TINT['purple'][0]
     # (a) 弹性: 可用, 出射随 e 分化
     ax = axs[0]
     ax.set_axis_off()
     figstyle.arrow(ax, (0.03, 0.50), (0.20, 0.50), color='#888888', lw=0.9)
-    ax.text(0.02, 0.62, '入射相同', fontsize=4.8, ha='left', color='#888888')
-    for y, e, ln in ((0.78, '0.7', 0.28), (0.50, '0.85', 0.42),
-                     (0.22, '1.0', 0.56)):
+    ax.text(0.01, 0.70, '入射相同', fontsize=6.5, ha='left', color='#888888')
+    for y, e, ln in ((0.78, '0.7', 0.24), (0.50, '0.85', 0.36),
+                     (0.22, '1.0', 0.48)):
         ax.add_patch(plt.Rectangle((0.22, y - 0.07), 0.04, 0.14, fc='#C0392B',
                                    ec='none'))
         figstyle.arrow(ax, (0.28, y), (0.28 + ln, y), color='#1A1A1A', lw=1.0)
-        ax.text(0.30 + ln, y, 'e=' + e, fontsize=5, va='center',
+        ax.text(0.31 + ln, y, 'e=' + e, fontsize=6.5, va='center',
                 color='#1A1A1A')
-    ax.text(0.62, 0.94, '出射随 e 分化', fontsize=5.5, ha='center',
+    ax.text(0.62, 0.94, '出射随 e 分化', fontsize=6.5, ha='center',
             color='#2C7A4B')
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1.04)
-    ax.set_title('(a) 弹性维度: 可用', fontsize=6.5, color='#2C7A4B')
+    ax.set_aspect('equal')
+    ax.set_title('(a) 弹性维度: 可用', fontsize=7.5, color='#2C7A4B')
     # (b) 切向: 半可用, 饱和区出射重合
     ax = axs[1]
     ax.set_axis_off()
     figstyle.arrow(ax, (0.03, 0.50), (0.20, 0.50), color='#888888', lw=0.9)
-    ax.text(0.02, 0.62, '入射相同', fontsize=4.8, ha='left', color='#888888')
+    ax.text(0.01, 0.70, '入射相同', fontsize=6.5, ha='left', color='#888888')
     for y, mu in ((0.78, '1.0'), (0.50, '1.7'), (0.22, '2.8')):
         ax.add_patch(plt.Rectangle((0.22, y - 0.07), 0.04, 0.14, fc='#C0392B',
                                    ec='none'))
-        ax.text(0.24, y - 0.125, 'μ=' + mu, fontsize=4.6, ha='center',
+        ax.text(0.24, y - 0.145, 'μ=' + mu, fontsize=6, ha='center',
                 color='#555555')
         figstyle.arrow(ax, (0.28, y), (0.80, y), color='#1A1A1A', lw=1.0,
                        ls='-' if y == 0.50 else '--')
-    ax.text(0.62, 0.94, '出射重合(饱和)', fontsize=5.5, ha='center',
+    ax.text(0.62, 0.94, '出射重合(饱和)', fontsize=6.5, ha='center',
             color='#B06A00')
-    ax.add_patch(plt.Rectangle((0.20, 0.04), 0.08, 0.84, fill=False, ec=pur,
+    ax.add_patch(plt.Rectangle((0.212, 0.425), 0.056, 0.15, fill=False, ec=pur,
                                lw=0.9, ls='--'))
-    ax.text(0.62, 0.0, '真实胶皮 1.7~2.8 全在饱和区', fontsize=4.8,
+    ax.text(0.62, -0.03, '真实胶皮 1.7~2.8 全在饱和区', fontsize=6.5,
             ha='center', color='#B06A00')
     ax.set_xlim(0, 1)
     ax.set_ylim(-0.08, 1.04)
-    ax.set_title('(b) 切向维度: 半可用', fontsize=6.5, color='#B06A00')
+    ax.set_aspect('equal')
+    ax.set_title('(b) 切向维度: 半可用', fontsize=7.5, color='#B06A00')
     # (c) 旋转: 不可用, 出射恒为饱和值
     ax = axs[2]
     ax.set_axis_off()
@@ -889,22 +919,23 @@ def fig_boundary_scene():
         if om != '0':
             ax.add_patch(Arc((0.10, y), 0.11, 0.10, theta1=30, theta2=300,
                              color='#2E6FB7', lw=0.8))
-        ax.text(0.10, y - 0.10, 'ω=' + om, fontsize=4.6, ha='center',
+        ax.text(0.10, y - 0.105, 'ω=' + om, fontsize=6, ha='center',
                 color='#2E6FB7')
         figstyle.arrow(ax, (0.145, y), (0.24, y), color='#888888', lw=0.8)
         ax.add_patch(plt.Rectangle((0.25, y - 0.07), 0.04, 0.14, fc='#C0392B',
                                    ec='none'))
         figstyle.arrow(ax, (0.31, y), (0.83, y), color='#1A1A1A', lw=1.0,
                        ls='-' if y == 0.50 else '--')
-    ax.text(0.62, 0.94, '出射恒为饱和值', fontsize=5.5, ha='center',
+    ax.text(0.62, 0.94, '出射恒为饱和值', fontsize=6.5, ha='center',
             color='#B03030')
-    ax.add_patch(plt.Rectangle((0.23, 0.04), 0.08, 0.84, fill=False, ec=pur,
+    ax.add_patch(plt.Rectangle((0.242, 0.425), 0.056, 0.15, fill=False, ec=pur,
                                lw=0.9, ls='--'))
-    ax.text(0.62, 0.0, '单帧接触不解析旋转', fontsize=4.8, ha='center',
+    ax.text(0.62, -0.03, '单帧接触不解析旋转', fontsize=6.5, ha='center',
             color='#B03030')
     ax.set_xlim(0, 1)
     ax.set_ylim(-0.08, 1.04)
-    ax.set_title('(c) 旋转维度: 不可用', fontsize=6.5, color='#B03030')
+    ax.set_aspect('equal')
+    ax.set_title('(c) 旋转维度: 不可用', fontsize=7.5, color='#B03030')
     fig.tight_layout()
     save(fig, 'fig_boundary_scene', tikz=False,
          caption='三个物理维度能力边界的场景对比: 弹性维度出射随参数分化, '

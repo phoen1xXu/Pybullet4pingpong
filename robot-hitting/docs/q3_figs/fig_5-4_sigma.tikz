@@ -80,7 +80,7 @@ table {%
 1 83.3333333333333
 2 89.1891891891892
 };
-\draw (axis cs:0,81.9148936170213) ++(0pt,6pt) node[
+\draw (axis cs:0,81.9148936170213) ++(0pt,-16pt) node[
   scale=0.325,
   fill=white,
   draw=none,
@@ -91,7 +91,7 @@ table {%
   text=darkcyan0114178,
   rotate=0.0
 ]{81.9\%};
-\draw (axis cs:1,83.3333333333333) ++(0pt,6pt) node[
+\draw (axis cs:1,83.3333333333333) ++(0pt,-16pt) node[
   scale=0.325,
   fill=white,
   draw=none,
@@ -102,7 +102,7 @@ table {%
   text=darkcyan0114178,
   rotate=0.0
 ]{83.3\%};
-\draw (axis cs:2,89.1891891891892) ++(0pt,6pt) node[
+\draw (axis cs:2,89.1891891891892) ++(0pt,-16pt) node[
   scale=0.325,
   fill=white,
   draw=none,

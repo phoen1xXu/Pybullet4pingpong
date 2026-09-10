@@ -9,14 +9,7 @@
 \nextgroupplot[
 height=0.405\textwidth,
 legend cell align={left},
-legend style={
-  fill opacity=0.8,
-  draw opacity=1,
-  text opacity=1,
-  at={(0.97,0.03)},
-  anchor=south east,
-  draw=none
-},
+legend style={fill opacity=0.92, draw opacity=1, text opacity=1, draw=lightgray},
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -705,7 +698,7 @@ table {%
 0.996 0.926608444291017
 0.999 0.905671218911555
 };
-\addlegendentry{闭式解 $z-z_0$}
+\addlegendentry{闭式解}
 \draw (axis cs:-0.3,1.06) node[
   scale=0.45,
   anchor=south west,
@@ -717,12 +710,12 @@ table {%
 height=0.405\textwidth,
 legend cell align={left},
 legend style={
-  fill opacity=0.8,
+  fill opacity=0.92,
   draw opacity=1,
   text opacity=1,
   at={(0.97,0.03)},
   anchor=south east,
-  draw=none
+  draw=lightgray
 },
 tick align=outside,
 tick pos=left,
