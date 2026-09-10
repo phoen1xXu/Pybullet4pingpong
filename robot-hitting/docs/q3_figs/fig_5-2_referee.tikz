@@ -21,17 +21,17 @@ ymin=0, ymax=1.6
 ]
 \addplot [line width=0.64pt, darkcyan0114178, opacity=0.85]
 table {%
-0.107 0
+0.107 1.11022302462516e-16
 0.107 1.6
 };
 \addplot [line width=0.64pt, chocolate213940, opacity=0.85]
 table {%
-0.125 0
+0.125 1.11022302462516e-16
 0.125 1.6
 };
 \addplot [line width=0.64pt, darkcyan0114178, opacity=0.85]
 table {%
-0.155 0
+0.155 1.11022302462516e-16
 0.155 1.6
 };
 \draw (axis cs:0.1082,0.5) node[

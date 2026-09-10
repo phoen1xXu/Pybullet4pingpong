@@ -13,6 +13,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.patches import FancyBboxPatch
 
 import tikz_compat  # noqa: F401  必须先于 tikzplotlib import
 import tikzplotlib
@@ -485,35 +486,43 @@ def fig21():
 
 
 def fig32():
-    """图 3-2 坐标系示意(俯视图: 台面/网/发球带/落点包络/拍心)。COL_W。"""
-    fig, ax = plt.subplots(figsize=(COL_W, 3.05))
+    """图 3-2 坐标系示意(俯视图: 台面/网/发球带/落点包络/拍心)。COL_W。
+
+    横向布局(2026-09-10 批注: 原竖长条靠左、右侧空): 球台长轴取水平,
+    对方侧(y>0)居右、机器人侧居左, 水平轴=y、竖直轴=x。
+    """
+    fig, ax = plt.subplots(figsize=(COL_W, 2.1))
     TW, TL = 1.525, 2.74
-    ax.add_patch(plt.Rectangle((-TW / 2, -TL / 2), TW, TL, fc='#FAFAFA',
+    ax.add_patch(plt.Rectangle((-TL / 2, -TW / 2), TL, TW, fc='#FAFAFA',
                                ec='#BBBBBB', lw=1.0))
-    ax.plot([-TW / 2, TW / 2], [0, 0], color='#555555', lw=2.2)
-    ax.text(-TW / 2 - 0.05, 0.06, '网', fontsize=7, ha='right', color='#555555')
-    ax.text(0, TL / 2 - 0.14, '对方侧(抛球机), y > 0', fontsize=7,
+    ax.plot([0, 0], [-TW / 2, TW / 2], color='#555555', lw=2.2)
+    ax.text(-0.06, TW / 2 + 0.09, '网', fontsize=7, ha='right', va='bottom',
+            color='#555555')
+    ax.text(TL / 2 - 0.68, 0.32, '对方侧(抛球机)\ny > 0', fontsize=7,
             ha='center', color='#555555')
-    ax.text(0, -TL / 2 + 0.14, '机器人侧, y < 0', fontsize=7,
-            ha='center', color='#555555')
-    ax.add_patch(plt.Rectangle((0.30, 1.47), 0.11, 0.47, fc=figstyle.TINT['blue'][1],
+    ax.text(-TL / 2 + 0.15, -0.42, '机器人侧, y < 0', fontsize=7,
+            ha='left', color='#555555')
+    ax.add_patch(plt.Rectangle((1.47, 0.19), 0.47, 0.11, fc=figstyle.TINT['blue'][1],
                                ec=figstyle.TINT['blue'][0], lw=1.0))
-    ax.text(0.46, 1.70, '发球\n起点带', fontsize=6.5, color=figstyle.BLUE, va='center')
-    ax.add_patch(plt.Rectangle((0.18, -0.73), 0.24, 0.36, fc=figstyle.TINT['green'][1],
+    ax.text(1.70, 0.44, '发球\n起点带', fontsize=6.5, color=figstyle.BLUE,
+            ha='center', va='bottom')
+    ax.add_patch(plt.Rectangle((-0.73, 0.06), 0.36, 0.24, fc=figstyle.TINT['green'][1],
                                ec=figstyle.TINT['green'][0], lw=1.0))
-    ax.text(0.14, -0.55, '落点包络\n(本侧台)', fontsize=6.5, color=figstyle.GREEN,
-            va='center', ha='right')
-    ax.plot([0.332], [-1.695], 'o', ms=5, color=figstyle.RED)
-    ax.text(0.44, -1.66, '拍心 P0', fontsize=6.5, color=figstyle.RED, va='center')
-    figstyle.arrow(ax, (0, -0.12), (0.52, -0.12), color='#1A1A1A', lw=1.0, mut=9)
-    ax.text(0.56, -0.12, 'x', fontsize=8, style='italic', va='center')
-    figstyle.arrow(ax, (0, 0), (0, 0.52), color='#1A1A1A', lw=1.0, mut=9)
-    ax.text(0.07, 0.52, 'y', fontsize=8, style='italic')
-    ax.text(-1.08, -2.28,
+    ax.text(-0.55, 0.44, '落点包络\n(本侧台)', fontsize=6.5, color=figstyle.GREEN,
+            ha='center', va='bottom')
+    ax.plot([-1.695], [0.332], 'o', ms=5, color=figstyle.RED)
+    # 文字置于红点正下方(台外), 横排会右延穿越球台左边线(审计 F1 教训)
+    ax.text(-1.695, 0.20, '拍心 P0', fontsize=6.5, color=figstyle.RED,
+            ha='center', va='top')
+    figstyle.arrow(ax, (0.12, 0.02), (0.12, 0.52), color='#1A1A1A', lw=1.0, mut=9)
+    ax.text(0.12, 0.60, 'x', fontsize=8, style='italic', ha='center')
+    figstyle.arrow(ax, (0.02, -0.12), (0.52, -0.12), color='#1A1A1A', lw=1.0, mut=9)
+    ax.text(0.58, -0.12, 'y', fontsize=8, style='italic', va='center')
+    ax.text(-1.85, -1.22,
             'z 轴竖直向上; 发球分布的 z 相对台面上表面(绝对高度 = 0.76 m + 相对值)',
             fontsize=6.2, ha='left', color='#888888')
-    ax.set_xlim(-1.15, 1.05)
-    ax.set_ylim(-2.42, 1.52)
+    ax.set_xlim(-1.90, 2.35)
+    ax.set_ylim(-1.30, 1.30)
     ax.set_aspect('equal')
     ax.set_axis_off()
     save(fig, 'fig_3-2_frame', tikz=False,
@@ -942,9 +951,485 @@ def fig_boundary_scene():
                  '切向与旋转维度输入变化而出射重合; 紫色虚框为接触分析模型的注入位置')
 
 
+def _render_shot(cid, target, distance, yaw, pitch, w=640, h=480, fov=50):
+    """PyBullet 离屏渲染一帧, 返回 (h, w, 3) uint8(ER_TINY_RENDERER)。"""
+    import pybullet as p
+    view = p.computeViewMatrixFromYawPitchRoll(target, distance, yaw, pitch, 0, 2,
+                                               physicsClientId=cid)
+    proj = p.computeProjectionMatrixFOV(fov, w / h, 0.05, 12, physicsClientId=cid)
+    _, _, rgb, _, _ = p.getCameraImage(w, h, viewMatrix=view, projectionMatrix=proj,
+                                       renderer=p.ER_TINY_RENDERER,
+                                       physicsClientId=cid)
+    return (np.asarray(rgb, dtype=np.uint8).reshape(h, w, 4)[:, :, :3], view, proj)
+
+
+def _proj_to_px(pts, view, proj, w_px, h_px):
+    """世界坐标点投影像素坐标(imshow 坐标系, 原点左上); 返回 (px, py, 在相机前)。
+
+    pybullet 返回的 16 元组为 OpenGL 列主序存储, 先转置成数学口径的 4x4。
+    """
+    Vm = np.asarray(view, dtype=float).reshape(4, 4).T
+    Pm = np.asarray(proj, dtype=float).reshape(4, 4).T
+    pts = np.asarray(pts, dtype=float)
+    pts_h = np.hstack([pts, np.ones((len(pts), 1))])
+    clip = (Pm @ (Vm @ pts_h.T)).T
+    ok = clip[:, 3] > 0.06          # 近平面(0.05)内的点 ndc 爆炸, 连同负 w 一并弃
+    ndc = clip[:, :3] / np.clip(np.abs(clip[:, 3])[:, None], 1e-9, None)
+    return ((ndc[:, 0] * 0.5 + 0.5) * w_px,
+            (1 - (ndc[:, 1] * 0.5 + 0.5)) * h_px, ok)
+
+
+def _wire_sphere(ax, ctr, r, view, proj, w_px, h_px, n_seg=36, **kw):
+    """解析球面碰撞骨架: 外轮廓圆(垂直于视线的大圆), 投影后画线。"""
+    ctr = np.asarray(ctr, dtype=float)
+    fwd = np.asarray(view, dtype=float).reshape(4, 4)[2, :3]
+    fwd = fwd / np.linalg.norm(fwd)
+    u = np.cross(fwd, [0, 0, 1.0])
+    if np.linalg.norm(u) < 1e-6:
+        u = np.array([1.0, 0, 0])
+    u /= np.linalg.norm(u)
+    v = np.cross(fwd, u)
+    t = np.linspace(0, 2 * np.pi, n_seg)
+    circles = [np.outer(np.cos(t), u) * r + np.outer(np.sin(t), v) * r]
+    for pts in circles:
+        px, py, ok = _proj_to_px(pts + ctr, view, proj, w_px, h_px)
+        for i in range(len(px) - 1):
+            if ok[i] and ok[i + 1]:
+                ax.plot([px[i], px[i + 1]], [py[i], py[i + 1]], **kw)
+
+
+def _wire_mesh_silhouette(ax, verts_local, pos, view, proj, w_px, h_px, **kw):
+    """网格碰撞骨架: 真实网格顶点投影后的 2D 凸包轮廓(离散多边形, 区别于解析圆)。"""
+    px, py, ok = _proj_to_px(np.asarray(verts_local, dtype=float) + np.asarray(pos),
+                             view, proj, w_px, h_px)
+    pts = np.column_stack([px[ok], py[ok]])
+    pts = sorted(set(map(tuple, np.round(pts, 2))))
+    if len(pts) < 3:
+        return
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower = []
+    for pt in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], pt) <= 0:
+            lower.pop()
+        lower.append(pt)
+    upper = []
+    for pt in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], pt) <= 0:
+            upper.pop()
+        upper.append(pt)
+    hull = lower[:-1] + upper[:-1]
+    hull.append(hull[0])
+    hx, hy = zip(*hull)
+    ax.plot(hx, hy, **kw)
+
+
+def _load_stl_verts(path):
+    """二进制 STL 顶点去重 (n,3)。"""
+    raw = np.fromfile(path, dtype=np.uint8, offset=84)
+    tris = raw.reshape(-1, 50)[:, 12:48].copy().view('<f4').reshape(-1, 3)
+    return np.unique(np.round(tris, 6), axis=0)
+
+
+def _wire_aabb(ax, aabb, view, proj, w_px, h_px, **kw):
+    """盒碰撞骨架(12 棱), 输入 (min, max) 世界 AABB。"""
+    lo, hi = np.asarray(aabb[0], dtype=float), np.asarray(aabb[1], dtype=float)
+    if np.any(hi - lo < 1e-4):
+        return
+    v8 = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1])
+                   for z in (lo[2], hi[2])])
+    edges = [(i, j) for i in range(8) for j in (i + 1, i + 2, i + 4) if j < 8]
+    px, py, ok = _proj_to_px(v8, view, proj, w_px, h_px)
+    for i, j in edges:
+        if ok[i] and ok[j]:
+            ax.plot([px[i], px[j]], [py[i], py[j]], **kw)
+
+
+def fig45_schemes():
+    """图 4-5 球体三种构建路线: 常规渲染(上排) + 碰撞骨架(下排) 2x3。COL_W。
+
+    审稿批注 #5 新增: 上行为场景普通截图, 下行为 pybullet W 键式碰撞体线框。
+    离屏 tiny renderer 不渲染 debug-line, 线框行由世界坐标碰撞轮廓
+    (解析球面大圆 / 台面与网 AABB 棱)投影回像素坐标后叠加, 视觉同 GUI W 视图。
+    """
+    import sys
+    sys.path.insert(0, ROOT)
+    import pybullet as pb
+    import pybullet_data
+    import yaml
+
+    ASSETS = os.path.join(ROOT, 'src', 'v2', 'assets')
+    cid = pb.connect(pb.DIRECT)
+    pb.setAdditionalSearchPath(pybullet_data.getDataPath(), physicsClientId=cid)
+    pb.setGravity(0, 0, -9.81, physicsClientId=cid)
+    pb.loadURDF('plane.urdf', physicsClientId=cid)
+    table = pb.loadURDF(os.path.join(ASSETS, 'table', 'pingpong_table5.urdf'),
+                        basePosition=[0, 0, 0], useFixedBase=True,
+                        physicsClientId=cid)
+    robot = pb.loadURDF(os.path.join(ASSETS, 'combined_robot_paddle', 'urdf',
+                                      'combined_robot_paddle.urdf'),
+                        basePosition=[0, -2.5, 0], useFixedBase=True,
+                        physicsClientId=cid)
+    with open(os.path.join(ROOT, 'src/v2/configs/robot_return.yaml'),
+              encoding='utf-8') as f:
+        for j, q in enumerate(yaml.safe_load(f)['initial_joint_pos']):
+            pb.resetJointState(robot, j, q, physicsClientId=cid)
+
+    BALL_R = 0.02
+    ball_pos = [0.45, -0.9, 0.78]
+    vis = pb.createVisualShape(pb.GEOM_SPHERE, radius=BALL_R,
+                               rgbaColor=[0.94, 0.94, 0.94, 1], physicsClientId=cid)
+    col = pb.createCollisionShape(pb.GEOM_SPHERE, radius=BALL_R,
+                                  physicsClientId=cid)
+    bodies = {
+        '基元实心球': pb.createMultiBody(baseMass=0.0027,
+                                         baseVisualShapeIndex=vis,
+                                         baseCollisionShapeIndex=col,
+                                         basePosition=ball_pos,
+                                         physicsClientId=cid),
+        '网格 URDF': pb.loadURDF(os.path.join(ASSETS, 'ball', 'urdf', 'ball.urdf'),
+                                 basePosition=ball_pos, physicsClientId=cid),
+        '基元+显式空心惯量': pb.loadURDF(
+            os.path.join(ROOT, 'archives', 'arch_v1_single_arm', 'urdf', 'ball',
+                         'urdf', 'ball_hollow.urdf'),
+            basePosition=ball_pos,
+            flags=pb.URDF_USE_INERTIA_FROM_FILE,
+            physicsClientId=cid),
+    }
+    # 台面各连杆 AABB(台体/网), 线框行的场景骨架
+    aabbs = [pb.getAABB(table, -1, physicsClientId=cid)]
+    aabbs += [pb.getAABB(table, li, physicsClientId=cid)
+              for li in range(pb.getNumJoints(table, physicsClientId=cid))]
+
+    W, H = 640, 480
+    shots = {}
+    for name, bid in bodies.items():
+        img, view, proj = _render_shot(cid, ball_pos, 0.42, 200, -35, W, H)
+        shots[name] = (img, view, proj)
+    pb.disconnect(cid)
+
+    GREEN_W = dict(color='#1E9E4B', lw=0.7, alpha=0.95, zorder=5)
+    stl = _load_stl_verts(os.path.join(ASSETS, 'ball', 'meshes', 'base_link.STL'))
+    fig, axs = plt.subplots(2, 3, figsize=(COL_W, 2.55))
+    order = ['基元实心球', '网格 URDF', '基元+显式空心惯量']
+    for k, name in enumerate(order):
+        img, view, proj = shots[name]
+        axs[0, k].imshow(img)
+        axs[0, k].set_title(name, fontsize=6.0, pad=2)
+        axs[0, k].axis('off')
+        axs[1, k].imshow(img)
+        axs[1, k].axis('off')
+        if name == '网格 URDF':
+            # 真实网格碰撞体的离散多边形轮廓(区别于解析球面的光滑圆)
+            _wire_mesh_silhouette(axs[1, k], stl, ball_pos, view, proj, W, H,
+                                  **GREEN_W)
+        else:
+            _wire_sphere(axs[1, k], ball_pos, BALL_R, view, proj, W, H, **GREEN_W)
+        for bb in aabbs:
+            _wire_aabb(axs[1, k], bb, view, proj, W, H, **GREEN_W)
+        # 线框含画幅外投影点: 画完后钉死像素坐标范围, 由 matplotlib 裁剪
+        axs[1, k].set_xlim(0, W)
+        axs[1, k].set_ylim(H, 0)
+    figstyle.panel(axs[0, 0], 'a', dx=-0.10)
+    figstyle.panel(axs[1, 0], 'b', dx=-0.10)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.93, bottom=0.01,
+                        wspace=0.03, hspace=0.06)
+    save(fig, 'fig_4-7_schemes', tikz=False, raster=True,
+         tex_width=r'\columnwidth',
+         caption='球体三种构建路线的渲染对照(上排常规渲染, 下排绿色碰撞骨架: '
+                 '球面/台面/网): 基元实心球与基元+显式空心惯量的碰撞几何同为解析'
+                 '球面, 网格 URDF 为建模导出的离散网格凸包; 参数与行为见表 4-1 与 '
+                 '四组标定实验')
+
+
+def fig46_rubbers():
+    """图 4-6 三套胶皮参数方案示意(自绘截面, 单栏三列)。
+
+    审稿批注 #11 请求商家/官网图, 三品牌官方源在本机网络均不可达,
+    按预批回退为自绘示意并声明; 海绵色差(蓝/橙/浅灰)为在售档位公认特征。
+    """
+    cols = [
+        ('A 旗舰混合', '参照蝴蝶\nD09c/Tenergy 05', '#3A6FBF', '蓝海绵',
+         dict(mu='1.6', e='0.82')),
+        ('B 国产粘套', '参照红双喜\n狂飙 3', '#E07B39', '橙海绵',
+         dict(mu='1.8', e='0.80')),
+        ('C 普及基准', '参照 729\n普及套', '#C9C9C9', '浅色硬海绵',
+         dict(mu='1.4', e='0.84')),
+    ]
+    fig, axs = plt.subplots(1, 3, figsize=(COL_W, 2.05))
+    for ax, (tag, ref, sponge, sponge_lab, prm) in zip(axs, cols):
+        # 分层截面(左) + 层名引出线(右): 层名不压色块(可读性修复)
+        ax.add_patch(plt.Rectangle((0.02, 0.80), 0.60, 0.15, fc='#B5342A',
+                                   ec='#7A221B', lw=0.8))
+        ax.add_patch(plt.Rectangle((0.02, 0.42), 0.60, 0.36, fc=sponge,
+                                   ec='#666666', lw=0.8))
+        ax.add_patch(plt.Rectangle((0.02, 0.24), 0.60, 0.16, fc='#C8A870',
+                                   ec='#8A6E42', lw=0.8))
+        for y0, y1, lab in ((0.80, 0.95, '面胶'), (0.42, 0.78, '海绵'),
+                            (0.24, 0.40, '底板')):
+            ax.plot([0.62, 0.66], [(y0 + y1) / 2] * 2, color='#9A9A9A', lw=0.6)
+            ax.text(0.68, (y0 + y1) / 2, lab, fontsize=6.0, va='center',
+                    color='#1A1A1A')
+        # 参数卡: 白底圆角 + 7.2pt 深色大字(修复色块上深字对比度不足)
+        ax.add_patch(FancyBboxPatch((0.02, 0.01), 0.96, 0.13,
+                                    boxstyle='round,pad=0.008', fc='#FAFAFA',
+                                    ec='#C9C9C9', lw=0.7))
+        ax.text(0.28, 0.075, 'μ %s' % prm['mu'], fontsize=7.2, ha='center',
+                va='center', color='#1A1A1A')
+        ax.text(0.72, 0.075, 'e %s' % prm['e'], fontsize=7.2, ha='center',
+                va='center', color='#1A1A1A')
+        ax.text(0.50, 0.196, sponge_lab, fontsize=5.6, ha='center', va='center',
+                color='#7A7A7A')
+        ax.text(0.50, 1.20, tag, fontsize=6.8, ha='center', va='center',
+                fontweight='bold', color='#1A1A1A')
+        ax.text(0.50, 1.03, ref, fontsize=5.8, ha='center', va='center',
+                color='#555555', linespacing=1.25)
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1.30)
+        ax.set_axis_off()
+    figstyle.panel(axs[0], 'a', dx=-0.06)
+    figstyle.panel(axs[1], 'b', dx=-0.06)
+    figstyle.panel(axs[2], 'c', dx=-0.06)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.86, bottom=0.03, wspace=0.10)
+    save(fig, 'fig_4-8_rubbers', tikz=False, raster=True,
+         tex_width=r'\columnwidth',
+         caption='三套胶皮参数方案示意(自绘截面示意, 非官方商品图): A 参照蝴蝶 '
+                 'D09c/Tenergy 05 一类旗舰混合套, B 参照红双喜狂飙 3 一类国产粘套, '
+                 'C 参照 729 一类普及套; μ 为设定摩擦系数, e 为设定弹性(表 4-3)')
+
+
+def fig82_contactmodel():
+    """图 8-3 自建接触分析模型注入思路: 海报级三区全景(问题/管线/锚点)。FULL_W。
+
+    审稿批注 #13 + 二轮意见: 每环节配仿真图示/机理小图/公式说明。
+    模型属展望项, 公式为拟采用口径, 渲染取自现行环境; 淡雅色盲友好配色
+    (雾蓝/赭橙/灰绿 + 文字标签, 不裸靠色相)。公式 parent ≥7.5pt
+    (mathtext 下标 0.7× 后仍过 5pt 地板)。
+    """
+    import sys
+    sys.path.insert(0, ROOT)
+    import pybullet as pb
+    import pybullet_data
+    import yaml
+
+    ASSETS = os.path.join(ROOT, 'src', 'v2', 'assets')
+    cid = pb.connect(pb.DIRECT)
+    pb.setAdditionalSearchPath(pybullet_data.getDataPath(), physicsClientId=cid)
+    pb.setGravity(0, 0, -9.81, physicsClientId=cid)
+    pb.loadURDF('plane.urdf', physicsClientId=cid)
+    pb.loadURDF(os.path.join(ASSETS, 'table', 'pingpong_table5.urdf'),
+                basePosition=[0, 0, 0], useFixedBase=True, physicsClientId=cid)
+    robot = pb.loadURDF(os.path.join(ASSETS, 'combined_robot_paddle', 'urdf',
+                                      'combined_robot_paddle.urdf'),
+                        basePosition=[0, -2.5, 0], useFixedBase=True,
+                        physicsClientId=cid)
+    with open(os.path.join(ROOT, 'src/v2/configs/robot_return.yaml'),
+              encoding='utf-8') as f:
+        for j, q in enumerate(yaml.safe_load(f)['initial_joint_pos']):
+            pb.resetJointState(robot, j, q, physicsClientId=cid)
+    face_idx = next(j for j in range(pb.getNumJoints(robot, physicsClientId=cid))
+                    if 'face' in pb.getJointInfo(robot, j, physicsClientId=cid)[12]
+                    .decode())
+    # 拍面中心与法向取 yaml 初始位形的 face_link 正向运动学实测值
+    st = pb.getLinkState(robot, face_idx, computeLinkVelocity=0,
+                         computeForwardKinematics=1, physicsClientId=cid)
+    p0 = np.array(st[4])
+    rt = pb.getMatrixFromQuaternion(st[5])
+    nrm = np.array([rt[6], rt[7], rt[8]])
+    ball = p0 + nrm * 0.028
+    pb.loadURDF(os.path.join(ASSETS, 'ball', 'urdf', 'ball.urdf'),
+                basePosition=ball.tolist(), physicsClientId=cid)
+    mid = ((p0 + ball) / 2).tolist()
+
+    def shot(w, h, dist, yaw, pitch):
+        view = pb.computeViewMatrixFromYawPitchRoll(mid, dist, yaw, pitch, 0, 2,
+                                                    physicsClientId=cid)
+        proj = pb.computeProjectionMatrixFOV(46, w / h, 0.05, 12,
+                                             physicsClientId=cid)
+        _, _, rgb, _, _ = pb.getCameraImage(w, h, viewMatrix=view,
+                                            projectionMatrix=proj,
+                                            renderer=pb.ER_TINY_RENDERER,
+                                            physicsClientId=cid)
+        img = np.asarray(rgb, dtype=np.uint8).reshape(h, w, 4)[:, :, :3]
+        return img, view, proj
+
+    img_a, _, _ = shot(427, 480, 0.42, 160, -16)   # 近接触竖幅(问题层)
+    img_b, view_b, proj_b = shot(640, 258, 0.55, 150, -22)  # 宽幅(回写续算)
+    pb.disconnect(cid)
+
+    # ---- 版面: 主画布 0..100 × 0..58, 三区 ----
+    fig = plt.figure(figsize=(FULL_W, 4.15))
+    axm = fig.add_axes([0, 0, 1, 1])
+    axm.set_xlim(0, 100)
+    axm.set_ylim(0, 58)
+    axm.axis('off')
+
+    TXT, GRY, ARW = '#2B2B2B', '#7A7A7A', '#4D4D4D'
+    XM = '#B0532E'                      # 丢失维度标注(哑赭, 同 S2 族)
+    ZA, ZB, ZC = '#F1F3F6', '#F4F8F5', '#F8F4EA'
+    C1, C2, C3, C4 = '#4A79A5', '#C0622F', '#3F8A76', '#5F6B9E'
+    S1_FC, S2_FC, S3_FC, S4_FC = ('#E9F0F7', '#F8E9DC', '#E4F0EB', '#EDEBF2')
+
+    def card(x0, y0, x1, y1, fc, ec, lw=1.1):
+        axm.add_patch(FancyBboxPatch((x0, y0), x1 - x0, y1 - y0,
+                                     boxstyle='round,pad=0.25', fc=fc, ec=ec,
+                                     lw=lw))
+
+    def plate(x0, y0, x1, y1):
+        axm.add_patch(FancyBboxPatch((x0, y0), x1 - x0, y1 - y0,
+                                     boxstyle='round,pad=0.2', fc='#FFFFFF',
+                                     ec=PL_E, lw=0.7))
+
+    PL_E = '#D9D9D9'
+    # ---- 区底色与区题 ----
+    for x0, x1, bg, tt in ((1.2, 18.8, ZA, '现状: 单帧接触求解'),
+                           (20.4, 75.6, ZB, '自建接触分析流程(设计构想)'),
+                           (77.4, 98.8, ZC, '实测锚点(已标定)')):
+        axm.add_patch(FancyBboxPatch((x0, 1.5), x1 - x0, 55,
+                                     boxstyle='round,pad=0.3', fc=bg,
+                                     ec=(0.82, 0.84, 0.86, 0.45), lw=0.8))
+        axm.text((x0 + x1) / 2, 54.2, tt, ha='center', fontsize=8.2,
+                 fontweight='bold', color=TXT)
+
+    # ---- 区 A: 问题层 ----
+    ax_r1 = fig.add_axes([2.8 / 100, 39 / 58, 14.4 / 100, 14 / 58])
+    ax_r1.imshow(img_a)
+    ax_r1.axis('off')
+    axm.text(10, 37.2, '现行: 球-拍单帧接触(渲染)', fontsize=6.2, ha='center',
+             color=GRY)
+    axm.text(10, 32.6, '× 切向形变时序丢失', fontsize=6.2, ha='center',
+             color=XM)
+    axm.text(10, 29.2, '× 旋转维度不解析', fontsize=6.2, ha='center', color=XM)
+    plate(2, 8, 18, 25.5)
+    axm.text(10, 23.3, '现行法向冲量', fontsize=6.2, ha='center', color=GRY)
+    axm.text(10, 19.4, r'$J_n = -(1{+}e)\,v_n^{\rm rel}\,/$', fontsize=8.2,
+             ha='center', va='center', color=TXT)
+    axm.text(10, 12.8, r'$(\,1/m_B + 1/m_s\,)$', fontsize=8.2,
+             ha='center', va='center', color=TXT)
+    axm.text(10, 9.6, '仅恢复法向能量, 无切向记忆', fontsize=6.2, ha='center',
+             color=GRY)
+
+    # ---- 区 B: S1..S4 管线 ----
+    # S1 事件检测
+    card(22.4, 33, 43.6, 50.5, S1_FC, C1)
+    axm.text(23.6, 48.4, 'S1 · 接触事件检测', fontsize=7.3, fontweight='bold',
+             color=C1)
+    axm.text(23.6, 45.7, '1 ms 子步扫描接触流形', fontsize=6.2, color=TXT)
+    axm.text(23.6, 43.2, '法向速度过零 → 事件锁存', fontsize=6.2, color=TXT)
+    axm.add_patch(plt.Circle((27.5, 34.6), 1.3, fc='#C9D6E6', ec=C1, lw=1.0))
+    axm.add_patch(plt.Circle((35.0, 34.6), 1.3, fc='#E9F0F7', ec=C1, lw=1.0))
+    figstyle.arrow(axm, (29.1, 34.6), (33.2, 34.6), color=ARW, lw=0.9, mut=7)
+    axm.text(38.9, 34.6, '子步球位', fontsize=6.2, va='center', color=GRY)
+    plate(23.4, 36.2, 42.6, 41.8)
+    axm.text(33.0, 39.0, '$t_c:\\ v_n(t_c)=0$', fontsize=8.2,
+             ha='center', va='center', color=TXT)
+    # S2 胶皮层接触分析(hero)
+    card(49.4, 26, 74.0, 52.5, S2_FC, C2, lw=1.6)
+    axm.text(50.8, 50.2, 'S2 · 胶皮层接触分析(自建核心)', fontsize=8.2,
+             fontweight='bold', color=C2)
+    # 形变机理小图(矢量): 球压胶皮, 顶缘凹陷
+    sag_xs = [50.6, 53.2, 55.5, 57.8, 60.4]
+    sag_ys = [38, 38, 36.4, 38, 38]
+    axm.plot(sag_xs, sag_ys, color=C2, lw=1.6)
+    axm.plot([50.6, 60.4], [38, 38], color=C2, lw=0.7, ls=(0, (2, 2)), alpha=0.5)
+    axm.add_patch(plt.Polygon(list(zip(sag_xs, sag_ys)) + [(60.4, 31),
+                                                           (50.6, 31)],
+                              closed=True, fc='#F1D9C4', ec='none', alpha=0.55))
+    axm.add_patch(plt.Circle((55.5, 39.4), 3.0, fc='#EFE6D2', ec='#8A6E42',
+                             lw=1.1))
+    figstyle.arrow(axm, (52.4, 45.2), (54.6, 42.0), color=ARW, lw=0.9, mut=7)
+    axm.text(51.6, 46.0, '入射 $v$', fontsize=6.2, color=GRY)
+    figstyle.arrow(axm, (58.6, 35.2), (58.6, 42.2), color=C3, lw=0.9, mut=7)
+    axm.text(59.4, 39.0, '恢复', fontsize=6.2, color=C3)
+    axm.text(52.7, 35.0, '$J_t$', fontsize=8.2, color=C2)
+    axm.text(55.5, 30.6, '胶皮(黏弹层)', fontsize=6.2, ha='center', color=GRY)
+    plate(62.6, 39.5, 73.2, 47.5)
+    axm.text(67.9, 43.9, r'$J_t=\int\mu\,\lambda_n\,\mathrm{d}t$', fontsize=8.2,
+             ha='center', va='center', color=TXT)
+    axm.text(67.9, 40.8, '按接触时序积分', fontsize=6.2, ha='center',
+             color=GRY)
+    plate(62.6, 28.6, 73.2, 38.2)
+    axm.text(67.9, 34.6, r'$\Delta v_t = J_t\,/\,m$', fontsize=8.2,
+             ha='center', va='center', color=TXT)
+    axm.text(67.9, 31.0, r'$\Delta\omega = r\,J_t\,/\,I$', fontsize=8.2,
+             ha='center', va='center', color=TXT)
+    axm.text(71.6, 27.2, '公式为拟采用口径', fontsize=6.2, ha='right',
+             color=GRY)
+    # S3 锥形摩擦限幅
+    card(49.4, 3, 74.0, 23, S3_FC, C3)
+    axm.text(50.8, 20.8, 'S3 · 锥形摩擦限幅', fontsize=7.3, fontweight='bold',
+             color=C3)
+    axm.plot([54, 51.4, 54, 56.6, 54], [5.5, 14, 15.8, 14, 5.5],
+             color=C3, lw=1.1)
+    figstyle.arrow(axm, (54, 5.5), (54, 15.6), color=ARW, lw=0.9, mut=7)
+    axm.text(54.6, 16.7, '$J_n$', fontsize=8.2, color=TXT)
+    figstyle.arrow(axm, (54, 5.5), (55.6, 11.6), color=C2, lw=1.0, mut=7)
+    axm.text(56.5, 10.8, '$J_t$', fontsize=8.2, color=C2)
+    axm.text(54, 4.1, '$\\mu=\\tan\\alpha$', fontsize=6.2, ha='center',
+             color=GRY)
+    plate(61, 8.5, 72.8, 15.5)
+    axm.text(66.9, 12.2, '$|J_t| \\leq \\mu\\, J_n$', fontsize=8.2,
+             ha='center', va='center', color=TXT)
+    axm.text(66.9, 6.6, '超出锥面即滑动', fontsize=6.2, ha='center', color=GRY)
+    # S4 状态回写与续算
+    card(22.4, 3, 43.6, 23, S4_FC, C4)
+    axm.text(23.6, 20.8, 'S4 · 状态回写与续算', fontsize=7.3, fontweight='bold',
+             color=C4)
+    plate(23.4, 14.8, 42.6, 19.3)
+    axm.text(33.0, 17.0, r'$v \leftarrow v+\Delta v_t\quad'
+             r'\omega \leftarrow \omega+\Delta\omega$', fontsize=8.2,
+             ha='center', va='center', color=TXT)
+    axm.text(23.6, 12.4, '回写后仿真继续, 回到 S1(下一子步)', fontsize=6.0,
+             color=TXT)
+    ax_r2 = fig.add_axes([23.4 / 100, 3.6 / 58, 19.4 / 100, 7.7 / 58])
+    ax_r2.imshow(img_b)
+    ax_r2.axis('off')
+    px, py, ok = _proj_to_px([ball], view_b, proj_b, 640, 258)
+    if ok[0]:
+        th = np.linspace(np.pi * 0.15, np.pi * 1.05, 24)
+        rr = 26.0
+        ax_r2.plot(px[0] + rr * np.cos(th), py[0] - rr * np.sin(th) * 0.85,
+                   color=C2, lw=1.2)
+    # ---- 主流动线 ----
+    figstyle.arrow(axm, (18.9, 41), (22.2, 41), color=ARW, lw=1.3, mut=9)
+    FLOW_B = dict(fc='#FFFFFF', ec='none', alpha=0.92, pad=1.2)
+    figstyle.arrow(axm, (43.7, 41.5), (49.2, 41.5), color=ARW, lw=1.3, mut=9)
+    axm.text(46.5, 43.5, '冲量解', fontsize=6.2, ha='center', color=GRY,
+             bbox=FLOW_B)
+    figstyle.arrow(axm, (61.8, 25.8), (61.8, 23.2), color=ARW, lw=1.3, mut=9)
+    axm.text(64.6, 24.4, '限幅', fontsize=6.2, ha='center', color=GRY,
+             bbox=FLOW_B)
+    figstyle.arrow(axm, (49.3, 13), (43.8, 13), color=ARW, lw=1.3, mut=9)
+    axm.text(46.5, 15.0, '回写', fontsize=6.2, ha='center', color=GRY,
+             bbox=FLOW_B)
+    # ---- 区 C: 实测锚点 ----
+    for y0, y1, val, lab in (
+            (41, 50.5, 'e ≈ 0.78', '静止平拍回弹实测'),
+            (28.5, 39, 'μ ≈ 1.7~2.8', '粘套滑角换算, 全在饱和区'),
+            (16, 26.5, '$\\omega_{\\rm sat}$ ≈ 100 rad/s', '现引擎出射旋转上限')):
+        card(78.4, y0, 97.8, y1, '#FFFFFF', '#D9D9D9', lw=0.8)
+        axm.text(88.1, y1 - 2.6, val, fontsize=9.5, ha='center',
+                 fontweight='bold', color=C3)
+        axm.text(88.1, y0 + 2.4, lab, fontsize=6.2, ha='center', color=GRY)
+    card(78.4, 3, 97.8, 13.5, '#FFFFFF', '#D9D9D9', lw=0.8)
+    axm.text(88.1, 10.6, '训练接入点', fontsize=6.5, ha='center',
+             fontweight='bold', color=C4)
+    axm.text(88.1, 6.2, '随决策层训练(报告六)\n接入并在训练侧评估', fontsize=6.2,
+             ha='center', va='center', color=TXT, linespacing=1.3)
+    axm.plot([77.4, 74.1], [45, 45], color=GRY, lw=0.8, ls=(0, (3, 2)))
+    save(fig, 'fig_8-3_contactmodel', tikz=False,
+         caption='自建接触分析模型的注入思路(设计构想示意): 左为现行单帧接触求解'
+                 '(仅法向冲量, 缺切向形变时序与旋转); 中为四阶段注入流程(S1 事件'
+                 '检测, S2 胶皮层接触分析, S3 锥形摩擦限幅, S4 状态回写与续算, '
+                 '公式为拟采用口径); 右为已标定的实测锚点与训练接入点')
+
+
 if __name__ == '__main__':
-    for fn in (fig41, fig42, fig43, fig44, fig52, fig53, fig54, fig71,
-               fig21, fig32, fig51, fig61, fig62, fig81, fig91,
+    for fn in (fig41, fig42, fig43, fig44, fig45_schemes, fig46_rubbers, fig52,
+               fig53, fig54, fig71, fig21, fig32, fig51, fig61, fig62, fig81,
+               fig82_contactmodel, fig91,
                fig_calib_scenes, fig_bounce_mech, fig_boundary_scene,
                state_paths_md):
         try:

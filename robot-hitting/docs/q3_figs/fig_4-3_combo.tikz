@@ -40,7 +40,7 @@ ytick style={color=black},
 ytick={0,1,2,3},
 yticklabels={0.7,0.8,0.9,1.0}
 ]
-\addplot graphics [includegraphics cmd=\pgfimage,xmin=-0.5, xmax=3.5, ymin=3.5, ymax=-0.5] {fig_4-3_combo-028.png};
+\addplot graphics [includegraphics cmd=\pgfimage,xmin=-0.5, xmax=3.5, ymin=3.5, ymax=-0.5] {fig_4-3_combo-000.png};
 \draw (axis cs:0,0) node[
   scale=0.31,
   text=black,
@@ -162,7 +162,7 @@ ytick style={color=black},
 ytick={0,1,2,3},
 yticklabels={0.7,0.8,0.9,1.0}
 ]
-\addplot graphics [includegraphics cmd=\pgfimage,xmin=-0.5, xmax=3.5, ymin=3.5, ymax=-0.5] {fig_4-3_combo-029.png};
+\addplot graphics [includegraphics cmd=\pgfimage,xmin=-0.5, xmax=3.5, ymin=3.5, ymax=-0.5] {fig_4-3_combo-001.png};
 \draw (axis cs:0,0) node[
   scale=0.31,
   text=black,
