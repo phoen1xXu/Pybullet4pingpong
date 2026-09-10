@@ -8,7 +8,8 @@ md = io.open(BASE + '/fig_captions.md', encoding='utf-8').read()
 caps = dict((m.group(1), m.group(2))
             for m in re.finditer(r'- `([\w-]+\.(?:tikz|png))`: (.+)', md))
 ORDER = ['fig_2-1_roadmap.tikz', 'fig_3-1_model_render.png', 'fig_4-1_phase.tikz',
-         'fig_4-2_tau_g.tikz', 'fig_5-1_step.tikz', 'fig_5-2_sine.tikz',
+         'fig_4-2_tau_g.tikz', 'fig_4-3_gcomp_pose.png',
+         'fig_5-1_step.tikz', 'fig_5-2_sine.tikz',
          'fig_5-3_droop.tikz', 'fig_5-4_vel_track.tikz', 'fig_5-5_ik3d.png',
          'fig_5-6_ik_err.tikz', 'fig_6-1_arch.tikz', 'abb_modes.tikz',
          'abb_trapezoid.tikz', 'abb_wrist_fix.tikz', 'abb_accuracy.tikz',
@@ -30,6 +31,7 @@ UNI = '\n'.join('\\newunicodechar{%s}{%s}' % (c, v) for c, v in UNICODE.items())
 
 FIGNO = {'fig_2-1_roadmap.tikz': '2-1', 'fig_3-1_model_render.png': '3-1',
          'fig_4-1_phase.tikz': '4-1', 'fig_4-2_tau_g.tikz': '4-2',
+         'fig_4-3_gcomp_pose.png': '4-3',
          'fig_5-1_step.tikz': '5-1', 'fig_5-2_sine.tikz': '5-2',
          'fig_5-3_droop.tikz': '5-3', 'fig_5-4_vel_track.tikz': '5-4',
          'fig_5-5_ik3d.png': '5-5', 'fig_5-6_ik_err.tikz': '5-6',

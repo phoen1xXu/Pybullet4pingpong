@@ -6,20 +6,19 @@
 
 \begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=0.307\textwidth,
+height=0.657\textwidth,
 legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, draw=none},
+legend style={fill opacity=0.92, draw opacity=1, text opacity=1, draw=lightgray},
 tick align=outside,
 tick pos=left,
-title={joint3 (限速 4.5 rad/s)},
-width=\textwidth,
+title={joint3},
+width=\columnwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
 xmin=-0.0699, xmax=1.4679,
 xtick style={color=black},
 y grid style={darkgrey176},
-ylabel={$\omega$ (rad/s)},
 ymajorgrids,
 ymin=-3.465, ymax=3.465,
 ytick style={color=black}
@@ -740,18 +739,17 @@ table {%
 ]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.307\textwidth,
+height=0.657\textwidth,
 tick align=outside,
 tick pos=left,
-title={joint6 (限速 14.5 rad/s)},
-width=\textwidth,
+title={joint6},
+width=\columnwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
 xmin=-0.0699, xmax=1.4679,
 xtick style={color=black},
 y grid style={darkgrey176},
-ylabel={$\omega$ (rad/s)},
 ymajorgrids,
 ymin=-11.165, ymax=11.165,
 ytick style={color=black}

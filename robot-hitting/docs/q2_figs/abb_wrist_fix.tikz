@@ -8,11 +8,11 @@
 
 \begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=0.377\textwidth,
+height=0.743\textwidth,
 tick align=outside,
 tick pos=left,
-title={修复前: 腕部速度极限环},
-width=\textwidth,
+title={修复前: 速度极限环},
+width=\columnwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
@@ -333,25 +333,11 @@ table {%
 1.05 5730
 };
 \draw (axis cs:0.98,5790) node[
-  scale=0.34,
+  scale=0.33,
   anchor=south east,
   text=grey127,
   rotate=0.0
-]{pybullet 轴速上限 100 rad/s ≈ 5730°/s};
-\draw (axis cs:0.03,0.3) node[
-  scale=0.35,
-  fill=white,
-  draw=none,
-  line width=0.4pt,
-  inner sep=5.7pt,
-  fill opacity=0.75,
-  anchor=south west,
-  text=black,
-  rotate=0.0,
-  align=left
-]{修复前: 惯量错误(有效 I≈3e-5 kg·m²)
-饱和力矩满幅交替 → 继电式切换极限环
-实测恒 ~4900-5200°/s};
+]{轴速上限 ≈5730°/s};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,
   anchor=south west,
@@ -360,11 +346,11 @@ table {%
 ]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.377\textwidth,
+height=0.743\textwidth,
 tick align=outside,
 tick pos=left,
-title={修复后: 阶跃收敛(力矩/轴速钳真实生效)},
-width=\textwidth,
+title={修复后: 阶跃收敛},
+width=\columnwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
@@ -681,18 +667,9 @@ table {%
 };
 \addplot [very thin, black]
 table {%
--0.05 0
+-0.0499999999999998 0
 1.05 0
 };
-\draw (axis cs:0.25,0.72) node[
-  scale=0.35,
-  anchor=base west,
-  text=black,
-  rotate=0.0,
-  align=left
-]{修复后: 惯量注入 0.002 kg·m²(拍子几何相符)
-5 N·m + maxVelocity 560°/s: 阶跃(0.5 rad)
-峰值仅 63°/s, 147 步到位刹停};
 \draw (axis cs:-0.28,1.06) node[
   scale=0.45,
   anchor=south west,

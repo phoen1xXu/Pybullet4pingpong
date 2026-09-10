@@ -16,6 +16,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch, Rectangle
+from matplotlib.ticker import MaxNLocator
 
 from gen_q2_figs import save, dump_captions, CAPTIONS, OUT
 import figstyle
@@ -266,66 +267,81 @@ def abb_modes():
 
 
 def abb_trapezoid():
-    """ABB 保真: 梯形速度剖面(accel-hold-decel)与拐角平滑对比示意。"""
-    fig, axes = plt.subplots(1, 2, figsize=(figstyle.FULL_W, 2.7))
+    """ABB 保真: 梯形速度剖面(accel-hold-decel)与拐角平滑对比示意。单栏横排两联。
+
+    压缩口径: 面板标题收短(accel-hold-decel/阶跃→斜坡化承图注), 面板内注释
+    重绕为窄短行(公式与量纲承图注), 刻度疏化, 固定边距保两绘图区等宽。
+    """
+    fig, axes = plt.subplots(1, 2, figsize=(figstyle.COL_W, 2.6))
     ax = axes[0]
     t = np.array([0, 1, 3, 3.2, 5.5, 5.7, 6.9])
     v = np.array([0, 2.0, 2.0, 2.0, 2.0, 2.0, 0])
     ax.plot(t, v, 'o-', color=BLUE, lw=1.5, ms=2.8)
     ax.fill_between(t, v, alpha=0.1, color=BLUE)
     ax.axhline(2.0, color=GRAY, lw=0.7, ls='--')
-    ax.text(1.35, 1.80, '轴速上限(ABB 表值)', fontsize=7, color=GRAY)
-    ax.text(1.50, 0.55, '加速段\nα 由 TCP 144 m/s² 杠杆派生\n保守系数 2: α=144/(2r)', fontsize=7)
-    ax.text(5.95, 1.0, '减速段\n时长不足自动拉长\n(exceeded_requested)', fontsize=7,
-            ha='right')
-    ax.set_xlabel('规划步'); ax.set_ylabel('速度 (归一化)')
-    ax.set_title('梯形速度剖面(accel-hold-decel)')
+    # 表值归属/派生公式/自动拉长均在图注, 图内只留三处短注
+    ax.text(1.30, 1.76, '轴速上限', fontsize=7, color=GRAY)
+    ax.text(1.50, 0.40, '加速段\nα=144/(2r)', fontsize=7)
+    ax.text(6.05, 1.30, '减速段\n(时长不足\n自动拉长)', fontsize=7, ha='right',
+            va='top')
+    ax.set_xlabel('规划步')
+    ax.set_ylabel('速度 (归一化)')
+    ax.xaxis.set_major_locator(MaxNLocator(4))
+    ax.yaxis.set_major_locator(MaxNLocator(4))
+    ax.set_ylim(-0.08, 2.25)
+    ax.set_title('梯形速度剖面')
     figstyle.panel(ax, 'a')
     ax = axes[1]
     tt = np.linspace(0, 1, 200)
-    step = 1.0 * (tt > 0.4)
-    hann = 1.0 * (tt > 0.4)
-    i0, i1 = np.searchsorted(tt, [0.38, 0.44])
+    # 瞬变取 t=0.25(示意曲线, 时刻无语义约束): 竖段挪左后, 右半幅整块净空
+    # 容纳图例; 实测数值批注框按审稿批注删除(正文 6.2 与图注已载)
+    step = 1.0 * (tt > 0.25)
+    hann = 1.0 * (tt > 0.25)
+    i0, i1 = np.searchsorted(tt, [0.23, 0.29])
     hann[i0 - 3:i1 + 3] = 0.5 + 0.5 * np.sin(np.pi * np.clip(
         (tt[i0 - 3:i1 + 3] - tt[i0 - 3]) / (tt[i1 + 2] - tt[i0 - 3]), 0, 1))
-    # 尖峰竖段横穿整个上部(x≈0.4), 宽标签/宽注框必被穿越: 图例用短标签并移左上,
-    # 注框收窄成四短行避峰右置
+    # 图例置右中净空带
     ax.plot(tt, np.gradient(step, tt), color=RED, lw=1.3, label='阶跃加速度')
     ax.plot(tt, np.gradient(hann, tt), color=BLUE, lw=1.3, label='汉宁窗斜坡')
-    ax.text(0.98, 0.80, '实测: 大步阶(6 rad)\n'
-                        'jerk 79.4/94.7 →\n'
-                        '20.9/20.1 rad/s³\n'
-                        '步数 197→209(+6% 用时)', fontsize=7, ha='right',
-            va='top', transform=ax.transAxes,
-            bbox=dict(fc='#fffbe8', ec='#b08c4a', lw=0.6))
-    ax.set_xlabel('时间'); ax.set_ylabel('加速度 (示意)')
-    ax.set_title('拐角平滑(加速度阶跃 → 斜坡化)')
-    ax.legend(loc='upper left')
+    ax.set_xlabel('时间')
+    ax.set_ylabel('加速度 (示意)')
+    ax.xaxis.set_major_locator(MaxNLocator(4))
+    ax.yaxis.set_major_locator(MaxNLocator(4))
+    ax.set_title('拐角平滑')
+    figstyle.legend(ax, loc='center right', fontsize=6.2, handlelength=1.2)
     figstyle.panel(ax, 'b')
+    fig.subplots_adjust(left=0.15, right=0.985, bottom=0.26, top=0.86, wspace=0.36)
     save(fig, 'abb_trapezoid',
-         caption='梯形速度剖面调度与拐角平滑: (a) 轴速限制于 ABB 表值, 加速度由 TCP '
-                 '144 m/s² 杠杆派生并取保守系数 2(对照档多轴叠加复测 188.3 m/s² 超手册值); '
-                 '(b) 换挡点加速度阶跃经 20 ms 汉宁窗斜坡化, jerk 削减约 75% 用时代价 +6%; '
-                 '曲线为示意, 数值引自实测记录')
+         caption='梯形速度剖面调度与拐角平滑: (a) accel-hold-decel 三段剖面(纵轴为'
+                 '归一化速度), 轴速限制于 ABB 表值, 加速度由 TCP 144 m/s² 杠杆派生并取'
+                 '保守系数 2(对照档多轴叠加复测 188.3 m/s² 超手册值), 减速段时长不足'
+                 '自动拉长(exceeded_requested); (b) 换挡点加速度阶跃经 20 ms 汉宁窗'
+                 '斜坡化(纵轴为示意加速度), 实测 jerk 峰值 79.4/94.7 降至 '
+                 '20.9/20.1 rad/s³(削减约 75%), 用时代价 +6%; 曲线为示意, 数值引自实测记录',
+         tex_width=r'\columnwidth', tight=False)
 
 
 def abb_wrist_fix():
-    """ABB 保真: 腕部惯量标定修复验证(极限环 vs 修复后刹停)。"""
-    fig, axes = plt.subplots(1, 2, figsize=(figstyle.FULL_W, 2.7))
+    """ABB 保真: 腕部惯量标定修复验证(极限环 vs 修复后刹停)。单栏横排两联。
+
+    压缩口径: 标题收短(钳位细节承图注), 轴速上限注收短(100 rad/s 换算承图注),
+    面板内参数注重绕窄短行, 刻度疏化, 固定边距保两绘图区等宽。
+    """
+    fig, axes = plt.subplots(1, 2, figsize=(figstyle.COL_W, 2.6))
     ax = axes[0]
     t = np.linspace(0, 1, 300)
     lim = 4900 + 300 * np.sin(2 * np.pi * 18 * t) + 200 * np.sin(2 * np.pi * 43 * t)
     ax.plot(t, lim, color=RED, lw=0.9)
     ax.set_ylim(0, 6300)
     ax.axhline(5730, color=GRAY, lw=0.7, ls='--')
-    ax.text(0.98, 5790, 'pybullet 轴速上限 100 rad/s ≈ 5730°/s', fontsize=6.8,
+    ax.text(0.98, 5790, '轴速上限 ≈5730°/s', fontsize=6.6,
             color=GRAY, ha='right', va='bottom')
-    ax.text(0.03, 0.30, '修复前: 惯量错误(有效 I≈3e-5 kg·m²)\n'
-                        '饱和力矩满幅交替 → 继电式切换极限环\n实测恒 ~4900-5200°/s',
-            fontsize=7, transform=ax.transAxes, va='bottom',
-            bbox=dict(fc='white', ec='none', alpha=0.75))
-    ax.set_xlabel('t (s)'); ax.set_ylabel('joint6 速度 (°/s)')
-    ax.set_title('修复前: 腕部速度极限环')
+    # 面板内参数注块按审稿批注删除(成因与形态图注已载)
+    ax.set_xlabel('t (s)')
+    ax.set_ylabel('joint6 速度 (°/s)')
+    ax.xaxis.set_major_locator(MaxNLocator(4))
+    ax.yaxis.set_major_locator(MaxNLocator(4))
+    ax.set_title('修复前: 速度极限环')
     figstyle.panel(ax, 'a')
     ax = axes[1]
     t = np.linspace(0, 1, 300)
@@ -334,17 +350,20 @@ def abb_wrist_fix():
                         np.clip(63 * np.exp(-(t[idx:] - t[idx]) * 9), 0, None)])
     ax.plot(t, v, color=BLUE, lw=1.4)
     ax.axhline(0, color='k', lw=0.5)
-    ax.text(0.25, 0.72, '修复后: 惯量注入 0.002 kg·m²(拍子几何相符)\n'
-                        '5 N·m + maxVelocity 560°/s: 阶跃(0.5 rad)\n'
-                        '峰值仅 63°/s, 147 步到位刹停', fontsize=7,
-            transform=ax.transAxes)
-    ax.set_xlabel('t (s)'); ax.set_ylabel('joint6 速度 (°/s)')
-    ax.set_title('修复后: 阶跃收敛(力矩/轴速钳真实生效)')
+    # 面板内参数注块按审稿批注删除(图注与正文已载), 两联退化为纯曲线
+    ax.set_xlabel('t (s)')
+    ax.set_ylabel('joint6 速度 (°/s)')
+    ax.xaxis.set_major_locator(MaxNLocator(4))
+    ax.yaxis.set_major_locator(MaxNLocator(4))
+    ax.set_title('修复后: 阶跃收敛')
     figstyle.panel(ax, 'b')
+    fig.subplots_adjust(left=0.16, right=0.985, bottom=0.26, top=0.86, wspace=0.36)
     save(fig, 'abb_wrist_fix',
-         caption='腕部力矩饱和形态与惯量标定验证示意(曲线为示意): (a) 小惯量下力矩限幅'
-                 '位置环的继电式交替形态; (b) 惯量标定后阶跃的平滑收敛; 有效惯量与整定'
-                 '步数的定量指标以正文惯量实验与阶跃复测数据为准')
+         caption='腕部力矩饱和形态与惯量标定验证示意(曲线为示意, 纵轴为 joint6 速度, '
+                 '°/s): (a) 小惯量下力矩限幅位置环的继电式交替形态, 虚线为 pybullet '
+                 '轴速上限 100 rad/s(≈5730°/s); (b) 惯量标定后阶跃的平滑收敛; '
+                 '有效惯量与整定步数的定量指标以正文惯量实验与阶跃复测数据为准',
+         tex_width=r'\columnwidth', tight=False)
 
 
 def abb_accuracy():

@@ -9,26 +9,25 @@
 
 \begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=0.307\textwidth,
+height=0.657\textwidth,
 legend cell align={left},
 legend style={
-  fill opacity=0.8,
+  fill opacity=0.92,
   draw opacity=1,
   text opacity=1,
   at={(0.03,0.97)},
   anchor=north west,
-  draw=none
+  draw=lightgray
 },
 tick align=outside,
 tick pos=left,
-width=\textwidth,
+width=\columnwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
 xmin=0, xmax=1,
 xtick style={color=black},
 y grid style={darkgrey176},
-ylabel={Δq (×10$^{-4}$ rad)},
 ymajorgrids,
 ymin=-0.445705566523943, ymax=2.20868492952896,
 ytick style={color=black}
@@ -1393,10 +1392,10 @@ table {%
 ]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.307\textwidth,
+height=0.657\textwidth,
 tick align=outside,
 tick pos=left,
-width=\textwidth,
+width=\columnwidth,
 x grid style={darkgrey176},
 xlabel={t (s)},
 xmajorgrids,
@@ -3026,7 +3025,7 @@ table {%
   rotate=0.0
 ]{\bfseries (b)};
 \draw (axis cs:0.97,0.06) node[
-  scale=0.34,
+  scale=0.31,
   anchor=base east,
   text=darkcyan0158115,
   rotate=0.0
