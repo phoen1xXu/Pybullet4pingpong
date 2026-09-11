@@ -14,7 +14,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle, FancyArrowPatch
+from matplotlib.patches import Rectangle
 
 import tikz_compat  # noqa: F401  必须先于 tikzplotlib import
 import tikzplotlib
@@ -205,11 +205,9 @@ def fig31():
       detail='预测特征 7 + 目标 3')
     A(ax, (8.35, 1.98), (6.65, 1.27), color=GRAY, lab_dy=0)
     A(ax, (8.95, 1.98), (8.90, 1.27), color=GRAY)
-    # 观测回环 → 策略(沿底部绕行, 不穿盒)
-    ax.plot([8.90, 8.90, 1.13, 1.13], [0.13, 0.04, 0.04, 1.30],
-            color='#8A5AA8', lw=1.1)
-    ax.add_patch(FancyArrowPatch((1.13, 1.30), (1.13, 1.98), arrowstyle='-|>',
-                                 mutation_scale=11, lw=1.1, color='#8A5AA8'))
+    # 观测回环 → 策略(沿底部绕行不穿盒, 拐角圆角)
+    figstyle.elbow(ax, [(8.90, 0.13), (8.90, 0.04), (1.13, 0.04), (1.13, 1.98)],
+                   r=0.06, color='#8A5AA8', lw=1.1)
     ax.text(4.5, 0.09, '观测 10 维 · 每回合重组', fontsize=6.5, color='#8A5AA8',
             ha='center', va='bottom')
     save(fig, 'fig_3-1_arch',
@@ -484,10 +482,9 @@ def fig52():
     # 双臂自对弈线
     B(ax, '双臂自对弈线', 6.30, 0.35, 2.65, 1.05, role='orange',
       detail='Stage 4A→4B 目标随机化\n多拍对打 · 单拍命中 97.7%')
-    # 经验迁移: Stage 3 右缘 → 右侧边距 → 双臂盒右缘
-    ax.plot([8.97, 9.62, 9.62], [3.52, 3.52, 0.88], color='#B07A2A', lw=1.1)
-    ax.add_patch(FancyArrowPatch((9.62, 0.88), (8.97, 0.88), arrowstyle='-|>',
-                                 mutation_scale=11, lw=1.1, color='#B07A2A'))
+    # 经验迁移: Stage 3 右缘 → 右侧边距 → 双臂盒右缘(拐角圆角)
+    figstyle.elbow(ax, [(8.97, 3.52), (9.62, 3.52), (9.62, 0.88), (8.97, 0.88)],
+                   r=0.06, color='#B07A2A', lw=1.1)
     ax.text(9.72, 2.2, '经验迁移', fontsize=6.2, color='#B07A2A',
             rotation=90, va='center', ha='center')
     save(fig, 'fig_5-2_lineage',

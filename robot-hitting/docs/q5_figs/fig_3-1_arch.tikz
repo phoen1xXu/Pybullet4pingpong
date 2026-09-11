@@ -35,84 +35,83 @@ ymin=0, ymax=3.5,
 ytick style={color=black}
 ]
 \path [draw=darkcyan0114178, fill=lavender228238246, line width=0.48pt]
-(axis cs:0.15,1.988)
---(axis cs:2.1,1.988)
-.. controls (axis cs:2.108,1.988) and (axis cs:2.112,1.992) .. (axis cs:2.112,2)
---(axis cs:2.112,3.15)
-.. controls (axis cs:2.112,3.158) and (axis cs:2.108,3.162) .. (axis cs:2.1,3.162)
---(axis cs:0.15,3.162)
-.. controls (axis cs:0.142,3.162) and (axis cs:0.138,3.158) .. (axis cs:0.138,3.15)
---(axis cs:0.138,2)
-.. controls (axis cs:0.138,1.992) and (axis cs:0.142,1.988) .. (axis cs:0.15,1.988)
+(axis cs:0.333,1.988)
+--(axis cs:1.917,1.988)
+.. controls (axis cs:2.047,1.988) and (axis cs:2.112,2.053) .. (axis cs:2.112,2.183)
+--(axis cs:2.112,2.967)
+.. controls (axis cs:2.112,3.097) and (axis cs:2.047,3.162) .. (axis cs:1.917,3.162)
+--(axis cs:0.333,3.162)
+.. controls (axis cs:0.203,3.162) and (axis cs:0.138,3.097) .. (axis cs:0.138,2.967)
+--(axis cs:0.138,2.183)
+.. controls (axis cs:0.138,2.053) and (axis cs:0.203,1.988) .. (axis cs:0.333,1.988)
 --cycle;
 \path [draw=darkcyan0158115, fill=lavender227242237, line width=0.48pt]
-(axis cs:2.75,1.988)
---(axis cs:4.7,1.988)
-.. controls (axis cs:4.708,1.988) and (axis cs:4.712,1.992) .. (axis cs:4.712,2)
---(axis cs:4.712,3.15)
-.. controls (axis cs:4.712,3.158) and (axis cs:4.708,3.162) .. (axis cs:4.7,3.162)
---(axis cs:2.75,3.162)
-.. controls (axis cs:2.742,3.162) and (axis cs:2.738,3.158) .. (axis cs:2.738,3.15)
---(axis cs:2.738,2)
-.. controls (axis cs:2.738,1.992) and (axis cs:2.742,1.988) .. (axis cs:2.75,1.988)
+(axis cs:2.933,1.988)
+--(axis cs:4.517,1.988)
+.. controls (axis cs:4.647,1.988) and (axis cs:4.712,2.053) .. (axis cs:4.712,2.183)
+--(axis cs:4.712,2.967)
+.. controls (axis cs:4.712,3.097) and (axis cs:4.647,3.162) .. (axis cs:4.517,3.162)
+--(axis cs:2.933,3.162)
+.. controls (axis cs:2.803,3.162) and (axis cs:2.738,3.097) .. (axis cs:2.738,2.967)
+--(axis cs:2.738,2.183)
+.. controls (axis cs:2.738,2.053) and (axis cs:2.803,1.988) .. (axis cs:2.933,1.988)
 --cycle;
 \path [draw=orange2301590, fill=antiquewhite251238218, line width=0.48pt]
-(axis cs:5.35,1.988)
---(axis cs:7.3,1.988)
-.. controls (axis cs:7.308,1.988) and (axis cs:7.312,1.992) .. (axis cs:7.312,2)
---(axis cs:7.312,3.15)
-.. controls (axis cs:7.312,3.158) and (axis cs:7.308,3.162) .. (axis cs:7.3,3.162)
---(axis cs:5.35,3.162)
-.. controls (axis cs:5.342,3.162) and (axis cs:5.338,3.158) .. (axis cs:5.338,3.15)
---(axis cs:5.338,2)
-.. controls (axis cs:5.338,1.992) and (axis cs:5.342,1.988) .. (axis cs:5.35,1.988)
+(axis cs:5.533,1.988)
+--(axis cs:7.117,1.988)
+.. controls (axis cs:7.247,1.988) and (axis cs:7.312,2.053) .. (axis cs:7.312,2.183)
+--(axis cs:7.312,2.967)
+.. controls (axis cs:7.312,3.097) and (axis cs:7.247,3.162) .. (axis cs:7.117,3.162)
+--(axis cs:5.533,3.162)
+.. controls (axis cs:5.403,3.162) and (axis cs:5.338,3.097) .. (axis cs:5.338,2.967)
+--(axis cs:5.338,2.183)
+.. controls (axis cs:5.338,2.053) and (axis cs:5.403,1.988) .. (axis cs:5.533,1.988)
 --cycle;
 \path [draw=grey127, fill=whitesmoke240, line width=0.48pt]
-(axis cs:7.95,1.988)
---(axis cs:9.85,1.988)
-.. controls (axis cs:9.858,1.988) and (axis cs:9.862,1.992) .. (axis cs:9.862,2)
---(axis cs:9.862,3.15)
-.. controls (axis cs:9.862,3.158) and (axis cs:9.858,3.162) .. (axis cs:9.85,3.162)
---(axis cs:7.95,3.162)
-.. controls (axis cs:7.942,3.162) and (axis cs:7.938,3.158) .. (axis cs:7.938,3.15)
---(axis cs:7.938,2)
-.. controls (axis cs:7.938,1.992) and (axis cs:7.942,1.988) .. (axis cs:7.95,1.988)
+(axis cs:8.128,1.988)
+--(axis cs:9.672,1.988)
+.. controls (axis cs:9.79866666666667,1.988) and (axis cs:9.862,2.05133333333333) .. (axis cs:9.862,2.178)
+--(axis cs:9.862,2.972)
+.. controls (axis cs:9.862,3.09866666666667) and (axis cs:9.79866666666667,3.162) .. (axis cs:9.672,3.162)
+--(axis cs:8.128,3.162)
+.. controls (axis cs:8.00133333333333,3.162) and (axis cs:7.938,3.09866666666667) .. (axis cs:7.938,2.972)
+--(axis cs:7.938,2.178)
+.. controls (axis cs:7.938,2.05133333333333) and (axis cs:8.00133333333333,1.988) .. (axis cs:8.128,1.988)
 --cycle;
 \draw[-latex,draw=dimgrey85] (axis cs:2.12,2.58) -- (axis cs:2.73,2.58);
 \draw[-latex,draw=dimgrey85] (axis cs:4.72,2.58) -- (axis cs:5.33,2.58);
 \draw[-latex,draw=dimgrey85] (axis cs:7.32,2.58) -- (axis cs:7.93,2.58);
 \path [draw=chocolate213940, fill=antiquewhite246227216, line width=0.48pt]
-(axis cs:5.35,0.138)
---(axis cs:7.3,0.138)
-.. controls (axis cs:7.308,0.138) and (axis cs:7.312,0.142) .. (axis cs:7.312,0.15)
---(axis cs:7.312,1.25)
-.. controls (axis cs:7.312,1.258) and (axis cs:7.308,1.262) .. (axis cs:7.3,1.262)
---(axis cs:5.35,1.262)
-.. controls (axis cs:5.342,1.262) and (axis cs:5.338,1.258) .. (axis cs:5.338,1.25)
---(axis cs:5.338,0.15)
-.. controls (axis cs:5.338,0.142) and (axis cs:5.342,0.138) .. (axis cs:5.35,0.138)
+(axis cs:5.533,0.138)
+--(axis cs:7.117,0.138)
+.. controls (axis cs:7.247,0.138) and (axis cs:7.312,0.203) .. (axis cs:7.312,0.333)
+--(axis cs:7.312,1.067)
+.. controls (axis cs:7.312,1.197) and (axis cs:7.247,1.262) .. (axis cs:7.117,1.262)
+--(axis cs:5.533,1.262)
+.. controls (axis cs:5.403,1.262) and (axis cs:5.338,1.197) .. (axis cs:5.338,1.067)
+--(axis cs:5.338,0.333)
+.. controls (axis cs:5.338,0.203) and (axis cs:5.403,0.138) .. (axis cs:5.533,0.138)
 --cycle;
 \path [draw=palevioletred204121167, fill=whitesmoke245234240, line width=0.48pt]
-(axis cs:7.95,0.138)
---(axis cs:9.85,0.138)
-.. controls (axis cs:9.858,0.138) and (axis cs:9.862,0.142) .. (axis cs:9.862,0.15)
---(axis cs:9.862,1.25)
-.. controls (axis cs:9.862,1.258) and (axis cs:9.858,1.262) .. (axis cs:9.85,1.262)
---(axis cs:7.95,1.262)
-.. controls (axis cs:7.942,1.262) and (axis cs:7.938,1.258) .. (axis cs:7.938,1.25)
---(axis cs:7.938,0.15)
-.. controls (axis cs:7.938,0.142) and (axis cs:7.942,0.138) .. (axis cs:7.95,0.138)
+(axis cs:8.128,0.138)
+--(axis cs:9.672,0.138)
+.. controls (axis cs:9.79866666666667,0.138) and (axis cs:9.862,0.201333333333333) .. (axis cs:9.862,0.328)
+--(axis cs:9.862,1.072)
+.. controls (axis cs:9.862,1.19866666666667) and (axis cs:9.79866666666667,1.262) .. (axis cs:9.672,1.262)
+--(axis cs:8.128,1.262)
+.. controls (axis cs:8.00133333333333,1.262) and (axis cs:7.938,1.19866666666667) .. (axis cs:7.938,1.072)
+--(axis cs:7.938,0.328)
+.. controls (axis cs:7.938,0.201333333333333) and (axis cs:8.00133333333333,0.138) .. (axis cs:8.128,0.138)
 --cycle;
 \draw[-latex,draw=grey127] (axis cs:8.35,1.98) -- (axis cs:6.65,1.27);
 \draw[-latex,draw=grey127] (axis cs:8.95,1.98) -- (axis cs:8.9,1.27);
-\draw[-latex,draw=slateblue13890168] (axis cs:1.13,1.3) -- (axis cs:1.13,1.98);
-\addplot [line width=0.44pt, slateblue13890168]
-table {%
-8.9 0.13
-8.9 0.04
-1.13 0.04
-1.13 1.3
-};
+\path [draw=slateblue13890168, line width=0.44pt, -latex, draw=slateblue13890168]
+(axis cs:8.9,0.13)
+--(axis cs:8.9,0.085)
+.. controls (axis cs:8.9,0.055) and (axis cs:8.885,0.04) .. (axis cs:8.855,0.04)
+--(axis cs:1.19,0.04)
+.. controls (axis cs:1.15,0.04) and (axis cs:1.13,0.06) .. (axis cs:1.13,0.1)
+--(axis cs:1.13,1.98);
 \draw (axis cs:1.125,2.805) node[
   scale=0.4,
   text=black26,

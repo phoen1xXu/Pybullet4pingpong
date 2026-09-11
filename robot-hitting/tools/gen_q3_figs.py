@@ -598,12 +598,11 @@ def fig51():
                    color='#1A1A1A', ls='-', lw=0.9)
     ax.text(x[3] + w / 2 + 0.42, 1.30, 'TABLE_OPP', fontsize=6.2,
             color='#1A1A1A', ha='center')
-    # 判负兜底: 折线沿底部汇入 LOSE(原斜线贯穿全图, 擦过 P1_NET 顶角与 NET 标签)
+    # 判负兜底: 圆角折线沿底部汇入 LOSE(原斜线贯穿全图, 擦过 P1_NET 顶角与 NET 标签)
     yd = 0.32
     xc0, xc4 = x[0] + w / 2, x[4] + w / 2
-    ax.plot([xc0, xc0], [y1, yd], color='#999999', ls='--', lw=0.9)
-    ax.plot([xc0, xc4], [yd, yd], color='#999999', ls='--', lw=0.9)
-    figstyle.arrow(ax, (xc4, yd), (xc4, y2), color='#999999', ls='--', lw=0.9)
+    figstyle.elbow(ax, [(xc0, y1), (xc0, yd), (xc4, yd), (xc4, y2)],
+                   r=0.06, color='#999999', ls='--', lw=0.9)
     ax.text(0.2, 0.12, '其余(状态, 事件)序列一律判负\n(发球坏球、漏接双弹、二次触网、落本侧、落地等)',
             fontsize=6.2, color='#999999', ha='left', va='center')
     ax.set_xlim(0, 10.35)
@@ -740,7 +739,9 @@ def fig81():
     rx, rw, rh = 0.10, 2.30, 0.50
     for title, tag, detail, role, y in rows:
         ec, fc = figstyle.TINT[role]
-        ax.add_patch(plt.Rectangle((rx, y), rw, rh, fc=fc, ec=ec, lw=1.2))
+        ax.add_patch(FancyBboxPatch((rx, y), rw, rh,
+                                    boxstyle='round,pad=0,rounding_size=0.09',
+                                    fc=fc, ec=ec, lw=1.2))
         ax.text(rx + 0.12, y + rh - 0.13, title, fontsize=8, fontweight='bold',
                 va='center', color='#1A1A1A')
         ax.text(rx + rw - 0.12, y + rh - 0.13, tag, fontsize=8,
@@ -1415,14 +1416,16 @@ def fig82_contactmodel():
     S1_FC, S2_FC, S3_FC, S4_FC = ('#E9F0F7', '#F8E9DC', '#E4F0EB', '#EDEBF2')
 
     def card(x0, y0, x1, y1, fc, ec, lw=1.1):
+        # 坐标 0..100 单位极小(1u≈0.07in), pad 默认圆角仅 ~1.3pt 视同直角,
+        # 显式给 rounding_size(卡片 1.4u≈7pt / 小版面 1.1u / 区底 2.0u)
         axm.add_patch(FancyBboxPatch((x0, y0), x1 - x0, y1 - y0,
-                                     boxstyle='round,pad=0.25', fc=fc, ec=ec,
-                                     lw=lw))
+                                     boxstyle='round,pad=0.25,rounding_size=1.4',
+                                     fc=fc, ec=ec, lw=lw))
 
     def plate(x0, y0, x1, y1):
         axm.add_patch(FancyBboxPatch((x0, y0), x1 - x0, y1 - y0,
-                                     boxstyle='round,pad=0.2', fc='#FFFFFF',
-                                     ec=PL_E, lw=0.7))
+                                     boxstyle='round,pad=0.2,rounding_size=1.1',
+                                     fc='#FFFFFF', ec=PL_E, lw=0.7))
 
     PL_E = '#D9D9D9'
     # ---- 区底色与区题 ----
@@ -1430,7 +1433,8 @@ def fig82_contactmodel():
                            (20.4, 75.6, ZB, '自建接触分析流程(设计构想)'),
                            (77.4, 98.8, ZC, '实测锚点(已标定)')):
         axm.add_patch(FancyBboxPatch((x0, 1.5), x1 - x0, 55,
-                                     boxstyle='round,pad=0.3', fc=bg,
+                                     boxstyle='round,pad=0.3,rounding_size=2.0',
+                                     fc=bg,
                                      ec=(0.82, 0.84, 0.86, 0.45), lw=0.8))
         axm.text((x0 + x1) / 2, 54.2, tt, ha='center', fontsize=8.2,
                  fontweight='bold', color=TXT)

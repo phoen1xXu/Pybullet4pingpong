@@ -7,7 +7,9 @@
     figstyle.apply()                      # 全局 rcParams
     fig, ax = plt.subplots(figsize=figstyle.COL)  # 单栏尺寸
 """
+import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.path import Path
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 # IEEE 尺寸(英寸)
@@ -72,7 +74,7 @@ def legend(ax, **kw):
 
 
 # ---------------------------------------------------------------------------
-# 架构图/流程图工具箱(顶刊风格, §2.9): 语义色注册表 + 盒 + 正交箭头
+# 架构图/流程图工具箱(顶刊风格, §2.9): 语义色注册表 + 圆角盒 + 圆角折线箭头
 # ---------------------------------------------------------------------------
 
 # 语义色注册表: role -> (描边/强调色, 填充淡底色)
@@ -85,9 +87,15 @@ TINT = {
 
 def box(ax, title, x, y, w, h, role='orange', detail=None,
         lw=1.2, fs_title=8, fs_detail=6.5):
-    """圆角盒: 粗体标题 + 灰色细节行(文本层级)。坐标为轴数据坐标。"""
+    """圆角盒: 粗体标题 + 灰色细节行(文本层级)。坐标为轴数据坐标。
+
+    圆角半径按盒尺寸自适应(数据单位, 取高的 18% 且不超宽的 10%):
+    各图数据比例不同, 相对取值在印刷上约 4~7pt, 同图内视觉一致。
+    """
     ec, fc = TINT[role]
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle='round,pad=0.012',
+    r = min(0.10 * w, 0.18 * h)
+    ax.add_patch(FancyBboxPatch((x, y), w, h,
+                                boxstyle='round,pad=0.012,rounding_size=%.4f' % r,
                                 fc=fc, ec=ec, lw=lw))
     if detail:
         ax.text(x + w / 2, y + h * 0.70, title, ha='center', va='center',
@@ -109,3 +117,36 @@ def arrow(ax, p0, p1, color='#555555', ls='-', lw=1.1, label=None,
         mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
         ax.text(mx, my + lab_dy, label, ha='center', va='bottom', fontsize=fs,
                 color=lab_color or color)
+
+
+def _rounded_path(pts, r):
+    """折点序列 pts → 圆角折线路径: 内角以角点为控制点的二次贝塞尔替代直角。"""
+    verts = [pts[0]]
+    codes = [Path.MOVETO]
+    for i in range(1, len(pts) - 1):
+        p_in, p_c, p_out = pts[i - 1], pts[i], pts[i + 1]
+        l_in = np.hypot(p_c[0] - p_in[0], p_c[1] - p_in[1])
+        l_out = np.hypot(p_out[0] - p_c[0], p_out[1] - p_c[1])
+        t = min(r, l_in / 2, l_out / 2)  # 圆角不得越过相邻段半长
+        u_in = ((p_c[0] - p_in[0]) / l_in, (p_c[1] - p_in[1]) / l_in)
+        u_out = ((p_out[0] - p_c[0]) / l_out, (p_out[1] - p_c[1]) / l_out)
+        verts += [(p_c[0] - u_in[0] * t, p_c[1] - u_in[1] * t),
+                  p_c,
+                  (p_c[0] + u_out[0] * t, p_c[1] + u_out[1] * t)]
+        codes += [Path.LINETO, Path.CURVE3, Path.CURVE3]
+    verts.append(pts[-1])
+    codes.append(Path.LINETO)
+    return Path(verts, codes)
+
+
+def elbow(ax, pts, r=0.06, color='#555555', ls='-', lw=1.1, mut=11,
+          arrow=True):
+    """圆角折线连接线: 拐弯处以圆角过渡(期刊风), 末端可带箭头。
+
+    pts 为数据坐标折点序列(≥3 点, 首末为起止, 中间为拐点);
+    r 为圆角半径(数据单位, 自动收缩至相邻段半长); arrow=False 时为纯折线。
+    """
+    ax.add_patch(FancyArrowPatch(path=_rounded_path(pts, r),
+                                 arrowstyle='-|>' if arrow else '-',
+                                 mutation_scale=mut, color=color, lw=lw,
+                                 linestyle=ls, shrinkA=0, shrinkB=0))
