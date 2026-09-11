@@ -7,7 +7,7 @@
 
 \begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=0.279\textwidth,
+height=0.629\textwidth,
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -39,19 +39,19 @@ table {%
   anchor=base west,
   text=black,
   rotate=0.0
-]{TABLE\_ARM};
+]{触台};
 \draw (axis cs:0.1262,0.9) node[
   scale=0.325,
   anchor=base west,
   text=black,
   rotate=0.0
-]{NET};
+]{触网};
 \draw (axis cs:0.1562,0.5) node[
   scale=0.325,
   anchor=base west,
   text=black,
   rotate=0.0
-]{TABLE\_ARM};
+]{再触台};
 \draw (axis cs:-0.06,1.06) node[
   scale=0.45,
   anchor=south west,
@@ -60,7 +60,7 @@ table {%
 ]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.279\textwidth,
+height=0.629\textwidth,
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -69,7 +69,7 @@ xmajorgrids,
 xmin=-0.325, xmax=1.325,
 xtick style={color=black},
 xtick={0,1},
-xticklabels={1 ms 每步裁判,10 ms 聚合(旧)},
+xticklabels={1 ms 每步,10 ms 聚合},
 y grid style={darkgrey176},
 ylabel={TABLE\_ARM 检出 (n=40)},
 ymajorgrids,

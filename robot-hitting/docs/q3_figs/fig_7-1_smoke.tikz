@@ -8,9 +8,16 @@
 
 \begin{groupplot}[group style={group size=2 by 1}]
 \nextgroupplot[
-height=0.307\textwidth,
+height=0.657\textwidth,
 legend cell align={left},
-legend style={fill opacity=0.8, draw opacity=1, text opacity=1, at={(0.09,0.5)}, anchor=west, draw=none},
+legend style={
+  fill opacity=0.92,
+  draw opacity=1,
+  text opacity=1,
+  at={(0,1.02)},
+  anchor=south west,
+  draw=lightgray
+},
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -73,7 +80,7 @@ ytick style={color=black}
 --(axis cs:88,0)
 --(axis cs:88,0);
 \addlegendimage{line legend, draw=darkcyan0114178, line width=0.48pt}
-\addlegendentry{初始位姿·静止: μ=45.6}
+\addlegendentry{初始·静止: μ=45.6}
 
 \path [draw=chocolate213940, line width=0.48pt]
 (axis cs:0,0)
@@ -123,7 +130,7 @@ ytick style={color=black}
 --(axis cs:88,0)
 --(axis cs:88,0);
 \addlegendimage{line legend, draw=chocolate213940, line width=0.48pt}
-\addlegendentry{全零位姿·静止: μ=46.4}
+\addlegendentry{全零·静止: μ=46.4}
 
 \path [draw=darkcyan0158115, line width=0.48pt]
 (axis cs:0,0)
@@ -173,7 +180,7 @@ ytick style={color=black}
 --(axis cs:88,0)
 --(axis cs:88,0);
 \addlegendimage{line legend, draw=darkcyan0158115, line width=0.48pt}
-\addlegendentry{初始位姿·随机策略: μ=42.6}
+\addlegendentry{初始·随机: μ=42.6}
 
 \draw (axis cs:-0.14,1.06) node[
   scale=0.45,
@@ -183,7 +190,7 @@ ytick style={color=black}
 ]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.307\textwidth,
+height=0.657\textwidth,
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -192,7 +199,10 @@ xmajorgrids,
 xmin=-0.375, xmax=2.375,
 xtick style={color=black},
 xtick={0,1,2},
-xticklabels={初始位姿·静止,全零位姿·静止,初始位姿·随机策略},
+xticklabels={初始
+静止,全零
+静止,初始
+随机},
 y grid style={darkgrey176},
 ylabel={被动触球率 (\%)},
 ymajorgrids,

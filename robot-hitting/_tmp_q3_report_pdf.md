@@ -35,7 +35,7 @@
 
 
 
-![图 2-1 五环研究路径示意(规格调研 → 参数标定 → 交互物理 → 比赛规则 → 平台实现)。](docs/q3_figs/fig_2-1_path.pdf){width=100%}
+![图 2-1 五环研究路径示意(规格调研 → 参数标定 → 交互物理 → 比赛规则 → 平台实现)。](docs/q3_figs/fig_2-1_path.pdf){width=62%}
 
 
 
@@ -128,19 +128,19 @@ v(t) = v_t·tanh(g t / v_t),  z(t) = z₀ − (v_t²/g)·ln cosh(g t / v_t)。 (
 
 
 
-![图 4-1 球体四组标定实验仿真场景(PyBullet 渲染, 45° 斜俯视):(a) 确定性 (b) 惯量生效性 (c) 多球残留 (d) 弹跳达标性。](docs/q3_figs/fig_calib_scenes.png){width=100%}
+![图 4-1 球体四组标定实验仿真场景(PyBullet 渲染, 45° 斜俯视):(a) 确定性 (b) 惯量生效性 (c) 多球残留 (d) 弹跳达标性。](docs/q3_figs/fig_calib_scenes.png){width=62%}
 
 
 
 
 
-![图 4-7 球体三种构建路线渲染对照(上排常规渲染,下排绿色碰撞骨架:球面/台面/网):基元两方案碰撞几何同为解析球面,网格 URDF 为建模导出的离散网格凸包。](docs/q3_figs/fig_4-7_schemes.png){width=80%}
+![图 4-7 球体三种构建路线渲染对照(上排常规渲染,下排绿色碰撞骨架:球面/台面/网):基元两方案碰撞几何同为解析球面,网格 URDF 为建模导出的离散网格凸包。](docs/q3_figs/fig_4-7_schemes.png){width=62%}
 
 
 
 
 
-![图 4-2 风阻闭式解 vs 数值解(竖直/水平两组曲线 + 偏差子图)。](docs/q3_figs/fig_4-1_aero.pdf){width=100%}
+![图 4-2 风阻闭式解 vs 数值解(竖直/水平两组曲线 + 偏差子图)。](docs/q3_figs/fig_4-1_aero.pdf){width=62%}
 
 
 
@@ -495,7 +495,7 @@ v'_b,n = (1 + e_eff)·v_p,n − e_eff·v_b,n(法向),  v'_b,t = v_p,t + κ·(v_b
 
 
 
-![图 8-1 能力边界三层示意(弹性可用、切向超过阈值后进入饱和、旋转抹平,与突破方向的注入位置)。](docs/q3_figs/fig_8-1_boundary.pdf){width=100%}
+![图 8-1 能力边界三层示意(弹性可用、切向超过阈值后进入饱和、旋转抹平,与突破方向的注入位置)。](docs/q3_figs/fig_8-1_boundary.pdf){width=62%}
 
 
 

@@ -45,14 +45,17 @@ LATEX_SPECIALS = {
 }
 
 # 嵌入宽度: FULL_W 双/多面板图 100% 防字号缩水; COL_W 窄图 62% 防拉伸失真
-FIG_FULL = ('fig_2-1_path.png', 'fig_3-1_scene.png', 'fig_4-1_aero.png',
-            'fig_4-3_combo.png', 'fig_5-1_fsm.png', 'fig_5-2_referee.png',
-            'fig_6-1_dataflow.png', 'fig_6-2_latency.png',
-            'fig_7-1_smoke.png', 'fig_8-1_boundary.png', 'fig_9-1_arch.png',
-            'fig_calib_scenes.png', 'fig_bounce_mech.png',
-            'fig_boundary_scene.png', 'fig_8-3_contactmodel.png')
+# (排版压缩第一轮: aero/referee/smoke/calib_scenes 四图通栏压单栏, 移入窄图名单)
+# (排版压缩第二轮: path 竖排/boundary 行卡重排, 同移窄图名单)
+FIG_FULL = ('fig_3-1_scene.png', 'fig_4-3_combo.png', 'fig_5-1_fsm.png',
+            'fig_6-1_dataflow.png', 'fig_6-2_latency.png', 'fig_9-1_arch.png',
+            'fig_bounce_mech.png', 'fig_boundary_scene.png',
+            'fig_8-3_contactmodel.png')
 FIG_NARROW = ('fig_3-2_frame.png', 'fig_4-2_eff.png', 'fig_4-4_oblique.png',
-              'fig_5-3_serve.png', 'fig_5-4_sigma.png')
+              'fig_5-3_serve.png', 'fig_5-4_sigma.png', 'fig_4-1_aero.png',
+              'fig_5-2_referee.png', 'fig_7-1_smoke.png',
+              'fig_calib_scenes.png', 'fig_4-7_schemes.png',
+              'fig_2-1_path.png', 'fig_8-1_boundary.png')
 FIG_WIDTHS = {n: '100%' for n in FIG_FULL}
 FIG_WIDTHS.update({n: '62%' for n in FIG_NARROW})
 

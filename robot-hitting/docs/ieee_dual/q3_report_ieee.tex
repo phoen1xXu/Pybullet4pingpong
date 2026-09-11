@@ -85,12 +85,12 @@
 \subsection{本文研究路径}
 与以往报告的自底向上结构一致，本文先调研物体规格并标定参数，再建立交互判定与比赛规则，最后完成环境平台实现与系统验证：第~\ref{sec:scene}~章给出场景组成与布置；第~\ref{sec:objects}~章是核心，以物体为单位给出球、台面与网、拍面的建模、参数标定与构建方案；第~\ref{sec:semantics}~章给出交互判定与比赛逻辑；第~\ref{sec:env}~章给出环境封装与工程；第~\ref{sec:exp}~章以环境级实验对全系统验证；第~\ref{sec:boundary}~章划定引擎的能力边界并给出突破方向；第~\ref{sec:concl}~章总结展望（图~\ref{fig:roadmap}）。
 
-\begin{figure*}[!t]
+\begin{figure}[!t]
 \centering
-\includegraphics[width=0.92\textwidth]{fig_2-1_path.pdf}
-\caption{五环研究路径：规格调研、参数标定、交互物理、比赛规则、平台实现，五环依次衔接、逐环推进（章节号见各环下方）。}
+\includegraphics[width=\columnwidth]{fig_2-1_path.pdf}
+\caption{五环研究路径：规格调研、参数标定、交互物理、比赛规则、平台实现，五环依次衔接、逐环推进（章节号见各环右侧）。}
 \label{fig:roadmap}
-\end{figure*}
+\end{figure}
 
 \section{场景组成与布置}\label{sec:scene}
 
@@ -212,12 +212,12 @@ z(t) = z_0 - \frac{v_t^2}{g}\ln\cosh\!\Bigl(\frac{gt}{v_t}\Bigr)
 
 三种构建方案在隔离场景中的回弹确定性一致。场景现行网格球经实测具备空心壳惯量与确定性弹跳，方案间的取舍属实现层面的选择，实测数据收入附录的数据可用性声明。
 
-\begin{figure*}[!t]
+\begin{figure}[!t]
 \centering
-\includegraphics[width=0.94\textwidth]{fig_4-1_aero.pdf}
+\includegraphics[width=\columnwidth]{fig_4-1_aero.pdf}
 \caption{风阻模型闭式解与数值解对比（$\beta=0.1340$/m，$v_t=8.557$ m/s）：(a) 竖直自由落体（重力 + 风阻，从 $z_0=5$ m）；(b) 水平纯减速（$v_0=6.5$ m/s）。下排为偏差时程，最大 11.5/1.1 mm（后者含 1 ms 记录时刻相位偏移）。}
 \label{fig:aero}
-\end{figure*}
+\end{figure}
 
 \subsection{台面与网：反弹碰撞、组合律与隧道效应}\label{sec:bounce}
 
@@ -412,12 +412,12 @@ C 基准 & 729 普及系 & 2.0 mm & 43 g & 0.84 & 1.4 & 0.807 \\
 
 \textbf{漏检案例与修复。}恢复系数 0.9 的锐利冲击下接触寿命可短于 10 ms；若裁判按 10 ms 聚合采样，接触完全落在两个采样点之间时上升沿不被观测，漏检的 TABLE\_ARM 直接导致回合事件缺失。标定实验（\ref{sec:expevent}~节）：6.7 m/s 级撞击下接触寿命恒为 1 个物理子步（40/40 次 1.00 ms），1 ms 逐子步裁判 40/40 检出，10 ms 聚合裁判 0/40 检出。修复方式为接触判定细化至 1 ms 物理子步（事件仍汇总至策略步上报），该修复同时被 \ref{sec:bounce}~节的穿透深度证据交叉印证。图~\ref{fig:referee} 给出单次发球的完整事件时间线（触台 0.107 s $\to$ 触网 0.125 s $\to$ 再触台 0.155 s）与采样窗检出率对照。
 
-\begin{figure*}[!t]
+\begin{figure}[!t]
 \centering
-\includegraphics[width=0.94\textwidth]{fig_5-2_referee.pdf}
+\includegraphics[width=\columnwidth]{fig_5-2_referee.pdf}
 \caption{逐子步事件判定的依据：(a) 单次发球事件时间线（触台 $\to$ 触网 $\to$ 再触台，接触寿命 1 子步）；(b) 两套裁判的 TABLE\_ARM 检出对照（6.7 m/s 撞击 40 次，10 ms 聚合全部漏检）。}
 \label{fig:referee}
-\end{figure*}
+\end{figure}
 
 \subsection{状态机}\label{sec:fsm}
 \textbf{结构。}状态机为规则表完全确定的纯逻辑组件，七状态：P1\_LAUNCH、P1\_TABLE、P1\_PADDLE、P1\_NET、P2\_TABLE 与两个终态 DONE\_P1\_WINPOINT、DONE\_P1\_LOSEPOINT；以（状态，事件）对应后继状态的三元组逐条声明。完整的转移表见表~\ref{tab:fsm}（“负/胜”为两个终态的简写；论文规则“未列出的任何序列一律判负”，本实现同样遵循）。
@@ -644,12 +644,12 @@ robot\_action & 0.071 & 0.0057 & 动作发送$\to$执行延迟 \\
 \subsection{环境级行为}\label{sec:expenv}
 完整环境（机器人、发球、裁判、状态机与奖励）以行为统计与确定性两组实验验证：行为统计 3 组 $\times$ 40 集（初始位姿静止 / 全零位姿静止 / 初始位姿随机策略），同种子复现 5 次，弹跳对照 3 世界，延迟读取 30 步。行为统计（图~\ref{fig:smoke}）给出初始位姿静止组平均 45.6 步、触球率 12.5\%（5/40），全零位姿 0/40，随机策略 42.6 步、触球率 5\%；三组结局全部判负，被动挡拍命中后回合随即按规则结束，命中不等于得分，与状态机规则一致。弹跳对照（3 世界）：未应用动力学参数的世界（恢复系数 0）首弹峰值 0.021 m（近乎贴台滑行），球/台恢复系数取论文调优值 0.9 的世界首弹峰值 0.314 m（弹跳正常），现行参数世界 0.451 m；首弹峰值随恢复系数单调上升，\ref{sec:bounce}~节的取值论证以该三世界对照为实验基础。延迟读取实测观测滞后 $\delta^{*}=30$ ms，与采样值 $\tau_{\mathrm{ball}}=31$ ms 一致（图~\ref{fig:latency} 数据基础）。同种子复现下，同一环境连续两次同种子复位的逐步奖励最大差 0.000000，事件与结局完全一致。环境行为统计与既往观测一致，逐种子确定。
 
-\begin{figure*}[!t]
+\begin{figure}[!t]
 \centering
-\includegraphics[width=0.90\textwidth]{fig_7-1_smoke.pdf}
+\includegraphics[width=\columnwidth]{fig_7-1_smoke.pdf}
 \caption{环境级行为统计：(a) 各组 40 集回合步数分布；(b) 被动触球事件率。}
 \label{fig:smoke}
-\end{figure*}
+\end{figure}
 
 \subsection{已知局限与参数取值说明}\label{sec:known}
 本报告的已知局限与参数取值如下：① 恢复系数取值偏差（现行 0.953/1.000 对论文等效 0.766/0.639，见 \ref{sec:bounce}~节，本文沿用现行取值，偏差由域随机化采样区间覆盖）；② 球碰撞半径取值（0.023 m，建模网格核定；论文与 CCD 参数取 0.02 m，表~\ref{tab:list}~注说明）；③ 观测噪声未建模（论文以零均值噪声做鲁棒性分析，本文未纳入）；④ 机器人初始位姿小扰动未纳入（论文附录设定）；⑤ 偏移档样本级坏球率 27.5\%（经拒绝采样吸收，\ref{sec:serve}~节）；⑥ 恢复系数取 1.0 组合低速域落体的数值超射行为（回弹可超释放高度 17.7\%@1 ms、44.6\%@1/240 s，求解器数值行为，\ref{sec:combo}~节）。
@@ -657,16 +657,16 @@ robot\_action & 0.071 & 0.0057 & 动作发送$\to$执行延迟 \\
 \section{能力边界与突破方向}\label{sec:boundary}
 第~\ref{sec:objects}~章标定了各项参数，本章进一步给出通用刚体引擎的参数组合在球-胶皮高速接触中弹性、切向、旋转三个物理维度上的表达极限。结论分三层，均有标定实验支撑（图~\ref{fig:boundary}、图~\ref{fig:scene}）。三级的判定标准是操作性的：可用指参数对出射行为的调节在标定实验中单调、可重复，且能将工作点标定回目标区间；半可用指参数响应真实，但真实器件的参数取值整体落入响应失效区，参数失去区分能力；不可用指输入维度的变化在出射中不可见。
 
-\begin{figure*}[!t]
+\begin{figure}[!t]
 \centering
-\includegraphics[width=0.95\textwidth]{fig_8-1_boundary.pdf}
+\includegraphics[width=\columnwidth]{fig_8-1_boundary.pdf}
 \caption{球-胶皮高速接触的能力边界三层：弹性维度可用参数还原，切向维度超过阈值后进入饱和、真实胶皮摩擦区间全部落于饱和区，旋转维度被单帧接触求解抹平；紫色为突破方向的注入位置。}
 \label{fig:boundary}
-\end{figure*}
+\end{figure}
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{fig_boundary_scene.pdf}
+\includegraphics[width=0.96\textwidth]{fig_boundary_scene.pdf}
 \caption{三个物理维度能力边界的场景对比：弹性维度出射随参数分化，切向与旋转维度输入变化而出射重合；紫色虚框为接触分析模型的注入位置（与图~\ref{fig:boundary}对应）。}
 \label{fig:scene}
 \end{figure*}
@@ -686,14 +686,14 @@ robot\_action & 0.071 & 0.0057 & 动作发送$\to$执行延迟 \\
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{fig_8-3_contactmodel.pdf}
+\includegraphics[width=0.97\textwidth]{fig_8-3_contactmodel.pdf}
 \caption{自建接触分析模型的注入思路（设计构想示意）：左为现行单帧接触求解（仅法向冲量，缺切向形变时序与旋转两个维度）；中为四阶段注入流程（S1 事件检测、S2 胶皮层接触分析、S3 锥形摩擦限幅、S4 状态回写与续算，公式为拟采用口径）；右为已标定的实测锚点与训练侧接入点。}
 \label{fig:contactmodel}
 \end{figure*}
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.95\textwidth]{fig_9-1_arch.pdf}
+\includegraphics[width=0.88\textwidth]{fig_9-1_arch.pdf}
 \caption{系统架构衔接：本文构建的分层时钟环境向上支撑决策层强化学习，向下依托报告二的执行通道与本文标定的物理世界。}
 \label{fig:arch}
 \end{figure*}

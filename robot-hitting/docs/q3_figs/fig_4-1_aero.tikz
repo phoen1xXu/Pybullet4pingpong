@@ -7,7 +7,7 @@
 
 \begin{groupplot}[group style={group size=2 by 2}]
 \nextgroupplot[
-height=0.405\textwidth,
+height=0.829\textwidth,
 legend cell align={left},
 legend style={fill opacity=0.92, draw opacity=1, text opacity=1, draw=lightgray},
 tick align=outside,
@@ -699,7 +699,7 @@ table {%
 0.999 0.905671218911555
 };
 \addlegendentry{闭式解}
-\draw (axis cs:-0.3,1.06) node[
+\draw (axis cs:-0.18,1.06) node[
   scale=0.45,
   anchor=south west,
   text=black,
@@ -707,7 +707,7 @@ table {%
 ]{\bfseries (a)};
 
 \nextgroupplot[
-height=0.405\textwidth,
+height=0.829\textwidth,
 legend cell align={left},
 legend style={
   fill opacity=0.92,
@@ -1406,7 +1406,7 @@ table {%
 0.999 4.67184831154001
 };
 \addlegendentry{闭式解}
-\draw (axis cs:-0.24,1.06) node[
+\draw (axis cs:-0.14,1.06) node[
   scale=0.45,
   anchor=south west,
   text=black,
@@ -1414,7 +1414,7 @@ table {%
 ]{\bfseries (b)};
 
 \nextgroupplot[
-height=0.405\textwidth,
+height=0.829\textwidth,
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -1768,12 +1768,12 @@ table {%
 };
 \addplot [very thin, black]
 table {%
--0.04995 -3.5527136788005e-15
-1.04895 -3.5527136788005e-15
+-0.04995 3.5527136788005e-15
+1.04895 3.5527136788005e-15
 };
 
 \nextgroupplot[
-height=0.405\textwidth,
+height=0.829\textwidth,
 tick align=outside,
 tick pos=left,
 width=\textwidth,
@@ -2126,8 +2126,8 @@ table {%
 };
 \addplot [very thin, black]
 table {%
--0.0499500000000002 8.88178419700125e-16
-1.04895 8.88178419700125e-16
+-0.0499499999999999 0
+1.04895 0
 };
 \end{groupplot}
 

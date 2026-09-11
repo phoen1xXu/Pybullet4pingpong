@@ -187,10 +187,15 @@ def dump_captions():
 
 
 def fig41():
-    """图 4-1 风阻闭式解 vs 数值(竖直/水平两对 + 偏差子图)。FULL_W 双面板组。"""
+    """图 4-1 风阻闭式解 vs 数值(竖直/水平两对 + 偏差子图)。COL_W 2x2。
+
+    排版压缩第一轮(原 FULL_W 2x2 通栏压单栏): 字体按印刷尺寸设计不受
+    缩水, 仅刻度疏化(MaxNLocator 4)。
+    """
+    from matplotlib.ticker import MaxNLocator
     m = load('aero.npz')
     t = m['t']
-    fig, axes = plt.subplots(2, 2, figsize=(FULL_W, 2.9))
+    fig, axes = plt.subplots(2, 2, figsize=(COL_W, 2.9))
     axes[0, 0].plot(t, m['z'], color=BLUE, label='数值解')
     axes[0, 0].plot(t, m['za'], color='k', ls='--', lw=1.0, label='闭式解')
     axes[0, 0].set_ylabel('下落距离 (m)')
@@ -204,12 +209,15 @@ def fig41():
     axes[1, 1].plot(t, (m['x'] - m['xa']) * 1000, color=RED, lw=1.0)
     axes[1, 1].axhline(0, color='k', lw=0.5)
     axes[1, 1].set_xlabel('t (s)')
+    for ax in axes.flat:
+        ax.xaxis.set_major_locator(MaxNLocator(4))
+        ax.yaxis.set_major_locator(MaxNLocator(4))
     # 图例移净空: (a) 曲线终点在右下→图例右上; (b) 位移曲线沿左下→右上对角线,
     # 右上/左下两角都在线上→右下(曲线终端在顶部, 下方净空)
-    figstyle.legend(axes[0, 0], loc='upper right')
-    figstyle.legend(axes[0, 1], loc='lower right')
-    figstyle.panel(axes[0, 0], 'a', dx=-0.30)
-    figstyle.panel(axes[0, 1], 'b', dx=-0.24)
+    figstyle.legend(axes[0, 0], loc='upper right', fontsize=6.2)
+    figstyle.legend(axes[0, 1], loc='lower right', fontsize=6.2)
+    figstyle.panel(axes[0, 0], 'a', dx=-0.18)
+    figstyle.panel(axes[0, 1], 'b', dx=-0.14)
     save(fig, 'fig_4-1_aero',
          caption='风阻模型闭式解 vs 数值解(β=%.4f /m, $v_t$=%.3f m/s): '
                  '(a) 竖直自由落体(重力+风阻, 从 z=5 m), (b) 水平纯减速(v0=6.5 m/s); '
@@ -319,7 +327,11 @@ def fig44():
 
 
 def fig52():
-    """图 5-2 裁判事件时间线(现场捕捉) + 采样窗检出率对照。FULL_W 双面板。"""
+    """图 5-2 裁判事件时间线(现场捕捉) + 采样窗检出率对照。COL_W 双面板。
+
+    排版压缩第一轮(原 FULL_W 通栏压单栏): 柱标签缩短('1 ms 每步裁判'→
+    '1 ms 每步' 等, 全称在图注), 事件标签 6.5→6.0pt, 刻度取 (0.10,0.14,0.18)。
+    """
     import sys
     sys.path.insert(0, ROOT)
     import pybullet as p
@@ -344,13 +356,20 @@ def fig52():
     p.removeBody(bid, physicsClientId=cid)
     p.disconnect(cid)
     e = load('events.npz')
-    fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.0))
+    fig, axes = plt.subplots(1, 2, figsize=(COL_W, 2.2))
+    # 事件标签用图注语汇(触台/触网/再触台): 'TABLE_ARM' 6pt 在半宽下
+    # 横跨 ~0.019 s 必穿相邻事件竖线(审计 F)
+    ev_lab = {'TABLE_ARM': '触台', 'NET': '触网'}
+    seen = 0
     for i, (t, kk) in enumerate(zip(ev_t, ev_k)):
         axes[0].axvline(t, color=RED if kk == 'NET' else BLUE, lw=1.6, alpha=0.85)
-        axes[0].text(t + 0.0012, 0.5 + (i % 2) * 0.4, kk, fontsize=6.5, ha='left')
+        lab = ev_lab[kk] if kk != 'TABLE_ARM' else ('触台' if seen == 0 else '再触台')
+        seen += kk == 'TABLE_ARM'
+        axes[0].text(t + 0.0012, 0.5 + (i % 2) * 0.4, lab, fontsize=6.5, ha='left')
     axes[0].set_xlim(0.09, 0.18); axes[0].set_ylim(0, 1.6)
     axes[0].set_xlabel('t (s)'); axes[0].set_yticks([])
-    labs, vals = ['1 ms 每步裁判', '10 ms 聚合(旧)'], [e['detect_1ms'], e['detect_10ms']]
+    axes[0].set_xticks((0.10, 0.14, 0.18))
+    labs, vals = ['1 ms 每步', '10 ms 聚合'], [e['detect_1ms'], e['detect_10ms']]
     bars = axes[1].bar(labs, vals, color=[BLUE, RED], width=0.5)
     for b, v in zip(bars, vals):
         # 抬高数字: 零高度柱体的退化底边距数字过近会触发碰撞审计
@@ -430,21 +449,30 @@ def fig54():
 
 
 def fig71():
-    """图 7-1 冒烟: 步数分布(三组) + 被动触球率。FULL_W 双面板。"""
+    """图 7-1 冒烟: 步数分布(三组) + 被动触球率。COL_W 双面板。
+
+    排版压缩第一轮(原 FULL_W 通栏压单栏): 组名缩短('初始位姿·静止'→
+    '初始·静止' 等, 全称在正文), 图例 6.2pt。
+    """
     m = load('env_behavior.npz')
     sm = m['smoke'].item()
     tags = ['init_zero', 'zeropose_zero', 'init_rand']
-    labs = ['初始位姿·静止', '全零位姿·静止', '初始位姿·随机策略']
-    fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.2))
+    labs = ['初始·静止', '全零·静止', '初始·随机']
+    fig, axes = plt.subplots(1, 2, figsize=(COL_W, 2.3))
     for t, lab, c in zip(tags, labs, [BLUE, RED, GREEN]):
         steps = sm[t][0]
         axes[0].hist(steps, bins=np.arange(0, 90, 4), histtype='step',
                      lw=1.2, color=c, label=f'{lab}: μ={steps.mean():.1f}')
     axes[0].set_xlabel('回合步数')
     axes[0].set_ylabel('频次')
-    axes[0].legend(fontsize=6.2)
+    # 图例移出数据区(轴上方外侧): 半宽下面内置图例必压直方图笔画(审计 F)
+    figstyle.legend(axes[0], loc='lower left', bbox_to_anchor=(0.0, 1.02),
+                    fontsize=6.2)
     touch = np.array([sm[t][1] for t in tags]) / 40.0 * 100
     bars = axes[1].bar(labs, touch, color=[BLUE, RED, GREEN], width=0.5)
+    # 组名两行刻度(间隔号换成换行), 单行三枚在 1.65in 面板内必粘连
+    axes[1].set_xticks(range(len(labs)))
+    axes[1].set_xticklabels([l.replace('·', '\n') for l in labs])
     for b, v in zip(bars, touch):
         # 同 fig_5-2: 零高度柱体数字抬高, 远离底边退化笔画
         axes[1].text(b.get_x() + b.get_width() / 2, v + 1.2, f'{v:.0f}%', ha='center',
@@ -458,8 +486,14 @@ def fig71():
 
 
 def fig21():
-    """图 2-1 五环研究路径(调研→参数→交互→语义→平台)。FULL_W 流程。"""
-    fig, ax = plt.subplots(figsize=(FULL_W, 1.45))
+    """图 2-1 五环研究路径(调研→参数→交互→语义→平台)。COL_W 竖排盒链。
+
+    排版压缩第二轮(原 FULL_W 横向五链压单栏): 转纵向盒链, 环间箭头
+    朝下、环动词随行标注, 章节号移各环右侧; add_axes 定位免 tight_layout
+    重排(fig_4-8 同款), 坐标 1 单位 = 1 英寸便于按字宽排版。
+    """
+    fig = plt.figure(figsize=(COL_W, 2.72))
+    ax = fig.add_axes([0, 0, 1, 1])
     steps = [
         ('规格调研', 'ITTF 官方规格\n品牌参数筛选', 'gray', '§4.1/§4.3'),
         ('参数标定', '三选一出处\n实验标定', 'blue', '§4'),
@@ -467,22 +501,24 @@ def fig21():
         ('比赛规则', '状态机·发球\n奖励组件', 'green', '§5'),
         ('平台实现', 'Gym 环境\n系统验证覆盖', 'green', '§6'),
     ]
-    w, h, y = 1.34, 0.78, 0.42
-    xs = [0.15 + i * 1.62 for i in range(5)]
-    for (t, d, role, sec), x in zip(steps, xs):
-        figstyle.box(ax, t, x, y, w, h, role=role, detail=d)
-        ax.text(x + w / 2, y - 0.16, sec, ha='center', va='center',
+    x0, w, h = 0.55, 2.20, 0.40
+    ys = [2.26 - i * 0.56 for i in range(5)]
+    for (t, d, role, sec), y in zip(steps, ys):
+        figstyle.box(ax, t, x0, y, w, h, role=role, detail=d)
+        ax.text(x0 + w + 0.10, y + h / 2, sec, ha='left', va='center',
                 fontsize=6.5, color='#888888')
     for i in range(4):
-        figstyle.arrow(ax, (xs[i] + w + 0.03, y + h / 2),
-                       (xs[i + 1] - 0.03, y + h / 2),
-                       label=['映射', '收敛', '判定', '封装'][i], lab_dy=0.10)
-    ax.set_xlim(0, 8.15)
-    ax.set_ylim(0, 1.42)
+        figstyle.arrow(ax, (x0 + w / 2, ys[i]),
+                       (x0 + w / 2, ys[i + 1] + h))
+        ax.text(x0 + w / 2 + 0.10, (ys[i] + ys[i + 1] + h) / 2,
+                ['映射', '收敛', '判定', '封装'][i], fontsize=6.5,
+                va='center', ha='left', color='#555555')
+    ax.set_xlim(0, 3.5)
+    ax.set_ylim(0, 2.72)
     ax.set_axis_off()
     save(fig, 'fig_2-1_path', tikz=False,
          caption='五环研究路径: 规格调研、参数标定、交互物理、比赛规则、平台实现, '
-                 '五环依次衔接、逐环推进(章节号见各环下方)')
+                 '五环依次衔接、逐环推进(章节号见各环右侧)')
 
 
 def fig32():
@@ -685,33 +721,39 @@ def fig62():
 
 
 def fig81():
-    """图 8-1 能力边界三层与注入位置。FULL_W。"""
-    fig, ax = plt.subplots(figsize=(FULL_W, 2.0))
+    """图 8-1 能力边界三层(弹性/切向/旋转可用性) + 注入位置。COL_W。
+
+    排版压缩第二轮(原 FULL_W 压单栏): 行卡两行化(维度名+结论行在上一行,
+    明细行在下一行), 自建模型盒移右列, 两支虚线注入箭头指切向与旋转行;
+    add_axes 定位, 坐标 1 单位 = 1 英寸。
+    """
+    fig = plt.figure(figsize=(COL_W, 2.05))
+    ax = fig.add_axes([0, 0, 1, 1])
     rows = [
         ('弹性维度 e', '可用', '三带可复现 · ITTF 达标 · 方案可区分',
-         'green', 1.52),
+         'green', 1.50),
         ('切向维度 μ', '半可用', 'μ ≥ 0.8 完全饱和 · 粘套实测区间全落饱和区',
-         'orange', 0.86),
+         'orange', 0.88),
         ('旋转维度 ω', '不可用', '单帧接触抹平 · 求解器饱和 ≈100 rad/s',
-         'red', 0.20),
+         'red', 0.26),
     ]
-    w, h = 4.9, 0.54
+    rx, rw, rh = 0.10, 2.30, 0.50
     for title, tag, detail, role, y in rows:
         ec, fc = figstyle.TINT[role]
-        ax.add_patch(plt.Rectangle((0.25, y), w, h, fc=fc, ec=ec, lw=1.2))
-        ax.text(0.45, y + h / 2, title, fontsize=8, fontweight='bold',
+        ax.add_patch(plt.Rectangle((rx, y), rw, rh, fc=fc, ec=ec, lw=1.2))
+        ax.text(rx + 0.12, y + rh - 0.13, title, fontsize=8, fontweight='bold',
                 va='center', color='#1A1A1A')
-        ax.text(2.05, y + h / 2, detail, fontsize=6.5, va='center', color='#555555')
-        ax.text(0.25 + w - 0.18, y + h / 2, tag, fontsize=8, fontweight='bold',
-                va='center', ha='right', color=ec)
-    figstyle.box(ax, '自建接触分析模型', 6.6, 0.78, 2.55, 0.78, role='purple',
-                 detail='碰撞事件处注入:\n切向冲量 + 旋转传递', fs_title=8)
-    figstyle.arrow(ax, (6.55, 1.12), (5.2, 1.12), color=figstyle.TINT['purple'][0],
-                   ls='--', lw=1.2, label='注入', lab_dy=0.06)
-    figstyle.arrow(ax, (6.55, 0.62), (5.2, 0.44), color=figstyle.TINT['purple'][0],
-                   ls='--', lw=1.2)
-    ax.set_xlim(0, 9.45)
-    ax.set_ylim(0.05, 2.25)
+        ax.text(rx + rw - 0.12, y + rh - 0.13, tag, fontsize=8,
+                fontweight='bold', va='center', ha='right', color=ec)
+        ax.text(rx + 0.12, y + 0.12, detail, fontsize=6.5, va='center',
+                color='#555555')
+    figstyle.box(ax, '自建接触分析模型', 2.52, 0.55, 0.85, 1.10, role='purple',
+                 detail='碰撞事件处注入\n切向冲量\n旋转传递', fs_title=6.5)
+    for y_row in (1.13, 0.51):
+        figstyle.arrow(ax, (2.52, y_row), (2.37, y_row),
+                       color=figstyle.TINT['purple'][0], ls='--', lw=1.2)
+    ax.set_xlim(0, 3.5)
+    ax.set_ylim(0, 2.05)
     ax.set_axis_off()
     save(fig, 'fig_8-1_boundary', tikz=False,
          caption='球-胶皮高速接触的能力边界三层: 弹性维度可用参数还原, 切向维度超过阈值后'
@@ -779,7 +821,12 @@ def state_paths_md():
 
 
 def fig_calib_scenes():
-    """图: 球体四组标定实验仿真场景(PyBullet 渲染)。COL_W 1x4 条带, 栅格图。"""
+    """图: 球体四组标定实验仿真场景(PyBullet 渲染)。COL_W 2x2, 栅格图。
+
+    纠偏(排版压缩第一轮): 原 FULL_W 1x4 条带被嵌单栏, 0.489 倍缩放后
+    图内字 ~2.5pt 破地板(raster 审计盲区), 重排 COL_W 2x2 字体按印刷
+    尺寸设计, 嵌入 1:1 无缩水。
+    """
     import q3_exp_calib_scenes
     q3_exp_calib_scenes.main()
     CAPTIONS['fig_calib_scenes'] = (

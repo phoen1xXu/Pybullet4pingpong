@@ -3,6 +3,9 @@
 (a) 确定性 (b) 惯量生效性 (c) 多球残留 (d) 弹跳达标性。
 DIRECT 模式 + 内建软件渲染器(getCameraImage), 45° 斜俯视;
 matplotlib 只做面板拼条与文字标注叠加。栅格图, 不出矢量版。
+纠偏(2026-09-11): 原 FULL_W 1x4 条带被嵌单栏 \\columnwidth, 0.489 倍缩放后
+图内字 ~2.5pt 破 5pt 地板(raster 文字不入 PDF 文本层, 审计盲区);
+重排 COL_W 2x2, 字体按最终印刷尺寸设计, 嵌入 1:1 无缩水。
 """
 import os
 import sys
@@ -124,19 +127,18 @@ def render_panels():
 
 
 def compose(panels):
-    n = len(panels)
-    fig, axs = plt.subplots(1, n, figsize=(figstyle.FULL_W,
-                                           figstyle.FULL_W / n * 0.75))
-    for ax, (img, title, note) in zip(np.atleast_1d(axs), panels):
+    """COL_W 2x2 栅格(单栏 \\columnwidth 1:1 嵌入, 图内字即印刷字号)。"""
+    fig, axs = plt.subplots(2, 2, figsize=(figstyle.COL_W, 3.05))
+    for ax, (img, title, note) in zip(axs.flat, panels):
         ax.imshow(img)
         ax.set_axis_off()
-        ax.set_title(title, fontsize=7, pad=2)
-        ax.text(0.5, 0.035, note, transform=ax.transAxes, fontsize=5.2,
-                color='white', ha='center', va='bottom', linespacing=1.4,
-                bbox=dict(fc='#333333', ec='none', alpha=0.6, pad=2.0))
+        ax.set_title(title, fontsize=6.5, pad=2.5)
+        ax.text(0.5, 0.03, note, transform=ax.transAxes, fontsize=5.5,
+                color='white', ha='center', va='bottom', linespacing=1.35,
+                bbox=dict(fc='#333333', ec='none', alpha=0.6, pad=1.6))
     path = os.path.join(OUT, 'fig_calib_scenes.png')
-    fig.subplots_adjust(left=0.005, right=0.995, top=0.90, bottom=0.01,
-                        wspace=0.02)
+    fig.subplots_adjust(left=0.005, right=0.995, top=0.945, bottom=0.005,
+                        hspace=0.20, wspace=0.02)
     fig.savefig(path, dpi=300)
     plt.close(fig)
     print('saved', path)
