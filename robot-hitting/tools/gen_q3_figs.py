@@ -386,31 +386,101 @@ def fig52():
 
 
 def fig53():
-    """图 5-3 发球落点散点 + 论文包络(div=10)。COL_W。"""
+    """图 5-3 批量发球轨迹(左, 斜视渲染+轨迹投影) + 首触点分布(右)。COL_W 两列。
+
+    2026-09-11 改版(用户提议+两轮机位反馈): 相机转到本侧底线后方(yaw+180,
+    E 档), 弧线朝镜头方向飞来、落点包络贴近景深近端; 抽样 60 条(固定种子
+    可复现), 颜色沿用右图包络内/外语义; 实线为触台前, 虚线为触台后一段
+    (serve_dist.npz scan[10][5], 至下一事件或 0.35 s), 圆点为首触点, 黑虚线
+    四边形为论文落点包络的台面投影; 右为原首触点散点半宽重排(刻度疏化,
+    字号按印刷尺寸重设)。渲染图内不放文字(栅格属审计盲区), 面板号走
+    fig.text。pitch+180 字面方向相机钻到台面以下被台体遮挡, 不可用(留档)。
+    """
     import sys
     sys.path.insert(0, ROOT)
-    from src.v2.ball import DISTRIBUTIONS
+    import pybullet as pb
+    import pybullet_data
+    from matplotlib.ticker import MaxNLocator
+    from src.v2.ball import DISTRIBUTIONS, TABLE_TOP_Z
     m = load('serve_dist.npz')
     sc = m['scan'].item()
     lands = sc[10][2]
+    trajs = sc[10][4]
+    trajs_post = sc[10][5]
     d = DISTRIBUTIONS['baseline']
-    fig, ax = plt.subplots(figsize=(COL_W, COL_W / 1.05))
     inside = ((lands[:, 0] >= d['land_x'][0]) & (lands[:, 0] <= d['land_x'][1]) &
               (lands[:, 1] >= d['land_y'][0]) & (lands[:, 1] <= d['land_y'][1]))
-    ax.scatter(lands[~inside, 0], lands[~inside, 1], s=6, color=RED, alpha=0.6,
-               label='包络外(%d)' % (~inside).sum())
-    ax.scatter(lands[inside, 0], lands[inside, 1], s=6, color=BLUE, alpha=0.6,
-               label='包络内(%.1f%%)' % (100.0 * inside.mean()))
+
+    # ---- 左: 场景斜视渲染(整台视场, 出射区到本侧落点区) ----
+    # E 档机位(本侧底线后方回看): 落点包络贴近景深近端, 弧线朝镜头飞来;
+    # 渲染纵横比 700x772 与面板 [0.42x0.94]/[3.5x1.72] 严丝合缝无 letterbox
+    RW, RH = 700, 772
+    cid = pb.connect(pb.DIRECT)
+    pb.setAdditionalSearchPath(pybullet_data.getDataPath(), physicsClientId=cid)
+    pb.loadURDF(os.path.join(ROOT, 'src/v2/assets/table/pingpong_table5.urdf'),
+                basePosition=[0, 0, 0], useFixedBase=True, physicsClientId=cid)
+    tgt = (0.0, 0.0, 0.70)
+    view = pb.computeViewMatrixFromYawPitchRoll(tgt, 4.40, 35, -38, 0, 2,
+                                                physicsClientId=cid)
+    proj = pb.computeProjectionMatrixFOV(46, RW / RH, 0.05, 12,
+                                         physicsClientId=cid)
+    _, _, rgb, _, _ = pb.getCameraImage(RW, RH, viewMatrix=view,
+                                        projectionMatrix=proj,
+                                        renderer=pb.ER_TINY_RENDERER,
+                                        physicsClientId=cid)
+    pb.disconnect(cid)
+    img = np.asarray(rgb, dtype=np.uint8).reshape(RH, RW, 4)[:, :, :3]
+
+    fig = plt.figure(figsize=(COL_W, 1.72))
+    axl = fig.add_axes([0.075, 0.03, 0.42, 0.94])
+    axl.imshow(img)
+    axl.set_axis_off()
+    rng = np.random.default_rng(7)
+    sel = rng.choice(len(trajs), 60, replace=False)
+    for i in sel[np.argsort(inside[sel])]:          # 橙(包络外)最后画, 不被蓝盖
+        px, py, ok = _proj_to_px(trajs[i], view, proj, RW, RH)
+        px, py = np.where(ok, px, np.nan), np.where(ok, py, np.nan)
+        c = figstyle.BLUE if inside[i] else figstyle.RED
+        axl.plot(px, py, color=c, lw=1.0, alpha=0.85)
+        tp = trajs_post[i]                          # 触台后一段: 虚线弱一级
+        if len(tp):
+            px2, py2, ok2 = _proj_to_px(tp, view, proj, RW, RH)
+            px2, py2 = np.where(ok2, px2, np.nan), np.where(ok2, py2, np.nan)
+            axl.plot(px2, py2, color=c, lw=0.9, alpha=0.60, ls=(0, (2.5, 1.8)))
+        axl.plot([px[-1]], [py[-1]], 'o', ms=1.4, color=c, mec='white', mew=0.18)
+    env = [d['land_x'][0], d['land_x'][1], d['land_y'][1], d['land_y'][0]]
+    corners = np.array([[env[0], env[3]], [env[1], env[3]],
+                        [env[1], env[2]], [env[0], env[2]]])
+    corners = np.column_stack([corners, np.full(4, TABLE_TOP_Z)])
+    px, py, ok = _proj_to_px(corners, view, proj, RW, RH)
+    axl.plot(np.append(px, px[0]), np.append(py, py[0]), color='k', lw=0.8,
+             ls=(0, (3, 2)))
+    fig.text(0.012, 0.93, '(a)', fontsize=9, fontweight='bold')
+
+    # ---- 右: 首触点散点(半宽重排)。图例撤出数据区(包络框边线穿图例文字,
+    # 审计 F1; 计数信息移图注), 面板顶下移给 (b) 面板号留净空 ----
+    ax = fig.add_axes([0.615, 0.135, 0.355, 0.765])
+    ax.scatter(lands[~inside, 0], lands[~inside, 1], s=4, color=figstyle.RED,
+               alpha=0.6)
+    ax.scatter(lands[inside, 0], lands[inside, 1], s=4, color=figstyle.BLUE,
+               alpha=0.6)
     ax.add_patch(plt.Rectangle((d['land_x'][0], d['land_y'][0]),
                                d['land_x'][1] - d['land_x'][0],
                                d['land_y'][1] - d['land_y'][0],
-                               fill=False, color='k', lw=1.0, label='论文落点包络'))
-    ax.set_xlabel('x (m)')
-    ax.set_ylabel('y (m)')
-    ax.legend(loc='lower left', fontsize=6.5)
-    save(fig, 'fig_5-3_serve',
-         caption='基线发球首个本侧台触点分布(div=10, n=%d): 蓝点为包络内(占比见图例), '
-                 '红点为包络外' % len(lands))
+                               fill=False, color='k', lw=0.8))
+    ax.set_xlabel('x (m)', fontsize=6.5, labelpad=1.5)
+    ax.set_ylabel('y (m)', fontsize=6.5, labelpad=1)
+    ax.tick_params(labelsize=6, pad=1.5, length=2, width=0.5)
+    ax.xaxis.set_major_locator(MaxNLocator(4))
+    ax.yaxis.set_major_locator(MaxNLocator(4))
+    fig.text(0.525, 0.94, '(b)', fontsize=9, fontweight='bold')
+    save(fig, 'fig_5-3_serve', tikz=False,
+         caption='基线发球轨迹与首个本侧台触点分布(div=10, n=%d): '
+                 '(a) 批量发球轨迹斜视渲染(抽样 60 条, 颜色同右图, 实线为触台前, '
+                 '虚线为触台后一段, 圆点为首触点, 黑虚线框为论文落点包络的台面'
+                 '投影); (b) 首触点分布, 蓝点为包络内(%.1f%%), 红点为包络外(%d), '
+                 '黑框为论文落点包络'
+                 % (len(lands), 100.0 * inside.mean(), (~inside).sum()))
 
 
 def fig54():
