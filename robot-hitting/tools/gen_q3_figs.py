@@ -1205,17 +1205,20 @@ def fig46_rubbers():
     (中格保持水平, 胶线恒水平不动)。
     六审反馈: 面胶下表面按反胶实际结构加颗粒齿排(top_sheet 多边形一次
     成形避免矩形拼缝), 上表面平整为摩擦面, 齿尖没入海绵上缘表达粘合。
+    七审反馈: 三格面胶原为同色易被读成同一胶皮, 按档位微调色(A 旗舰
+    鲜亮/B 粘套深枣红/C 普及灰砖), 沿亮度轴区分(色盲安全), 同守红系,
+    色差仅示意档位气质非实物色准。
     """
     from matplotlib.lines import Line2D
     from matplotlib.transforms import blended_transform_factory
 
     cols = [
         ('A 旗舰混合', '参照蝴蝶\nD09c/Tenergy 05', '#3A6FBF', '蓝海绵',
-         dict(mu='1.6', e='0.82')),
+         dict(mu='1.6', e='0.82'), '#C43B27', '#7E2419'),
         ('B 国产粘套', '参照红双喜\n狂飙 3', '#E07B39', '橙海绵',
-         dict(mu='1.8', e='0.80')),
+         dict(mu='1.8', e='0.80'), '#99272D', '#61181D'),
         ('C 普及基准', '参照 729\n普及套', '#C9C9C9', '浅色硬海绵',
-         dict(mu='1.4', e='0.84')),
+         dict(mu='1.4', e='0.84'), '#B24E42', '#743129'),
     ]
     fig = plt.figure(figsize=(COL_W, 2.05))
     # 左端留层名标注列(0.085), 面板等宽等距, 右缘 0.99 与原版一致
@@ -1240,12 +1243,15 @@ def fig46_rubbers():
                       (c - tw / 2, y_tip), (c - tw / 2, y_body)]
         return verts + [(x0, y_body)]
 
-    for ax, blade, (tag, ref, sponge, sponge_lab, prm) in zip(axs, blades, cols):
+    for ax, blade, (tag, ref, sponge, sponge_lab, prm, rubber,
+                    rubber_edge) in zip(axs, blades, cols):
         # 分层截面: 色块加宽占满面板(与参数卡对齐), 层间空隙 0.02->0.01
         ax.add_patch(plt.Rectangle((0.02, 0.42), 0.96, 0.37, fc=sponge,
                                    ec='#666666', lw=0.8))
-        ax.add_patch(plt.Polygon(top_sheet(), closed=True, fc='#B5342A',
-                                 ec='#7A221B', lw=0.8))
+        # 面胶色按档位微调(旗舰鲜亮/粘套深枣红/普及灰砖), 沿亮度轴区分
+        # (色盲安全), 同守红系; 色差仅示意档位气质, 非实物色准
+        ax.add_patch(plt.Polygon(top_sheet(), closed=True, fc=rubber,
+                                 ec=rubber_edge, lw=0.8))
         # 底板: 木纹贴图 + 描边矩形叠边(aspect='auto' 防 imshow 强制等比)
         ax.imshow(blade, extent=(0.02, 0.98, 0.24, 0.41), aspect='auto',
                   interpolation='bilinear', origin='lower', zorder=1.5)
