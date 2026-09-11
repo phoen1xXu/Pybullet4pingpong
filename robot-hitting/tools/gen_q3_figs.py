@@ -1144,12 +1144,71 @@ def fig45_schemes():
                  '四组标定实验')
 
 
+def _smooth_noise(n, k, rng):
+    """一维平滑值噪声(线性插值 + smoothstep), 供程序化木纹用。"""
+    p = rng.normal(0.0, 1.0, k)
+    xi = np.linspace(0.0, k - 1.0, n)
+    i0 = np.floor(xi).astype(int)
+    i1 = np.minimum(i0 + 1, k - 1)
+    f = xi - i0
+    t = f * f * (3.0 - 2.0 * f)
+    return p[i0] * (1.0 - t) + p[i1] * t
+
+
+def _wood_tex(w=1024, h=192, seed=48, freq=6.0, strength=0.75, fiber=0.08,
+              ply=5, angle=0.0, prof=1.10, fade=0.85, ply_a=0.50,
+              dark=(158, 126, 72)):
+    """程序化木纹贴图(0..1 RGB): 横向细纹线(正弦相位 + 平滑噪声扰动,
+    可给倾角 angle 度, 物理坐标里转相位) + 顺纹逐行明暗 + 板层胶线。
+    默认值按印刷可见度调强(首版 s.30/prof.55/freq9 经 3 倍降采样后
+    纹线几乎不可辨, 用户反馈后加粗加深): prof = 纹线高斯半宽(相位单位,
+    越大线越粗), fade = 纹线沿线保持率下限, ply_a = 胶线加深强度
+    (须大于纹线强度, 保住板层比纹路重的层级), dark = 纹线与胶线的暗色。
+    底板为多层薄木片粘合, 截面呈水平分界(胶线不随纹线倾斜);
+    淡棕同色系, 保持与面胶/海绵一致的扁平示意语言。固定种子保证再生确定。"""
+    rng = np.random.default_rng(seed)
+    base = np.array([200, 168, 112]) / 255.0
+    dark = np.array(dark) / 255.0
+    wav = np.zeros(w)
+    for amp, k in ((1.0, 4), (0.45, 9), (0.22, 18)):
+        wav += amp * _smooth_noise(w, k, rng)
+    th = np.deg2rad(angle)
+    yy = np.linspace(0.0, 1.0, h)[:, None]
+    xx = np.arange(w)[None, :] / h   # 物理横坐标(以纹理高度为单位, 近各向同性)
+    u = yy * np.cos(th) + xx * np.sin(th)
+    v = np.sin(2.0 * np.pi * (u * freq + 0.04 * wav[None, :]))
+    line = np.exp(-(v / prof) ** 2)
+    line *= fade + (1.0 - fade) * _smooth_noise(w, 7, rng)[None, :]
+    row = 0.5 + 0.5 * _smooth_noise(h, 48, rng)[:, None]
+    a = np.clip(strength * line + fiber * (row - 0.5), 0.0, 1.0)
+    img = (base[None, None, :] * (1 - a[..., None])
+           + dark[None, None, :] * a[..., None])
+    for i in range(1, ply):
+        d = np.exp(-((yy[:, 0] - i / ply) * h / 2.5) ** 2)[:, None, None]
+        img = img * (1 - ply_a * d) + dark[None, None, :] * (ply_a * d)
+    band = np.where(np.floor(yy[:, 0] * ply) % 2 == 1, 0.05, 0.0)[:, None]
+    return np.clip(img * (1 - band[..., None]), 0.0, 1.0)
+
+
 def fig46_rubbers():
     """图 4-6 三套胶皮参数方案示意(自绘截面, 单栏三列)。
 
     审稿批注 #11 请求商家/官网图, 三品牌官方源在本机网络均不可达,
     按预批回退为自绘示意并声明; 海绵色差(蓝/橙/浅灰)为在售档位公认特征。
+    三审反馈: 层名原在每格右侧重复三次, 改为只在图左端总标注一次;
+    空出的标注位由色块加宽回收(占满面板宽, 与参数卡对齐);
+    层间空隙减半(0.02 -> 0.01)。面板用 add_axes 固定位置, 层名与引出线
+    横向取图坐标纵向取 (a) 数据坐标, 免受 save() tight_layout 重排影响。
+    四审反馈: 底板由纯色改程序化木纹 + 五层板线(三候选整面板对比后
+    用户拍板 B 案), imshow 贴图 + 描边矩形叠上。
+    五审反馈: 三格木纹原完全相同且水平, 改分格倾角 (a) -5°/(b) 0°/(c) +4°
+    (中格保持水平, 胶线恒水平不动)。
+    六审反馈: 面胶下表面按反胶实际结构加颗粒齿排(top_sheet 多边形一次
+    成形避免矩形拼缝), 上表面平整为摩擦面, 齿尖没入海绵上缘表达粘合。
     """
+    from matplotlib.lines import Line2D
+    from matplotlib.transforms import blended_transform_factory
+
     cols = [
         ('A 旗舰混合', '参照蝴蝶\nD09c/Tenergy 05', '#3A6FBF', '蓝海绵',
          dict(mu='1.6', e='0.82')),
@@ -1158,20 +1217,40 @@ def fig46_rubbers():
         ('C 普及基准', '参照 729\n普及套', '#C9C9C9', '浅色硬海绵',
          dict(mu='1.4', e='0.84')),
     ]
-    fig, axs = plt.subplots(1, 3, figsize=(COL_W, 2.05))
-    for ax, (tag, ref, sponge, sponge_lab, prm) in zip(axs, cols):
-        # 分层截面(左) + 层名引出线(右): 层名不压色块(可读性修复)
-        ax.add_patch(plt.Rectangle((0.02, 0.80), 0.60, 0.15, fc='#B5342A',
-                                   ec='#7A221B', lw=0.8))
-        ax.add_patch(plt.Rectangle((0.02, 0.42), 0.60, 0.36, fc=sponge,
+    fig = plt.figure(figsize=(COL_W, 2.05))
+    # 左端留层名标注列(0.085), 面板等宽等距, 右缘 0.99 与原版一致
+    left, gap = 0.085, 0.03
+    w = (0.99 - left - 2 * gap) / 3
+    axs = [fig.add_axes([left + i * (w + gap), 0.03, w, 0.83]) for i in range(3)]
+    blades = [_wood_tex(angle=-5.0), _wood_tex(angle=0.0), _wood_tex(angle=4.0)]
+    # 面胶颗粒参数: 反胶颗粒面朝海绵, 截面底缘呈齿排; 齿尖压进海绵面
+    # (覆盖海绵上缘描线, 表达颗粒与海绵粘合), 齿高 0.025 约印刷 10px
+    PIP_N, PIP_W = 16, 0.62          # 齿数与齿宽占节距比例
+
+    def top_sheet():
+        """面胶多边形: 上表面平整(摩擦面), 下表面一排颗粒(齿尖没入海绵)。"""
+        x0, x1 = 0.02, 0.98
+        y_top, y_body, y_tip = 0.95, 0.80, 0.775
+        pitch = (x1 - x0) / PIP_N
+        tw = PIP_W * pitch
+        verts = [(x0, y_top), (x1, y_top), (x1, y_body)]
+        for i in range(PIP_N - 1, -1, -1):
+            c = x0 + (i + 0.5) * pitch
+            verts += [(c + tw / 2, y_body), (c + tw / 2, y_tip),
+                      (c - tw / 2, y_tip), (c - tw / 2, y_body)]
+        return verts + [(x0, y_body)]
+
+    for ax, blade, (tag, ref, sponge, sponge_lab, prm) in zip(axs, blades, cols):
+        # 分层截面: 色块加宽占满面板(与参数卡对齐), 层间空隙 0.02->0.01
+        ax.add_patch(plt.Rectangle((0.02, 0.42), 0.96, 0.37, fc=sponge,
                                    ec='#666666', lw=0.8))
-        ax.add_patch(plt.Rectangle((0.02, 0.24), 0.60, 0.16, fc='#C8A870',
-                                   ec='#8A6E42', lw=0.8))
-        for y0, y1, lab in ((0.80, 0.95, '面胶'), (0.42, 0.78, '海绵'),
-                            (0.24, 0.40, '底板')):
-            ax.plot([0.62, 0.66], [(y0 + y1) / 2] * 2, color='#9A9A9A', lw=0.6)
-            ax.text(0.68, (y0 + y1) / 2, lab, fontsize=6.0, va='center',
-                    color='#1A1A1A')
+        ax.add_patch(plt.Polygon(top_sheet(), closed=True, fc='#B5342A',
+                                 ec='#7A221B', lw=0.8))
+        # 底板: 木纹贴图 + 描边矩形叠边(aspect='auto' 防 imshow 强制等比)
+        ax.imshow(blade, extent=(0.02, 0.98, 0.24, 0.41), aspect='auto',
+                  interpolation='bilinear', origin='lower', zorder=1.5)
+        ax.add_patch(plt.Rectangle((0.02, 0.24), 0.96, 0.17, fill=False,
+                                   ec='#8A6E42', lw=0.8, zorder=2))
         # 参数卡: 白底圆角 + 7.2pt 深色大字(修复色块上深字对比度不足)
         ax.add_patch(FancyBboxPatch((0.02, 0.01), 0.96, 0.13,
                                     boxstyle='round,pad=0.008', fc='#FAFAFA',
@@ -1189,10 +1268,20 @@ def fig46_rubbers():
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1.30)
         ax.set_axis_off()
+    # 层名总标注: 只在面板 (a) 左侧一次, 引出线指向色块左缘
+    trans = blended_transform_factory(fig.transFigure, axs[0].transData)
+    edge_l = left + 0.02 * w
+    for y0, y1, lab in ((0.80, 0.95, '面胶'), (0.42, 0.79, '海绵'),
+                        (0.24, 0.41, '底板')):
+        y_c = (y0 + y1) / 2
+        fig.add_artist(Line2D([edge_l - 0.0122, edge_l], [y_c, y_c],
+                              transform=trans, color='#9A9A9A', lw=0.6,
+                              solid_capstyle='butt'))
+        fig.text(edge_l - 0.0183, y_c, lab, transform=trans, fontsize=6.0,
+                 ha='right', va='center', color='#1A1A1A')
     figstyle.panel(axs[0], 'a', dx=-0.06)
     figstyle.panel(axs[1], 'b', dx=-0.06)
     figstyle.panel(axs[2], 'c', dx=-0.06)
-    fig.subplots_adjust(left=0.01, right=0.99, top=0.86, bottom=0.03, wspace=0.10)
     save(fig, 'fig_4-8_rubbers', tikz=False, raster=True,
          tex_width=r'\columnwidth',
          caption='三套胶皮参数方案示意(自绘截面示意, 非官方商品图): A 参照蝴蝶 '
