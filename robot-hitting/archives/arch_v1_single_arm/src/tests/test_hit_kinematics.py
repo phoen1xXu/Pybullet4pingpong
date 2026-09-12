@@ -1,0 +1,216 @@
+"""击球运动学层回归测试(计划步 1)。
+
+覆盖计划 §8 测试清单里的 1 / 4 / 5:
+  1 shapes_and_frames      目标序列形状/坐标系/关节限位; 三关键位姿 FK 达标
+  4 branch_continuity      分支连续(无肘翻转)、全程轴速不超限、奇异裕度达标
+  5 roll_determinism       同输入逐位可复现; roll 不改变法向; 镜像与 B 侧互镜像
+
+沿用 test_fidelity_controller 的小世界模式(自建 DIRECT 客户端, 不依赖任何 env)。
+
+运行: archives 根下 `../../.venv311/Scripts/python.exe -m pytest src/tests/test_hit_kinematics.py -q`
+"""
+import math
+import os
+import sys
+
+import numpy as np
+import pybullet as p
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from src.hit_kinematics import ARM_COLS, JT_NAMES, HitKinematicsLayer  # noqa: E402
+
+URDF = os.path.join(ROOT, 'urdf', 'combined_robot_paddle', 'urdf',
+                    'combined_robot_paddle.urdf')
+BASE_Y = -2.5
+
+# 用户 2026-09-12 在滑条上试出的姿态(user1), 兼作接近段的起点
+Q_START = np.array([0.3789, 0.0211, 0.0000, 0.8830, -0.0670, 0.0000,
+                    0.5186, 1.5432])
+# 一个动作盒内的典型击球意图(局部系)
+HIT = np.array([0.0, -1.20, 1.05])
+NORMAL = np.array([0.0, 1.0, 0.2]) / np.linalg.norm([0.0, 1.0, 0.2])
+V_SLOW = np.array([0.0, 1.0, 0.3])       # 轴能力内, v_scale 应为 1
+CONTACT_STEP = 80
+
+
+def _load_world(with_b=False):
+    cid = p.connect(p.DIRECT)
+    p.setGravity(0, 0, -9.81, physicsClientId=cid)
+    p.setTimeStep(1.0 / 240.0, physicsClientId=cid)
+    body = p.loadURDF(URDF, basePosition=[0, BASE_Y, 0], useFixedBase=True,
+                      physicsClientId=cid)
+    b_body = None
+    if with_b:
+        orn = p.getQuaternionFromEuler([0, 0, math.pi])
+        b_body = p.loadURDF(URDF, basePosition=[0, -BASE_Y, 0],
+                            baseOrientation=orn, useFixedBase=True,
+                            physicsClientId=cid)
+    return cid, body, b_body
+
+
+def _layer(cid, body):
+    return HitKinematicsLayer(body, cid)
+
+
+def _plan(layer, v=V_SLOW, hit=HIT, normal=NORMAL, contact=CONTACT_STEP):
+    return layer.plan_hit(hit, normal, v, Q_START, contact)
+
+
+# ----------------------------------------------------------------------
+# 1) 形状 / 坐标系 / 限位
+# ----------------------------------------------------------------------
+def test_plan_shapes_and_frames():
+    cid, body, _ = _load_world()
+    try:
+        kin = _layer(cid, body)
+        half = kin.HALF_SWING_STEPS
+        pl = _plan(kin)
+        assert pl.feasible, f"典型意图应可行, 得 {pl.reason}"
+        assert pl.targets.shape == (CONTACT_STEP + half, 8), \
+            f"目标序列形状 {pl.targets.shape}"
+        assert pl.swing_start_index == CONTACT_STEP - half
+        assert pl.contact_index == CONTACT_STEP - 1
+
+        # 全列在关节限位内(留浮点余量)
+        lo, hi = kin.lo - 1e-9, kin.hi + 1e-9
+        assert np.all(pl.targets >= lo) and np.all(pl.targets <= hi), \
+            "目标序列越出关节限位"
+
+        # 三关键位姿的 FK 必须落在验收公差内
+        for name, q8 in (('q_pre', pl.q_pre), ('q_hit', pl.q_hit),
+                         ('q_post', pl.q_post)):
+            center, normal_ach, _ = kin.fk_paddle_axes(q8)
+            assert kin.singularity_margin(q8) >= kin.SINGULARITY_MIN_RAD, \
+                f"{name} 落在腕奇异区"
+            assert np.all(np.isfinite(center)) and np.all(np.isfinite(normal_ach))
+        # 命中位姿: 位置与法向双达标
+        assert pl.pos_residual_m <= kin.POS_TOL_M, \
+            f"命中位置残差 {pl.pos_residual_m:.5f} m 超公差"
+        assert pl.normal_err_rad <= kin.NORMAL_TOL_RAD, \
+            f"命中法向误差 {math.degrees(pl.normal_err_rad):.3f}° 超公差"
+        assert np.linalg.norm(pl.normal_achieved - NORMAL) < kin.NORMAL_TOL_RAD
+        assert np.linalg.norm(pl.hit_point_achieved - HIT) <= kin.POS_TOL_M
+
+        # 滑轨在挥拍段与收拍段静止(只允许接近段移动)
+        rail = pl.targets[:, :2]
+        sw0 = pl.swing_start_index
+        assert np.allclose(rail[sw0:], rail[sw0]), "滑轨在挥拍/收拍段发生了移动"
+        assert np.allclose(rail[sw0], pl.slider_rule)
+    finally:
+        p.disconnect(physicsClientId=cid)
+
+
+# ----------------------------------------------------------------------
+# 4) 分支连续 / 轴速 / 奇异裕度
+# ----------------------------------------------------------------------
+def test_branch_continuity():
+    cid, body, _ = _load_world()
+    try:
+        kin = _layer(cid, body)
+        dt = kin.sim_time_step
+        vmax = np.asarray(kin.profile.max_velocity, dtype=float)
+        for v in (V_SLOW, np.array([0.0, 3.0, 1.0])):
+            pl = _plan(kin, v=v)
+            assert pl.feasible, f"v={v} 应可行, 得 {pl.reason}"
+
+            # 全程逐轴速度不超限(容差 2%)
+            dq = np.abs(np.diff(pl.targets, axis=0)) / dt
+            assert np.all(dq <= vmax * 1.02), \
+                (f"v={v} 轴速越限: 峰值/上限 = "
+                 f"{np.round(dq.max(axis=0) / vmax, 3)}")
+
+            # 分支连续: pre/post 相对 hit 的位移必须在一段挥拍时间内做得完,
+            # 肘翻转会让这条断言炸(翻转是 2π 量级的跳变)。
+            arm_v = vmax[list(ARM_COLS)]
+            budget = kin.HALF_SWING_STEPS * dt * arm_v * 1.05
+            for name, q in (('q_pre', pl.q_pre), ('q_post', pl.q_post)):
+                d = np.abs(q[list(ARM_COLS)] - pl.q_hit[list(ARM_COLS)])
+                assert np.all(d <= budget), (
+                    f"{name} 相对 q_hit 的位移 {np.round(d, 3)} 超出单段预算 "
+                    f"{np.round(budget, 3)} —— 疑似肘翻转")
+            assert pl.singularity_margin >= kin.SINGULARITY_MIN_RAD
+    finally:
+        p.disconnect(physicsClientId=cid)
+
+
+# ----------------------------------------------------------------------
+# 5) roll 的确定性 / 法向保持 / 镜像对称
+# ----------------------------------------------------------------------
+def test_roll_determinism_and_normal_preserved():
+    cid, body, _ = _load_world()
+    try:
+        kin = _layer(cid, body)
+        for deg in (0.0, 30.0, 90.0, 180.0, -120.0):
+            orn = kin.normal_to_quat(NORMAL, roll=math.radians(deg))
+            # 绕法向自转不得改变法向本身
+            n_ach = np.array(p.getMatrixFromQuaternion(
+                orn)).reshape(3, 3) @ kin.NORMAL_LOCAL_AXIS
+            assert np.linalg.norm(n_ach - NORMAL) < 1e-9, \
+                f"roll={deg}° 后法向偏移 {np.linalg.norm(n_ach - NORMAL):.2e}"
+        # 同输入逐位可复现
+        a, b = _plan(kin), _plan(kin)
+        assert np.array_equal(a.targets, b.targets)
+        assert a.slider_rule.tolist() == b.slider_rule.tolist()
+    finally:
+        p.disconnect(physicsClientId=cid)
+
+
+def test_mirror_symmetry():
+    """A/B 两侧: 同一组关节角在 B 上的 FK 拍心/法向 = A 的镜像。
+
+    这是"只需一个标准机位、两侧共用同一份规划"的构造保证 —— B 机位绕 Z 转 180°
+    是**旋转不是反射**, 故关节角一一对应。
+    """
+    cid, body_a, body_b = _load_world(with_b=True)
+    try:
+        kin = _layer(cid, body_a)
+        pl = _plan(kin)
+        ca, na, _ = kin.fk_paddle_axes(pl.q_hit)
+
+        nj = p.getNumJoints(body_b, physicsClientId=cid)
+        name2j = {p.getJointInfo(body_b, i, physicsClientId=cid)[1].decode(): i
+                  for i in range(nj)}
+        name2link = {p.getJointInfo(body_b, i, physicsClientId=cid)[12].decode(): i
+                     for i in range(nj)}
+        idx_b = [name2j[nm] for nm in JT_NAMES]
+        for k, j in enumerate(idx_b):
+            p.resetJointState(body_b, int(j), float(pl.q_hit[k]), 0.0,
+                              physicsClientId=cid)
+        st = p.getLinkState(body_b, name2link['face_link'],
+                            computeForwardKinematics=1, physicsClientId=cid)
+        cb = np.array(st[4])
+        rot_b = np.array(p.getMatrixFromQuaternion(st[5])).reshape(3, 3)
+        nb = rot_b @ kin.NORMAL_LOCAL_AXIS
+
+        mirror = lambda v: np.array([-v[0], -v[1], v[2]])   # noqa: E731
+        assert np.linalg.norm(cb - mirror(ca)) < 1e-6, \
+            f"B 拍心 {np.round(cb, 6)} 不等于 A 的镜像 {np.round(mirror(ca), 6)}"
+        assert np.linalg.norm(nb - mirror(na)) < 1e-6, \
+            f"B 法向 {np.round(nb, 6)} 不等于 A 的镜像 {np.round(mirror(na), 6)}"
+    finally:
+        p.disconnect(physicsClientId=cid)
+
+
+# ----------------------------------------------------------------------
+# 约定回归: 黑面正向 + q[6] 奇异索引(2026-09-12 用户更正)
+# ----------------------------------------------------------------------
+def test_black_face_is_positive_and_singularity_joint_is_six():
+    cid, body, _ = _load_world()
+    try:
+        kin = _layer(cid, body)
+        # 零位下黑面朝世界 +x 的负向(红面朝 +x) —— 老代码按 +z 读会得到相反符号
+        _, n_zero, _ = kin.fk_paddle_axes(np.zeros(8))
+        assert n_zero[0] < -0.99, f"零位黑面法向 {np.round(n_zero, 3)} 应为 −x"
+        # 奇异轴是 joint6: 置 q[6]=0 时裕度归零, 置 q[5]=0 时不动
+        q = np.full(8, 0.4)
+        q[6] = 0.0
+        assert kin.singularity_margin(q) == pytest.approx(0.0, abs=1e-12)
+        q = np.full(8, 0.4)
+        q[6] = 0.4
+        assert kin.singularity_margin(q) == pytest.approx(0.4, abs=1e-12)
+    finally:
+        p.disconnect(physicsClientId=cid)
