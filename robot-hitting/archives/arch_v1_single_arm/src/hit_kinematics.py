@@ -117,6 +117,23 @@ def quat_to_rotvec(d):
     return v / n * (2.0 * math.atan2(n, float(d[3])))
 
 
+def quat_delta_rotvec(q_target, q_cur):
+    """从 q_cur 转到 q_target 的**最短**旋转向量(世界系)。
+
+    取 ΔR 使 R_target = ΔR·R_cur, 即差四元数 q_t ⊗ q_c*(顺序反了得到的是"反向"
+    误差, 步 0 踩过: 反过来时 8 个随机点只有 2 个收敛)。
+
+    再按点积对齐半球: q 与 −q 表示同一旋转, 但 `quat_to_rotvec` 分别给出 a·θ 与
+    −a·(2π−θ)。取到后者时误差向量指向相反方向, DLS 那一步朝错的方向走。实测不处理
+    时 `_ik_arm` 有 5.1%(71/1400)次迭代落在长弧上(最大 4.346 rad); 修正后可达率
+    不变(88.0% → 88.0%), 但解算次数少约 2%、失败点残差略降。
+    """
+    d = quat_mul(q_target, quat_conj(q_cur))
+    if d[3] < 0.0:
+        d = -d
+    return quat_to_rotvec(d)
+
+
 def _quat_from_axis_angle(axis, angle):
     """轴-角 → 四元数(numpy float64, 不经过 pybullet 的 float32 助手)。"""
     a = np.asarray(axis, dtype=float)
@@ -320,7 +337,7 @@ class HitKinematicsLayer(FidelitySwingController):
         return np.array([y_slide, x_slide])
 
     def rail_candidates(self, p_target):
-        """规则值 + 三档偏移。实测只规则 53.8% → ±0.3 档 73.6%(roll=1, 门控 q[6]),
+        """规则值 + 三档偏移。实测只规则 55.6% → ±0.3 档 75.1%(roll=1, 门控 q[6]),
         ±0.6 零增益 —— 滑轨是主导变量, 故先扫滑轨、每档只用一个种子。"""
         base = self.rail_rule(p_target)
         out = []
@@ -364,9 +381,7 @@ class HitKinematicsLayer(FidelitySwingController):
             q8 = np.concatenate([rail2, q6])
             cur, quat_cur, _rot_cur = self._fk(q8)
             e_pos = np.asarray(p_target, dtype=float) - cur
-            # 世界系姿态误差: 取 ΔR 使 R_target = ΔR·R_cur, 即 q_t ⊗ q_c*
-            # (顺序反了会得到"反向"的误差, 步 0 踩过: 反过来时 8 个随机点只有 2 个收敛)
-            e_orn = quat_to_rotvec(quat_mul(orn_target, quat_conj(quat_cur)))
+            e_orn = quat_delta_rotvec(orn_target, quat_cur)
             r = float(np.linalg.norm(e_pos))
             ne = float(np.linalg.norm(e_orn))
             if best is None or r < best[0]:
@@ -394,7 +409,7 @@ class HitKinematicsLayer(FidelitySwingController):
         """滑轨搜索 + 6 轴 DLS。→ (ok, (q6, rail2, 位置残差, 法向残差))。
 
         顺序是刻意的: 先每个滑轨档用**首选种子**扫一遍, 全败才动用备用种子 ——
-        实测换滑轨档的收益远大于换种子(只规则 53.8% → ±0.3 档 73.6%), 这样能把
+        实测换滑轨档的收益远大于换种子(只规则 55.6% → ±0.3 档 75.1%), 这样能把
         可达点的平均解算次数压到 1 次左右。
         """
         margin_min = (self.SINGULARITY_MIN_RAD if margin_min is None
@@ -421,7 +436,7 @@ class HitKinematicsLayer(FidelitySwingController):
         """在 roll 上搜一圈再落到 `try_reach`。→ (ok, cand, roll_rad)。
 
         **roll 是可达性的主导变量, 必须搜。** 实测(150 点 × 3 法向, 门控 q[6],
-        滑轨 ±0.3): 不搜 roll 73.6% → 搜 12 档 88.0%。机制**不是**"躲腕奇异"
+        滑轨 ±0.3): 不搜 roll 75.1% → 搜 12 档 88.0%。机制**不是**"躲腕奇异"
         —— 早先那条注释引的 joint5=0.000 是错索引; 用正确索引复测同一目标,
         roll=0 处 joint6 裕度 79°, 根本不在奇异上。真正的机理是: roll 决定机械臂
         用哪一组构型去够**同一个拍面朝向**, 有些 roll 位根本解不到该朝向。

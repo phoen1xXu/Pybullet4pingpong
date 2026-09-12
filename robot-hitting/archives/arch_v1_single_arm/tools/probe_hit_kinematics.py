@@ -159,6 +159,21 @@ def quat_to_rotvec(d):
     return v / n * (2.0 * math.atan2(n, float(d[3])))
 
 
+def quat_delta_rotvec(q_target, q_cur):
+    """从 q_cur 转到 q_target 的**最短**旋转向量(世界系)。
+
+    2026-09-12 补: 原先直接 `quat_to_rotvec(q_t ⊗ q_c*)`, 没处理四元数双覆盖 ——
+    q 与 −q 表示同一旋转, 但 rotvec 分别是 a·θ 与 −a·(2π−θ), 取到后者时误差向量
+    方向相反, DLS 那一步朝错的方向走。实测 `ik_arm` 有 5.1%(71/1400)次迭代落在长弧
+    上; `numeric_jac6` 更严重, 角部会伪造成 2π/eps ≈ 6.3e3 量级(实测 5.9e3, 而正确
+    值约 2e-4), 只因 `--jac-check` 一直在近零位采样才没暴露。层侧同名函数已同步。
+    """
+    d = quat_mul(q_target, quat_conj(q_cur))
+    if d[3] < 0.0:
+        d = -d
+    return quat_to_rotvec(d)
+
+
 def rotvec_to_quat(v):
     th = float(np.linalg.norm(v))
     if th < 1e-12:
@@ -266,8 +281,7 @@ def numeric_jac6(cid, body, idx, face, q8):
         qq[aj] += FD_EPS
         p2, orn2, _ = fk_pose(cid, body, idx, face, qq)
         J[:3, k] = (p2 - p_cur) / FD_EPS
-        dq = quat_mul(orn2, quat_conj(orn_cur))
-        J[3:, k] = quat_to_rotvec(dq) / FD_EPS
+        J[3:, k] = quat_delta_rotvec(orn2, orn_cur) / FD_EPS
     return J
 
 
@@ -282,9 +296,8 @@ def ik_arm(cid, body, idx, lo, hi, face, q_rail2, p_target, orn_target, seed6,
         q8 = np.concatenate([q_rail2, q6])
         p_cur, orn_cur, _ = fk_pose(cid, body, idx, face, q8)
         e_pos = np.asarray(p_target) - p_cur
-        # 世界系姿态误差: 取 ΔR 使 R_target = ΔR·R_cur, 即 q_t ⊗ q_c*
-        dq = quat_mul(np.asarray(orn_target), quat_conj(orn_cur))
-        e_orn = quat_to_rotvec(dq)
+        # 世界系姿态误差: 取 ΔR 使 R_target = ΔR·R_cur, 即 q_t ⊗ q_c*(走短弧)
+        e_orn = quat_delta_rotvec(np.asarray(orn_target), orn_cur)
         e = np.concatenate([e_pos, e_orn])
         r = float(np.linalg.norm(e_pos))
         if best is None or r < best[0]:
@@ -328,12 +341,14 @@ def make_seed_bank(lo, hi, n_extra, seed):
 
 # 滑轨搜索档位: 相对滑轨规则的偏移(m)。
 # 实测(150 点 × 3 法向, 门控 = q[6] 正确索引, 见 `wrist_margin` 说明):
-#   只试规则本身        roll=1 53.8%   roll=12 76.4%
-#   规则 ± {0,.3}       roll=1 73.6%   roll=12 88.0%   ← 增益全部来自这里
-#   再加 ±0.6           roll=1 75.3%   roll=12 88.0%   (roll=12 下零增益)
+#   只试规则本身        roll=1 55.6%   roll=12 76.4%
+#   规则 ± {0,.3}       roll=1 75.1%   roll=12 88.0%   ← 增益全部来自这里
+#   再加 ±0.6           roll=1 76.7%   roll=12 88.0%   (roll=12 下零增益)
 # 故滑轨是主导变量, 种子是次要变量 —— 先扫滑轨、每个位只用一个种子。
 # 注: 此处早先引的"64.3% → 83.1%"是**错索引门控**下的另一套采样, 不可复用;
 # 上表是 2026-09-12 单次受控复测(150 点 × 3 法向, 同种子同采样)。
+# roll=1 列的读数在同日修掉姿态误差长弧问题后上移(旧: 53.8/73.6/75.3), roll=12
+# 列逐位不变 —— 搜得越少, 白走的迭代越伤。
 RAIL_OFFSETS = (0.0, 0.3, -0.3)
 
 
@@ -421,7 +436,7 @@ def try_reach_with_roll(cid, body, idx, lo, hi, face, base_y0, p_target,
     正确的说法是"roll 决定机械臂用哪一组构型去够同一个拍面朝向, 有些 roll 位
     根本解不到该朝向"。
 
-    实测增益(150 点 × 3 法向, 门控 q[6], 滑轨 ±0.3): 不搜 roll 73.6% → 搜 12 档 88.0%。
+    实测增益(150 点 × 3 法向, 门控 q[6], 滑轨 ±0.3): 不搜 roll 75.1% → 搜 12 档 88.0%。
     """
     order = [roll_pref] + [math.radians(d) for d in roll_grid_deg
                            if abs(math.radians(d) - roll_pref) > 1e-9]

@@ -4,6 +4,9 @@
   1 shapes_and_frames      目标序列形状/坐标系/关节限位; 三关键位姿 FK 达标
   4 branch_continuity      分支连续(无肘翻转)、全程轴速不超限、奇异裕度达标
   5 roll_determinism       同输入逐位可复现; roll 不改变法向; 镜像与 B 侧互镜像
+另加两条独立校验(不在计划清单里, 见文件末段):
+  jac_vs_fd                解析 J 与纯 FK 差分 J 在**实际解算落点**上逐元素一致
+  quat_short_arc           姿态误差走短弧(q 与 −q 同旋, 不取短弧会让那一步反向)
 
 沿用 test_fidelity_controller 的小世界模式(自建 DIRECT 客户端, 不依赖任何 env)。
 
@@ -21,7 +24,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from src.hit_kinematics import ARM_COLS, JT_NAMES, HitKinematicsLayer  # noqa: E402
+from src.hit_kinematics import (ARM_COLS, JT_NAMES, HitKinematicsLayer,  # noqa: E402
+                                quat_delta_rotvec)
 
 URDF = os.path.join(ROOT, 'urdf', 'combined_robot_paddle', 'urdf',
                     'combined_robot_paddle.urdf')
@@ -35,6 +39,11 @@ HIT = np.array([0.0, -1.20, 1.05])
 NORMAL = np.array([0.0, 1.0, 0.2]) / np.linalg.norm([0.0, 1.0, 0.2])
 V_SLOW = np.array([0.0, 1.0, 0.3])       # 轴能力内, v_scale 应为 1
 CONTACT_STEP = 80
+
+# 差分 J 校验扫的三个法向(同探针 DEFAULT_NORMALS)
+NORMALS3 = [np.array(v, float) / np.linalg.norm(v) for v in
+            [(0.0, 1.0, 0.0), (0.0, 0.866, 0.5), (0.0, 0.707, 0.707)]]
+FD_EPS = 1e-3          # 与探针 --jac-check 同值(FD 步长取小会被舍入噪声淹没)
 
 
 def _load_world(with_b=False):
@@ -214,3 +223,83 @@ def test_black_face_is_positive_and_singularity_joint_is_six():
         assert kin.singularity_margin(q) == pytest.approx(0.4, abs=1e-12)
     finally:
         p.disconnect(physicsClientId=cid)
+
+
+# ----------------------------------------------------------------------
+# 独立校验 1: 解析雅可比 vs 有限差分雅可比
+# ----------------------------------------------------------------------
+def _fd_jac6(kin, q8):
+    """臂列的有限差分雅可比 —— 只看 getLinkState 的 FK, 与 p.calculateJacobian 无关。
+
+    正因为独立, 它才算外部参照: 列序挑错、参考点取错、平移与旋转的单位搞混,
+    都会在这里显出偏差。
+    """
+    p_cur, orn_cur, _ = kin._fk(q8)
+    J = np.zeros((6, 6))
+    for k, aj in enumerate(ARM_COLS):
+        qq = np.array(q8, dtype=float)
+        qq[aj] += FD_EPS
+        p2, orn2, _ = kin._fk(qq)
+        J[:3, k] = (p2 - p_cur) / FD_EPS
+        J[3:, k] = quat_delta_rotvec(orn2, orn_cur) / FD_EPS
+    return J
+
+
+def test_analytic_jacobian_matches_finite_difference_at_solve_configs():
+    """在层**实际解算落点**上比解析 J 与差分 J。
+
+    探针 `--jac-check` 只在近零位随机位形上比过(那是 3e-4 的由来); 而 J 真正被
+    DLS 用的是这些解算落点 —— 跨动作盒、三种法向、各档 roll。两者都测才算覆盖。
+    """
+    cid, body, _ = _load_world()
+    try:
+        kin = _layer(cid, body)
+        seeds = kin.make_seed_bank()
+        rng = np.random.default_rng(7)
+        n_ok, worst = 0, 0.0
+        for nm in NORMALS3:
+            for _ in range(5):
+                pt = rng.uniform(kin.ACTION_LOW, kin.ACTION_HIGH)
+                ok, cand, _roll = kin.try_reach_with_roll(pt, nm, seeds)
+                if not ok:
+                    continue
+                Ja = kin.forward_velocity_6x6(np.concatenate([cand[1], cand[0]]))
+                Jn = _fd_jac6(kin, np.concatenate([cand[1], cand[0]]))
+                worst = max(worst, float(np.max(np.abs(Ja - Jn))))
+                n_ok += 1
+        assert n_ok >= 10, f"可比样本只有 {n_ok} 个, 校验不成立"
+        assert worst < 1e-3, (
+            f"解析 J 与差分 J 最差逐元素偏差 {worst:.3e} —— 列序/参考点/单位有误")
+    finally:
+        p.disconnect(physicsClientId=cid)
+
+
+# ----------------------------------------------------------------------
+# 独立校验 2: 姿态误差取短弧(差分 J 的角部与 _ik_arm 共用同一条判据)
+# ----------------------------------------------------------------------
+def test_quat_delta_takes_short_arc():
+    """同一旋转的两种四元数表示必须给出同一个误差向量, 且长度不超过 π。
+
+    不做半球对齐时 rotvec 会变成 −a·(2π−θ): 幅值超过 π 且方向相反, DLS 那一步朝错
+    的方向走。修前实测 `_ik_arm` 有 5.1%(71/1400)次迭代落在这上面。
+    """
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        qa = rng.normal(size=4)
+        qa /= np.linalg.norm(qa)
+        qb = rng.normal(size=4)
+        qb /= np.linalg.norm(qb)
+        r_pos = quat_delta_rotvec(qa, qb)
+        r_neg = quat_delta_rotvec(-qa, qb)
+        assert np.allclose(r_pos, r_neg, atol=1e-12), \
+            "q 与 −q 是同一旋转, 却得到不同误差"
+        assert np.linalg.norm(r_pos) <= math.pi + 1e-12, \
+            f"误差向量 {np.linalg.norm(r_pos):.4f} rad 超过 π —— 走了长弧"
+        # 姿态相同(含取反表示)时误差必须为零
+        assert np.linalg.norm(quat_delta_rotvec(qb, qb)) < 1e-12
+        assert np.linalg.norm(quat_delta_rotvec(qb, -qb)) < 1e-12
+    # 已知角: 绕 z 转 0.3 rad 的两种表示
+    half = 0.15
+    q30 = np.array([0.0, 0.0, math.sin(half), math.cos(half)])
+    assert np.allclose(quat_delta_rotvec(q30, np.array([0.0, 0.0, 0.0, 1.0])),
+                       [0.0, 0.0, 0.3])
