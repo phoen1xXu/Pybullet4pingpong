@@ -234,8 +234,8 @@ V4(现状)                          V5(目标)
   另发球采样改 env.np_random(reset(seed) 控制, 3 种子协议覆盖发球分布; v3/v4
   默认全局随机不变)、`info['legal_land_xy']` 与首触台 `land_xy` 分开记录
   (v5_p2_eval 热图改合法落台口径)、reset 走基类 options 契约等次要项。
-- 3 种子长训练待用户按机时启动: `train_v5_selfplay.py --name runN --seed N --timesteps 1500000 --n-envs 4`。
-  训练开始后本状态行追加谱系链接(`runs/README.md`)。
+- 3 种子长训练待用户按机时启动: `train_v5_selfplay.py --name sN --seed N --timesteps 1500000 --n-envs 4`
+  (N = 0/1/2, 顺序跑, 不并发)。训练开始后本状态行追加谱系链接(`runs/README.md`)。
 - 训练工程补齐断点续训(2026-09-12): 模型 + VecNormalize 每 5 万步落盘, replay buffer 每 15 万步
   单独落盘(300k 容量实测约 94MB, 与模型 checkpoint 解耦), 只保留最新 3 份; `--resume <run 目录>` 原地续写同一
   目录并载回 buffer 使 critic 不冷启动, 按绝对步数接续计步; 默认由监管父进程包一层, 子进程异常
@@ -267,6 +267,22 @@ V4(现状)                          V5(目标)
   §8 的 N_ENVS=4 维持不变。
 - 完整数据与口径: `docs/baselines/2026-09-12_v5_p2_perf.md` + 同名 CSV(报告六的机时引用源);
   抽取器 `tools/v5_p2_perf_extract.py`(从 TB 事件文件重建, 可复跑)。
+- 训练启动的种子协议与目录安全(2026-09-12):
+  ① **同名目录护栏**: 全新开训时目标目录已存在且非空则拒绝启动, 不再静默复用。起因是
+  `run_dir()` 用 `makedirs(exist_ok=True)`、`write_run_manifest` 又以 `'w'` 无条件覆盖,
+  于是最自然的"复制一份配置只改 `--seed`"写法会把第二个 run 落进第一个的目录: manifest 与
+  final_model 被改写、`ckpts/` 共用(续训时 `find_latest_checkpoint` 会挑到别的种子的
+  checkpoint)、`SnapshotCallback` 从磁盘上的 `snap_*.zip` 误判首个快照已入池。故**种子必须
+  写进 `--name`**, 协议定为 `--name sN`(见上方启动行), 这不是风格偏好。
+  ② **`--resume` 新增接受 run 名**: 入参不是存在的路径时, 匹配 `runs/v5_selfplay_*_<名>` 取
+  日期最新的一份(多个同名时打印选了哪个)。这让续训配置不必写死带日期的目录——日期要到启动
+  当天才知道, 写死必然过期。
+  ③ **PyCharm 配置**: 三份种子配置 `V5 训练 s0/s1/s2` + 一份 `V5 断点续训`(`--resume s0`,
+  换种子只改这一个词), 取代原先写死 `--name run1 --seed 0` 的单份配置。`.idea/` 在
+  `.gitignore` 第 9 行, 故这些配置只在本机、不入库、不随仓库共享。手工续训本就少用, 崩溃
+  场景由监管父进程自动带 `--resume` 覆盖。
+  ④ 单测 6 条: 护栏复用空目录/拒绝非空目录、子进程带 `--run-dir` 时不误伤、按名解析取最新
+  日期、未知名字报错、`--resume <名>` 走通全链。归档区 110 passed / 1 skipped。
 
 ## 11. 风险登记
 

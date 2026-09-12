@@ -382,3 +382,82 @@ def test_supervise_respects_max_restarts(tmp_path, monkeypatch):
     tvs, calls = _sub(monkeypatch, log_dir, [1])   # 永远崩溃, 永不写 DONE
     assert tvs.supervise(['child'], str(log_dir), max_restarts=2) != 0
     assert len(calls) == 3                # 首次 + 2 次重启
+
+
+# ------------------------------------------------- 全新开训的同名目录护栏
+def test_fresh_run_dir_reuses_empty_dir_but_refuses_non_empty(tmp_path, monkeypatch):
+    """空目录(上次失败留下的)可复用; 有内容则报错而非静默覆盖。
+
+    静默覆盖的代价: manifest 与 final_model 被改写、ckpts 混在一起使续训挑到别的
+    run 的 checkpoint、SnapshotCallback 从磁盘上的 snap_*.zip 误判首个快照已入池。
+    """
+    monkeypatch.chdir(tmp_path)
+    from train_v5_selfplay import _fresh_run_dir
+
+    first = _fresh_run_dir('s0')
+    assert os.path.isdir(first)
+    assert _fresh_run_dir('s0') == first            # 空目录可复用
+    _touch(os.path.join(first, 'run_manifest.json'))
+    with pytest.raises(SystemExit):
+        _fresh_run_dir('s0')
+
+
+def test_resolve_run_args_fresh_start_refuses_existing_dir(tmp_path, monkeypatch):
+    """用户面行为: 复制配置只改 --seed 的写法会在启动时就被拦下。"""
+    monkeypatch.chdir(tmp_path)
+    from train_v5_selfplay import _fresh_run_dir, resolve_run_args
+
+    d = _fresh_run_dir('s0')
+    _touch(os.path.join(d, 'run_manifest.json'))
+    args = SimpleNamespace(resume=None, run_dir=None, name='s0',
+                           seed=1, timesteps=None, n_envs=None)
+    with pytest.raises(SystemExit):
+        resolve_run_args(args)
+
+
+def test_child_process_with_run_dir_is_not_blocked(tmp_path, monkeypatch):
+    """监管子进程带 --run-dir 进场时目录已由父进程建好, 护栏不得误伤。"""
+    monkeypatch.chdir(tmp_path)
+    from train_v5_selfplay import resolve_run_args
+
+    d = tmp_path / 'runs' / 'v5_selfplay_20260915_s0'
+    d.mkdir(parents=True)
+    _touch(str(d / 'run_manifest.json'))            # 非空: 父进程已写过 manifest
+    args = SimpleNamespace(resume=None, run_dir=str(d), name='s0',
+                           seed=0, timesteps=None, n_envs=None)
+    log_dir, ckpt, seed, _total, _n_envs = resolve_run_args(args)
+    assert log_dir == str(d) and ckpt is None and seed == 0
+
+
+# ------------------------------------------------- --resume 按 run 名解析
+def test_resolve_run_name_picks_latest_date(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from train_v5_selfplay import _resolve_run_name
+
+    for date in ('20260910', '20260913', '20260912'):
+        (tmp_path / 'runs' / f'v5_selfplay_{date}_s0').mkdir(parents=True)
+    (tmp_path / 'runs' / 'v5_selfplay_20260914_s1').mkdir()   # 别的种子, 不匹配
+    assert os.path.basename(_resolve_run_name('s0')) == \
+        'v5_selfplay_20260913_s0'
+
+
+def test_resolve_run_name_unknown(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from train_v5_selfplay import _resolve_run_name
+
+    (tmp_path / 'runs').mkdir()
+    with pytest.raises(SystemExit):
+        _resolve_run_name('nope')
+
+
+def test_resolve_resume_target_accepts_run_name(tmp_path, monkeypatch):
+    """--resume s1 走通全链, 于是运行配置不必写死带日期的目录。"""
+    monkeypatch.chdir(tmp_path)
+    from train_v5_selfplay import resolve_resume_target
+
+    ckpts = tmp_path / 'runs' / 'v5_selfplay_20260915_s1' / 'ckpts'
+    ckpts.mkdir(parents=True)
+    _make_ckpt(str(ckpts), 50000)
+    log_dir, ckpt = resolve_resume_target('s1')
+    assert os.path.basename(log_dir) == 'v5_selfplay_20260915_s1'
+    assert os.path.basename(ckpt) == 'v5_50000_steps.zip'

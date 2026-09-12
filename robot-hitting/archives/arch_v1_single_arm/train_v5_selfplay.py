@@ -16,11 +16,14 @@ V5 课程配置、快照池逻辑与断点续训/监管。
                  包一层, 子进程异常退出且未完成时自动带 --resume 重启。
 
 用法(从 archives/arch_v1_single_arm/ 下, 与 V5_PLAN §10 记录的命令一致):
-  .venv311/Scripts/python.exe train_v5_selfplay.py --name run1 --seed 0 --timesteps 1500000 --n-envs 4
-  .venv311/Scripts/python.exe train_v5_selfplay.py --resume runs/v5_selfplay_20260915_run1
+  .venv311/Scripts/python.exe train_v5_selfplay.py --name s0 --seed 0 --timesteps 1500000 --n-envs 4
+  .venv311/Scripts/python.exe train_v5_selfplay.py --resume s0
   .venv311/Scripts/python.exe train_v5_selfplay.py --name smoke --timesteps 400 --n-envs 1 --single-process --no-supervise
 
-3 种子协议 = 上面第一条命令跑三次(每进程 1 个种子), 不是一条命令跑 3 个种子。
+3 种子协议 = 第一条命令按 --name s0/s1/s2 与 --seed 0/1/2 跑三次(每进程一个种子), 不是
+一条命令跑 3 个种子; 顺序跑, 并发会互相抢核而吃掉限线程的收益。把种子写进 --name 是硬
+要求而非风格偏好——同名同日会复用同一目录并覆盖 manifest/ckpts(见 _fresh_run_dir)。
+--resume 也接受 run 名, 于是续训不必等目录日期已知。
 """
 import argparse
 import glob
@@ -226,14 +229,56 @@ def load_manifest(log_dir):
         return json.load(f)
 
 
+def _fresh_run_dir(name):
+    """全新开训的输出目录; 目标已存在且非空时报错, 不静默复用。
+
+    run_dir() 用 makedirs(exist_ok=True), 同名同日会直接复用已有目录, 而
+    write_run_manifest 以 'w' 无条件覆盖。于是"复制一份配置只改 --seed"的写法会把
+    第二个 run 落进第一个的目录: manifest 与 final_model 被覆盖、ckpts 混在一起
+    (续训时 find_latest_checkpoint 会挑到别的 run 的 checkpoint)、SnapshotCallback
+    还会从磁盘上的 snap_*.zip 误判首个快照已入池。把种子写进 --name(如 --name s1),
+    或改走 --resume, 即可避开。
+    """
+    run_name = f'v5_selfplay_{datetime.now():%Y%m%d}_{name}'
+    path = os.path.join('runs', run_name)
+    if os.path.isdir(path) and os.listdir(path):
+        raise SystemExit(
+            f'{path} 已存在且非空, 拒绝覆盖。全新开训请换 --name'
+            f'(建议把种子写进名字, 如 --name s1); 若本意是接着它继续训, '
+            f'用 --resume {name}')
+    return run_dir(run_name)
+
+
+def _resolve_run_name(name):
+    """按 run 名匹配 runs/v5_selfplay_*_<名>, 取日期最新的一份。
+
+    让运行配置不必写死带日期的目录(日期要到启动当天才知道), 于是"续训某个种子"的
+    配置可以长期不改。多个日期同名时取最新并打印选了哪个。
+    """
+    hits = sorted(glob.glob(os.path.join('runs', f'v5_selfplay_*_{name}')))
+    if not hits:
+        raise SystemExit(
+            f'--resume 找不到 {name!r}: 既不是存在的目录, 也不匹配 '
+            f'runs/v5_selfplay_*_{name}')
+    if len(hits) > 1:
+        print(f'[resume] {name!r} 匹配到 {len(hits)} 个 run, 取最新的 '
+              f'{os.path.basename(hits[-1])}')
+    return os.path.abspath(hits[-1])
+
+
 def resolve_resume_target(resume_arg):
-    """把 --resume 的入参解析成 (run_dir, checkpoint zip 路径)。"""
+    """把 --resume 的入参解析成 (run_dir, checkpoint zip 路径)。
+
+    接受三种形式: run 目录 / <run>/ckpts/*.zip / run 名(第三种见 _resolve_run_name)。
+    """
     path = os.path.abspath(resume_arg)
     if path.lower().endswith('.zip'):
         ckpt_dir = os.path.dirname(path)
         if os.path.basename(ckpt_dir) != 'ckpts':
             raise SystemExit(f'--resume 的 zip 须位于 <run>/ckpts/ 下: {resume_arg}')
         return os.path.dirname(ckpt_dir), path
+    if not os.path.isdir(path):
+        path = _resolve_run_name(resume_arg)
     found = find_latest_checkpoint(os.path.join(path, 'ckpts'), CKPT_PREFIX)
     if found is None:
         raise SystemExit(f'{path}/ckpts 下没有可续训的 checkpoint'
@@ -259,8 +304,8 @@ def _pick(flag, cli_val, saved, default, *, allow_change):
 def resolve_run_args(args):
     """解析成 (log_dir, ckpt|None, seed, total_timesteps, n_envs)。"""
     if args.resume is None:
-        log_dir = args.run_dir or run_dir(
-            f'v5_selfplay_{datetime.now():%Y%m%d}_{args.name}')
+        # args.run_dir 由监管父进程算好传入, 只有顶层进程做全新开训的判断
+        log_dir = args.run_dir or _fresh_run_dir(args.name)
         return (os.path.abspath(log_dir), None,
                 SEED_DEFAULT if args.seed is None else args.seed,
                 TOTAL_TIMESTEPS if args.timesteps is None else args.timesteps,
@@ -308,8 +353,8 @@ def run_train(seed, name, total_timesteps, n_envs, single_process,
               log_dir=None, resume_ckpt=None, keep_ckpts=KEEP_CKPTS,
               checkpoint_every=CHECKPOINT_EVERY,
               buffer_ckpt_every=BUFFER_CKPT_EVERY):
-    log_dir = os.path.abspath(log_dir or
-                              run_dir(f'v5_selfplay_{datetime.now():%Y%m%d}_{name}'))
+    # log_dir 恒由 resolve_run_args 传入; 这处回退走同一条护栏, 免得绕过同名目录检查
+    log_dir = os.path.abspath(log_dir or _fresh_run_dir(name))
     os.makedirs(log_dir, exist_ok=True)
     snapshot_dir = os.path.join(log_dir, 'snapshots')
     ckpt_dir = os.path.join(log_dir, 'ckpts')
@@ -462,7 +507,9 @@ def supervise(child_args, log_dir, max_restarts=MAX_RESTARTS):
 def main():
     ap = argparse.ArgumentParser(
         description='V5 快照池自对弈训练(默认带监管父进程自动续训)')
-    ap.add_argument('--name', default='run1')
+    ap.add_argument('--name', default='run1',
+                    help='run 目录名的一部分(目录形如 runs/v5_selfplay_<日期>_<名>); '
+                         '三种子协议建议把种子写进名字, 如 --name s1')
     ap.add_argument('--seed', type=int, default=None,
                     help='省略则全新开训用 0、续训沿用原 run 的种子')
     ap.add_argument('--timesteps', type=int, default=None,
@@ -470,7 +517,8 @@ def main():
     ap.add_argument('--n-envs', type=int, default=None,
                     help='省略则全新开训用 %d、续训沿用原 run' % N_ENVS)
     ap.add_argument('--resume', default=None,
-                    help='续训: run 目录或 <run>/ckpts/*.zip')
+                    help='续训: run 目录、<run>/ckpts/*.zip, 或 run 名'
+                         '(按名匹配 runs/v5_selfplay_*_<名>, 取最新日期)')
     ap.add_argument('--single-process', action='store_true',
                     help='DummyVecEnv(冒烟/调试用)')
     ap.add_argument('--no-supervise', action='store_true',
