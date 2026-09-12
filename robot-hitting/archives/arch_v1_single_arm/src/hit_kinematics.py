@@ -22,11 +22,18 @@
   singularity_margin`, 它读 q[5] 差一位(老类与其测试按决议保持原样)。
 
 步 1 范围(见计划 §7): 滑轨搜索 / roll 搜索 / 非奇异种子链 / 6 轴 DLS 逆解 / FK。
-**不含速度标定** —— `plan_hit` 用指令速度摆 pre/post 端点(`d = |v|·T/2`), 并按轴能力
-收缩跨度使挥拍段塞得进接触窗口(见 `plan_hit` 里的收缩环), 但接触时刻的实际拍速
-**尚未**通过雅可比解出、也未回读校正: `v_plan` 恒为 None, `v_scale` 是**跨度比**而非
-雅可比精确的速度钳制比(步 2 换掉)。也不含环境接线(步 3)、观测块(步 4b)、
-READY_POSE(步 5)。
+**步 2 起补上速度标定**: 接触瞬时的关节速度由 6×6 雅可比解出(拍心线速度 = 指令、
+角速度 = 0), pre/post 端点改为**关节空间**的对称偏移 `q_hit ∓ d`, 其中
+`d = |qd|·(T − |qd|/(2·amax))` 是"从静止加速到该速度再匀速、在窗口内恰好走过的距离",
+该速度再作为端点速度喂进 `_plan_linear_raw`。
+
+步 1 的"按轴能力收缩跨度"迭代环**已删除**。它当初的假设(窗口塞不下所以要缩跨度)是
+错的: 实测八条轴的"末速地板" `(√2−1)·vmax/amax` 最大 0.030 s, 全部远小于窗口
+17/240 ≈ 0.0708 s, 即**窗口从来不是速度的约束**; 真正的约束是 vmax 与关节位置裕度,
+两者都是对速度的**线性**钳制, 一次闭式求解即可, 迭代环只是绕远路走到同一条解上。
+故 `v_scale` 现在是货真价实的速度钳制比, `v_plan` 由 FK 逐行回读坐实。
+
+也不含环境接线(步 3)、观测块(步 4b)、READY_POSE(步 5)。
 """
 from dataclasses import dataclass
 import math
@@ -158,12 +165,11 @@ class SwingPlan:
     slider_rule:         本次采用的滑轨档 (y_slide, x_slide)。
     hit_point_achieved:  实际达成的拍心(局部系), 与意图的差由 pos_residual_m 给出。
     normal_achieved:     实际达成的拍面法向(黑面)。
-    v_cmd / v_plan:      指令拍速 / FK 回读的实际接触拍速。步 1 中 v_plan 恒为 None。
-    v_scale:             速度钳制比 ∈(0,1]。步 1 是**跨度比** d_used/d_cmd(由"挥拍段
-                         要塞进 HALF 步"反推), 不是雅可比精确解 —— 步 2 换掉。
+    v_cmd / v_plan:      指令拍速 / FK 逐行回读的实际接触拍速(接触行与前一行拍心差分)。
+    v_scale:             速度钳制比 ∈[0,1]: 解析解出的接触关节速度被 vmax 与关节位置
+                         裕度线性钳制的比例; 乘上 v_cmd 即实际能兑现的接触拍速。
     feasible:            False ⇒ reason 属 FAULT_REASONS, env 应走 fault 支路。
-    reason:              'ok'|'projected'|'v_clipped'|'ik_failed'|'time_infeasible'
-                         (步 2 再加 'prepose_shrunk')。
+    reason:              'ok'|'projected'|'v_clipped'|'ik_failed'|'time_infeasible'。
     """
     targets: np.ndarray
     swing_start_index: int
@@ -299,6 +305,20 @@ class HitKinematicsLayer(FidelitySwingController):
         cols = list(ARM_COLS)
         return np.vstack([np.asarray(lin, dtype=float)[:, cols],
                           np.asarray(ang, dtype=float)[:, cols]])
+
+    def contact_joint_velocity(self, q8, v_cmd):
+        """接触瞬时所需的手臂关节速度: 拍心线速度 = v_cmd, 角速度 = 0。
+
+        方阵问题 —— 位置 3 + 姿态 3 共 6 条约束, 臂正好 6 条轴。滑轨在挥拍段静止,
+        速度为零, 不进方程。
+
+        用 `lstsq` 而非 `solve`: 奇异门控查的是 joint6 裕度(一个代理指标), 不是 J 的
+        条件数, 二者不等价。真退化时 `solve` 会静默给出巨值, `lstsq` 至少给最小范数解。
+        """
+        J = self.forward_velocity_6x6(q8)
+        rhs = np.concatenate([np.asarray(v_cmd, dtype=float), np.zeros(3)])
+        qd, *_ = np.linalg.lstsq(J, rhs, rcond=None)
+        return qd
 
     # ------------------------------------------------------------------
     # 姿态构造与可达性
@@ -483,8 +503,8 @@ class HitKinematicsLayer(FidelitySwingController):
         """把一次击球意图落成关节目标序列。
 
         输入与输出全在 **agent 局部系**; `contact_step` 由调用方算好, 本层绝不动时序。
-        `swing_velocity` 在步 1 只用来摆 pre/post 端点(d = |v|·T/2), 接触时刻的实际
-        拍速尚未解出/回读, 故 `v_plan=None`、`v_scale=1.0`(步 2 补)。
+        `swing_velocity` 经 6×6 雅可比解成接触瞬时的关节速度, 再按 vmax 与关节位置裕度
+        线性钳制; 未被钳制时 `v_scale=1.0`, 否则接触拍速按同比例缩小, `v_plan` 回读坐实。
         """
         self._n_ik_calls = 0
         half = int(self.HALF_SWING_STEPS)
@@ -501,14 +521,7 @@ class HitKinematicsLayer(FidelitySwingController):
         if approach_steps <= 0:
             return self._infeasible('time_infeasible', q8_now, v_cmd)
 
-        # pre/post 端点: 沿挥速方向前后各退 d, 使接触瞬间的行程等于指令速度所需的
-        # 半程(对称挥拍)。步 1 不做速度标定, 这里只是端点几何。
         T = half * self.sim_time_step
-        speed = float(np.linalg.norm(v_cmd))
-        if speed > 1e-9:
-            vhat, d_cmd = v_cmd / speed, speed * T / 2.0
-        else:
-            vhat, d_cmd = np.zeros(3), 0.0
 
         # 命中位姿的种子链: 上一拍命中位姿(分支连续性)→ 当前臂位形 → 非奇异种子库
         seeds_hit = []
@@ -530,42 +543,62 @@ class HitKinematicsLayer(FidelitySwingController):
                 return self._infeasible('ik_failed', q8_now, v_cmd)
 
         # 挥拍段必须在 HALF 步内走完 —— 接触时刻由调用方定死, 窗口不可延长。
-        # 步 1 没有速度标定, 这里用"按轴能力收缩跨度"来满足轴速/轴加速度: 从指令跨度
-        # 出发, 按实测所需步数比例收缩并重解 pre/post(臂的关节空间行程≈跨度线性)。
-        # 步 2 会换成 6×6 雅可比上的解析解算, 届时 v_scale 是精确的速度钳制比,
-        # 而这里只是跨度比 —— 但比谎报 1.0 诚实。
         #
-        # 迭代上限 6 是实测值: 指令 6.34 m/s 时 d 从 0.2247 收到 0.0472, 需 5 轮才
-        # 让 swing 从 36 步压到 17 步(每轮按 0.95·HALF/实测步数 收缩)。
-        seeds_pre = [q_hit6] + self.make_seed_bank()
-        d_used = d_cmd
-        q_pre8 = q_post8 = swing = follow = None
-        for _ in range(6):
-            ok_pre, cand_pre, _ = self.try_reach_with_roll(
-                hit_point - vhat * d_used, nrm, seeds_pre, rail2=rail_hit)
-            ok_post, cand_post, _ = self.try_reach_with_roll(
-                hit_point + vhat * d_used, nrm, seeds_pre, rail2=rail_hit)
-            q_pre8 = np.concatenate([rail_hit, cand_pre[0]])
-            q_post8 = np.concatenate([rail_hit, cand_post[0]])
-            if not (ok_pre and ok_post) and reason == 'ok':
-                reason = 'projected'
-            swing = self._plan_linear_raw(q_pre8, q_hit8, half)
-            follow = self._plan_linear_raw(q_hit8, q_post8, half)
-            if swing.steps == half:
-                break
-            d_used *= 0.95 * half / float(swing.steps)
+        # ① 接触瞬时的关节速度: 解 6×6 雅可比, 使拍心线速度 = 指令、角速度 = 0。
+        # 角速度置零不是保守取舍而是动作语义 —— 9D 意图里没有旋转分量, 让拍子在接触
+        # 瞬间自转会把意图外的旋转带进碰撞。
+        qd_hit = self.contact_joint_velocity(q_hit8, v_cmd)
+
+        # 端点速度的**可达上限**逐轴取小:
+        #   vmax   —— 单轴速度上限;
+        #   amax·T —— 从静止起步, 窗口内能加到的速度上限(超过它压根到不了);
+        #   位置裕度 —— 见 ③, 满足端点速度所需的半程 d = V·(T − V/(2·amax)) 随 V 单调增,
+        #              令 d = 单侧余量即可解出该轴的速度上限(下式的较小根)。
+        # 这里**没有窗口项**: 实测八条轴的末速地板 (√2−1)·vmax/amax 最大 0.030 s, 远小于
+        # 窗口 T ≈ 0.0708 s —— 窗口从来不是约束, vmax/amax 才是, 而它们对速度是线性的。
+        # 这正是步 1 那个"按轴能力收缩跨度"的迭代环站不住的原因。
+        amax6 = np.asarray(self.profile.max_accel, dtype=float)[list(ARM_COLS)]
+        vmax6 = np.asarray(self.profile.max_velocity, dtype=float)[list(ARM_COLS)]
+        margin6 = np.minimum(q_hit6 - self._lo6, self._hi6 - q_hit6)
+        cap_margin = amax6 * (T - np.sqrt(
+            np.maximum(T * T - 2.0 * margin6 / amax6, 0.0)))
+        cap6 = np.minimum(np.minimum(vmax6, amax6 * T), cap_margin)
+        need6 = np.abs(qd_hit)
+        hot = need6 > 1e-12
+        v_scale = 1.0 if not np.any(hot) else max(
+            0.0, min(1.0, float(np.min(cap6[hot] / need6[hot]))))
+
+        # ③ pre/post 走**关节空间**对称偏移, 不再对笛卡尔点重解 IK。偏移量**不是** qd·T/2:
+        # 从静止加速到 V 再匀速, 窗口内走过的距离是 d = V·(T − V/(2·amax)) > V·T/2, 二者仅
+        # 在 V = amax·T 的巧合下相等。喂小了 d, `_ab_profile` 会解出峰值低于 V 的剖面(面积
+        # 不足时它的较小根 < V), **请求的端点速度被静默不兑现** —— 实测踩到: 指令 1.044 m/s
+        # 只兑现 0.583 m/s 而 v_scale 仍报 1.0。用对 d 后接触行取到 V 本身。
+        # 附带性质: Δq = q_hit − q_pre 与 qd 恒同号, 正好对上 `_plan_linear_raw` 按 dq
+        # 方向解释 |v_end| 的口径。
+        qd = v_scale * qd_hit
+        d6 = qd * (T - np.abs(qd) / (2.0 * amax6))
+        # `_plan_linear_raw` 按 8 轴索引端点速度, 故补足维度; 滑轨在挥拍段静止, 零是真值。
+        qd8 = np.zeros(8)
+        qd8[list(ARM_COLS)] = qd
+        q_pre8, q_post8 = q_hit8.copy(), q_hit8.copy()
+        q_pre8[list(ARM_COLS)] -= d6
+        q_post8[list(ARM_COLS)] += d6
+
+        # ④ 端点速度喂进剖面 —— 这正是本层继承 FidelitySwingController 的唯一理由
+        # (见类 docstring)。swing 从静止加速到接触速度、follow 再减速回静止, 接缝处
+        # 速度连续, 接触行取到的是峰值附近而不是尾零。
+        swing = self._plan_linear_raw(q_pre8, q_hit8, half, v_end=qd8)
+        follow = self._plan_linear_raw(q_hit8, q_post8, half, v_start=qd8)
         if swing.steps != half:
             return self._infeasible('time_infeasible', q8_now, v_cmd)
 
         # approach 段: 从当前位形走到 q_pre。窗口由调用方给的 contact_step 决定,
         # 走不完就是真来不及(与环境的 insufficient_time 同源), 不在这里补救。
         #
-        # **已知缺口(步 1 未解, 实测见模块 §7 的 6.34 m/s 用例)**: 接近段耗时里
-        # 滑轨是大头 —— 滑轨轴速只有 2/4 m/s, 从 ready 的 y_slide≈0.38 移到命中档
-        # ≈0.82 光移动就 ~0.22 s, 而接近窗口由球飞行时间决定。滑轨档现在只按 IK
-        # 可达性选, 不看接近代价; 命中点越远, 收缩跨度让 q_pre 越靠近 q_hit, 接近段
-        # 反而越长(实测 88→93 步), 两头互拉扯。解 = 把"接近时间"并进滑轨选择判据,
-        # 属步 2/3 的范围, 此处只如实判 time_infeasible。
+        # **已知缺口(步 3 未解)**: 接近段耗时里滑轨是大头 —— 滑轨轴速只有 2/4 m/s,
+        # 从 ready 的 y_slide≈0.38 移到命中档 ≈0.82 光移动就 ~0.22 s, 而接近窗口由球
+        # 飞行时间决定。滑轨档现在只按 IK 可达性选, 不看接近代价。解 = 把"接近时间"
+        # 并进滑轨选择判据, 此处只如实判 time_infeasible。
         approach = self._plan_linear_raw(q8_now, q_pre8, approach_steps)
         if approach.steps != approach_steps:
             return self._infeasible('time_infeasible', q8_now, v_cmd)
@@ -581,9 +614,15 @@ class HitKinematicsLayer(FidelitySwingController):
 
         self._last_q_hit = q_hit6
         center, normal_ach, _handle = self.fk_paddle_axes(q_hit8)
-        v_scale = 1.0 if d_cmd <= 1e-12 else min(1.0, d_used / d_cmd)
+        v_scale = float(v_scale)
         if v_scale < 1.0 - 1e-9 and reason == 'ok':
             reason = 'v_clipped'
+        # FK 回读接触拍速: 取 targets 相邻两行的实际差分, 而不是拿 v_scale·v_cmd 交差。
+        # 剖面一旦退化走线性兜底(`_plan_linear_raw` 里 prof is None 的分支), 端点速度
+        # 不会被兑现 —— 只有回读才看得出来, 解析值会继续谎报。
+        ci = contact_step - 1
+        v_plan = (self.fk_paddle_axes(targets[ci])[0]
+                  - self.fk_paddle_axes(targets[ci - 1])[0]) / self.sim_time_step
         return SwingPlan(
             targets=targets,
             swing_start_index=approach_steps,
@@ -592,7 +631,7 @@ class HitKinematicsLayer(FidelitySwingController):
             slider_rule=rail_hit.copy(),
             hit_point_achieved=center,
             normal_achieved=normal_ach,
-            v_cmd=v_cmd, v_plan=None, v_scale=float(v_scale),
+            v_cmd=v_cmd, v_plan=v_plan, v_scale=v_scale,
             pos_residual_m=float(r_hit),
             normal_err_rad=float(ne_hit),
             joint_margin=self.joint_margin(q_hit8),

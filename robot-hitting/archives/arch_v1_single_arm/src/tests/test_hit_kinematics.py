@@ -1,7 +1,9 @@
 """击球运动学层回归测试(计划步 1)。
 
-覆盖计划 §8 测试清单里的 1 / 4 / 5:
+覆盖计划 §8 测试清单里的 1 / 2 / 3 / 4 / 5:
   1 shapes_and_frames      目标序列形状/坐标系/关节限位; 三关键位姿 FK 达标
+  2 contact_velocity       (步 2) v_plan 兑现 v_scale·v_cmd; 挥拍段加速撞向球
+  3 velocity_clip          (步 2) 过快指令报 v_clipped 且等比降速; pre/post 不越限位
   4 branch_continuity      分支连续(无肘翻转)、全程轴速不超限、奇异裕度达标
   5 roll_determinism       同输入逐位可复现; roll 不改变法向; 镜像与 B 侧互镜像
 另加两条独立校验(不在计划清单里, 见文件末段):
@@ -277,6 +279,72 @@ def test_analytic_jacobian_matches_finite_difference_at_solve_configs():
 # ----------------------------------------------------------------------
 # 独立校验 2: 姿态误差取短弧(差分 J 的角部与 _ik_arm 共用同一条判据)
 # ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+# 步 2: 速度标定 —— 接触瞬时拍速必须兑现 v_scale·v_cmd
+# ----------------------------------------------------------------------
+def test_contact_velocity_matches_command_or_clip():
+    """`v_plan` 必须等于 `v_scale·v_cmd`。这是步 2 的核心验收。
+
+    旧实现在指令 1.044 m/s 时只兑现 0.194 m/s, 而 `v_scale` 报 1.0 —— 声称与实测
+    脱钩, 且当时没有任何断言看得见它。两个方向都锁: 未钳制时要贴住指令, 钳制时要
+    按同一比例等比缩小。
+    """
+    cid, body, _ = _load_world()
+    try:
+        kin = _layer(cid, body)
+        for v in (V_SLOW, np.array([0.0, 3.0, 1.0]), np.array([0.0, 6.0, 2.0])):
+            pl = _plan(kin, v=v)
+            assert pl.feasible, f"v={v} 应可行, 得 {pl.reason}"
+            cmd = float(np.linalg.norm(v))
+            claim = float(pl.v_scale) * cmd
+            got = float(np.linalg.norm(pl.v_plan))
+            assert abs(got - claim) <= 0.02 * claim + 1e-6, (
+                f"v={v}: 声称 {claim:.4f} m/s, 实测 {got:.4f} m/s "
+                f"(v_scale={pl.v_scale:.4f}, reason={pl.reason}) —— "
+                "端点速度没被剖面兑现")
+            if pl.v_scale >= 1.0 - 1e-9:
+                assert abs(got - cmd) <= 1e-3, \
+                    f"未钳制却未兑现指令: {got:.4f} vs {cmd:.4f}"
+    finally:
+        p.disconnect(physicsClientId=cid)
+
+
+def test_swing_accelerates_into_contact_and_prepost_in_limits():
+    """挥拍段速度单调不减(加速撞向球), 且 pre/post 不越关节限位。
+
+    旧实现把 swing 规划成"到站停住", 剖面先升后降、接触行落在减速尾端 —— 单调性是
+    那个缺陷的直接反面, 比只看单个数值更难被意外绕过。
+    """
+    cid, body, _ = _load_world()
+    try:
+        kin = _layer(cid, body)
+        pl = _plan(kin, v=np.array([0.0, 3.0, 1.0]))
+        assert pl.feasible, pl.reason
+
+        cen = np.array([kin.fk_paddle_axes(q)[0] for q in pl.targets])
+        dt = kin.sim_time_step
+        sw0, ci = pl.swing_start_index, pl.contact_index
+        # 段内相邻位移(用步内位移而非差分速度, 避免跨段混入 follow 的减速)
+        step = np.linalg.norm(np.diff(cen[sw0:ci + 1], axis=0), axis=1) / dt
+        assert step[-1] == step.max(), \
+            f"接触行不是段内最快: 末步 {step[-1]:.4f} vs 峰值 {step.max():.4f}"
+        assert np.all(np.diff(step) > -1e-6), \
+            f"挥拍段速度非单调不减: {np.round(step, 4)}"
+
+        lo, hi = kin.lo - 1e-9, kin.hi + 1e-9
+        for name, q8 in (('q_pre', pl.q_pre), ('q_post', pl.q_post)):
+            assert np.all(q8 >= lo) and np.all(q8 <= hi), \
+                f"{name} 越出关节限位"
+
+        # 过快指令: 必须报 v_clipped 且 v_scale 落在 (0,1)
+        fast = _plan(kin, v=np.array([0.0, 9.0, 4.0]))
+        assert fast.feasible and fast.reason == 'v_clipped', \
+            f"过快指令应报 v_clipped, 得 {fast.reason}"
+        assert 0.0 < fast.v_scale < 1.0, f"v_scale={fast.v_scale}"
+    finally:
+        p.disconnect(physicsClientId=cid)
+
+
 def test_quat_delta_takes_short_arc():
     """同一旋转的两种四元数表示必须给出同一个误差向量, 且长度不超过 π。
 
