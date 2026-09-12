@@ -22,6 +22,10 @@ from stable_baselines3.common.monitor import Monitor
 from src.scene_setup import TableLoader, PingPongServer, RobotLoader
 from src.robot_controller import RobotController
 from src.envs.hitting_env_base import HittingEnvBase
+from src.obs_layout import (
+    HORIZON_DIM, HORIZON_MAX, RESIDUAL_RATIO_CLIP, TRAJ_DIM,
+    traj_block_bounds, traj_indices,
+)
 
 # 历史块每拍维度: 击球方标记 + 击球点 xy + 落点 xy(局部坐标)
 _HIST_PER = 5
@@ -30,6 +34,14 @@ _HIST_HI = np.array([1.0, 1.5, 0.5, 1.0, 1.8], dtype=np.float32)
 # 对手块: 上一拍起手残差 + 回合长度归一 + 是否本方发球
 _OPP_LO = np.array([0.0, 0.0, 0.0], dtype=np.float32)
 _OPP_HI = np.array([3.0, 1.5, 1.0], dtype=np.float32)
+# 轨迹采样块的索引(绑定环境步长, 与 obs_layout 默认值一致由测试锁定)
+_TRAJ_IDX = traj_indices(HittingEnvBase.SIM_TIME_STEP)
+_TRAJ_LO, _TRAJ_HI = traj_block_bounds()
+# 预测有效期与偏离残差: 残差首维 -1 = 本回合尚未挥拍
+_HORIZON_LO = np.array([0.0], dtype=np.float32)
+_HORIZON_HI = np.array([HORIZON_MAX], dtype=np.float32)
+_RESID_LO = np.array([-1.0, 0.0], dtype=np.float32)
+_RESID_HI = np.array([RESIDUAL_RATIO_CLIP, 1.0], dtype=np.float32)
 
 
 class CompetitiveRallyEnv(HittingEnvBase):
@@ -46,7 +58,7 @@ class CompetitiveRallyEnv(HittingEnvBase):
     MAX_RALLY_STEPS = 30         # 训练方步数上限(truncated)
 
     CONTACT_MAX_DIST = 0.12
-    CLIP_OBS = False             # 33D 观测的裁剪在自建房观测空间内完成
+    CLIP_OBS = False             # 观测裁剪在自建房观测空间内完成
     RANDOMIZE_TARGET = False     # 主线纯零和: 目标维固定中心常数
 
     R_WIN = 1.0
@@ -59,16 +71,23 @@ class CompetitiveRallyEnv(HittingEnvBase):
 
     HISTORY_WINDOW = 4
 
-    # === 33D 观测空间: 10D 来球(基类) + 历史 20D + 对手 3D ===
+    # === 54D 观测空间: 10D 来球(基类) + 历史 20D + 对手 3D + 轨迹 18D + 有效期 1D + 残差 2D ===
+    # 追加式布局: 前 33 维与 P3 之前逐位一致, 旧 33D 快照与 4B 靠前缀切片仍可用作对手
     OBS_LOW = np.concatenate([
         HittingEnvBase.OBS_LOW,
         np.tile(_HIST_LO, HISTORY_WINDOW),
         _OPP_LO,
+        _TRAJ_LO,
+        _HORIZON_LO,
+        _RESID_LO,
     ]).astype(np.float32)
     OBS_HIGH = np.concatenate([
         HittingEnvBase.OBS_HIGH,
         np.tile(_HIST_HI, HISTORY_WINDOW),
         _OPP_HI,
+        _TRAJ_HI,
+        _HORIZON_HI,
+        _RESID_HI,
     ]).astype(np.float32)
 
     def __init__(self, render_mode=None, verbose=False, launch_config=None,
@@ -156,6 +175,7 @@ class CompetitiveRallyEnv(HittingEnvBase):
         self._exchange_history = deque(maxlen=self.HISTORY_WINDOW)
         self._pending_entry = None    # 当前在飞球的 {striker, hit, land}
         self._last_pre_strike_residual = {'A': 0.0, 'B': 0.0}
+        self._last_contact_residual = {'A': None, 'B': None}   # 上次挥拍 (d_min, 是否 far)
         self._last_strike_state = None
         self._last_strike_agent = None
         self._flight_class = None     # 当前在飞球的第一事件类别(S/N/O/L/X)
@@ -388,10 +408,14 @@ class CompetitiveRallyEnv(HittingEnvBase):
     # 观测
     # ==================================================================
     def _generate_observation(self, agent, warmup_steps=0):
-        """来球 10D(与 v4 同语义) + 历史 5k + 对手 3D, 整体裁剪并计数越界。"""
+        """来球 10D(与 v4 同语义) + 历史 5k + 对手 3D + 轨迹采样 + 有效期 + 偏离残差,
+        整体裁剪并计数越界。"""
         obs10 = super()._generate_observation(agent, warmup_steps=0)
         obs = np.concatenate([obs10, self._history_block(agent),
-                              self._opponent_block(agent)]).astype(np.float32)
+                              self._opponent_block(agent),
+                              self._trajectory_block(agent),
+                              self._contact_residual_block(agent),
+                              ]).astype(np.float32)
         oob = np.where((obs < self.OBS_LOW - 1e-4) |
                        (obs > self.OBS_HIGH + 1e-4))[0]
         self._last_obs_oob = int(len(oob))
@@ -424,6 +448,47 @@ class CompetitiveRallyEnv(HittingEnvBase):
             self.rally_count / self.MAX_RALLY_STEPS,
             1.0 if self._serve_agent == agent else 0.0,
         ], dtype=np.float32)
+
+    def _trajectory_block(self, agent):
+        """预测轨迹采样 6×3(局部坐标, 与动作击球点同系) + 1 维预测有效期。
+
+        缺失沿用历史块的零向量惯例: 轨迹短于该采样时刻则填零(轨迹点永不等于
+        原点, 无歧义); 不用 clamp 末点 —— 那会伪造"球停在此处"。有效期维
+        既消解零填充的歧义, 又直接告诉策略预测能覆盖多久。
+        """
+        block = np.zeros(TRAJ_DIM + HORIZON_DIM, dtype=np.float32)
+        traj = self.predicted_trajectory
+        if not traj:
+            return block
+        n = len(traj)
+        for i, k in enumerate(_TRAJ_IDX):
+            if k >= n:
+                break
+            block[3 * i:3 * i + 3] = self._world_to_local(agent, traj[k],
+                                                          is_vec=False)
+        block[TRAJ_DIM] = min((n - 1) * self.SIM_TIME_STEP, HORIZON_MAX)
+        return block
+
+    def _contact_residual_block(self, agent):
+        """上一拍挥拍的偏离残差: [d_min/容差(截断), 是否被判 far]。
+
+        策略唯一关于"上次偏了多少、有没有被拒"的反馈通道; 本回合尚未挥拍时
+        填 -1 / 0。
+        """
+        rec = self._last_contact_residual.get(agent)
+        if rec is None:
+            return np.array([-1.0, 0.0], dtype=np.float32)
+        d_min, far = rec
+        return np.array([min(d_min / self.CONTACT_MAX_DIST, RESIDUAL_RATIO_CLIP),
+                         1.0 if far else 0.0], dtype=np.float32)
+
+    def _record_contact_residual(self, agent, res):
+        """把本次挥拍的最近距离记进残差通道(供该 agent 下一拍观测)。"""
+        d = getattr(self, '_last_contact_dist', None)
+        if d is None:
+            return
+        self._last_contact_residual[agent] = (
+            float(d), res[0] == 'fault' and res[1] == 'missed_far_from_traj')
 
     # ==================================================================
     # Gym API(V5: 训练方 step, 对手回合内部完成)
@@ -529,11 +594,17 @@ class CompetitiveRallyEnv(HittingEnvBase):
 
         # 1) 训练方回球
         res = self._swing_once(self.TRAINED_SIDE, action)
+        self._record_contact_residual(self.TRAINED_SIDE, res)
         if res[0] == 'fault':
             _, outcome, _, _ = res
+            # 挥拍未启动(远轨迹/来不及/IK 失败)与"挥空"同款: 不立即判负, 交物理
+            # 续裁。对手侧同类失败本就不判分, 两侧语义在此对齐 —— 否则对手没接住
+            # 的分会被判成训练方失分。
             self._step_faulty = True
             self._complete_pending_entry()
-            return self._finalize_point_step(False, outcome)
+            self._wait_point_decided()
+            return self._finalize_point_step(
+                self._point_loser != self.TRAINED_SIDE, outcome)
 
         if self._point_decided:
             return self._finalize_point_step(
@@ -582,6 +653,7 @@ class CompetitiveRallyEnv(HittingEnvBase):
         obs = self._generate_observation(self.OPPONENT_SIDE)
         action = self.opponent_policy(obs)
         res = self._swing_once(self.OPPONENT_SIDE, action)
+        self._record_contact_residual(self.OPPONENT_SIDE, res)
         if res[0] == 'fault':
             self._complete_pending_entry()
             return

@@ -5,7 +5,7 @@
 V5 课程配置、快照池逻辑与断点续训/监管。
 
 三条主线:
-  开始训练     —— 从 runs/v5_warmstart 零门控热启动, 开训前跑一次纯评估确认行为
+  开始训练     —— 从 runs/v5_warmstart_p3 零门控热启动, 开训前跑一次纯评估确认行为
                  与 4B 一致(V5_PLAN §6.2 硬规矩), 再进 learn 循环。
   定期 checkpoint —— 模型 + VecNormalize 每 CHECKPOINT_EVERY 步; replay buffer
                  按更低频单独落盘(它序列化整个预分配数组, 300k 容量约 94MB, 见
@@ -58,7 +58,7 @@ from src.training.sb3_training import (
     setup_vecnormalize, try_load_replay_buffer, write_run_manifest,
 )
 
-WARMSTART_DIR = 'runs/v5_warmstart'
+WARMSTART_DIR = 'runs/v5_warmstart_p3'
 WARMSTART_MODEL = os.path.join(WARMSTART_DIR, 'warmstart_model.zip')
 WARMSTART_VECNORM = os.path.join(WARMSTART_DIR, 'vec_normalize.pkl')
 MODEL_4B = 'runs/sac_stage4b_spread/final_model.zip'
@@ -70,7 +70,7 @@ N_ENVS = 4
 SEED_DEFAULT = 0
 LEARNING_RATE = 1e-4        # 热启动忌猛(V5_PLAN §8)
 # 仅在从零构造时生效: 热启动走 SAC.load, buffer 容量取自被加载 zip 的超参,
-# 而 runs/v5_warmstart 由 tools/v5_p2_carry_over.py 按本值生成(对齐 V5_PLAN §8)。
+# 而 runs/v5_warmstart_p3 由 tools/v5_p2_carry_over.py 按本值生成(对齐 V5_PLAN §8)。
 BUFFER_SIZE = 300_000
 BATCH_SIZE = 256
 LEARNING_STARTS = 1_000

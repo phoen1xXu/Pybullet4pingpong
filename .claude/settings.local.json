@@ -20,7 +20,10 @@
       "Bash(PYTHONIOENCODING=utf-8 .venv311/Scripts/python.exe tools/q2_exp_ik.py)",
       "Bash(PYTHONIOENCODING=utf-8 .venv311/Scripts/python.exe tools/q4_exp_integrators.py)",
       "Bash(echo \"EXIT=$?\")",
-      "Read(//tmp/**)"
+      "Read(//tmp/**)",
+      "Bash(PYTHONIOENCODING=utf-8 \"E:/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe\" -m pytest src/tests/ -q --tb=line)",
+      "Bash(PYTHONIOENCODING=utf-8 \"E:/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe\" -m pytest src/tests/ -q --tb=short)",
+      "Bash(PYTHONIOENCODING=utf-8 \"E:/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe\" -m pytest src/tests/test_competitive_rally_env.py::test_contact_residual_block_roundtrip -q --tb=long)"
     ]
   }
 }

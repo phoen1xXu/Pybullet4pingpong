@@ -1,5 +1,5 @@
 # src/policies/zero_gated.py
-"""V5 零门控策略类(V5_PLAN §6.2): 来球 10D 走 4B 原主干, 历史/对手 23D 走新编码器,
+"""V5 零门控策略类(V5_PLAN §6.2): 来球 10D 走 4B 原主干, 其余新增块走新编码器,
 零初始化门加性汇入, 门零时新策略与 4B 输出逐位一致。
 
 SB3 约束(已读 2.3.2 源码确认):
@@ -25,9 +25,8 @@ from stable_baselines3.common.torch_layers import (
 from stable_baselines3.common.type_aliases import PyTorchObs, Schedule
 from stable_baselines3.sac.policies import Actor, LOG_STD_MAX, LOG_STD_MIN, SACPolicy
 
-# 观测分块(与 CompetitiveRallyEnv 33D 布局一致)
-BALL_DIM = 10            # 来球块, 语义与 4B 完全一致
-GAP_DIM = 23             # 历史 20 + 对手 3
+from src.obs_layout import BALL_DIM          # 来球块, 语义与 4B 完全一致
+
 GAP_NET_ARCH = [128]     # 编码器单层起步(V5_PLAN §8)
 
 
@@ -35,7 +34,7 @@ class GatedMLP(nn.Sequential):
     """残差门 MLP: 前 5 层与 SB3 create_mlp 输出同构(SB3 键名 0..4, 可直拷 4B 权重),
     门贡献加在第二隐藏层之后、输出头之前; 门零时输出与主干单独前向逐位一致。
 
-    输入 = concat([obs, actions]), 布局为 [ball(10) | gap(23) | act(9)]:
+    输入 = concat([obs, actions]), 布局为 [ball(10) | gap | act(9)]:
     主干吃两端(ball+act, 与 4B 的 19D 同语义), 门编码器吃中间 gap 块。
     """
 

@@ -6,7 +6,9 @@
     .venv311/Scripts/python.exe tools/v5_replay_video.py
     .venv311/Scripts/python.exe tools/v5_replay_video.py --eps 8 --out runs/xxx/replay/ab.mp4
 
-默认对比 = 热启动权重(runs/v5_warmstart/) vs s0 长训练 50k 步 checkpoint。
+默认对比 = 热启动权重(runs/v5_warmstart_p3/) vs --b-model 指定的 checkpoint。
+注: 观测扩到 54D 后, P3 之前(33D)的 ckpt 与 vn 无法加载(SB3 形状校验会报错),
+需显式指定新 run 的产物。
 两侧各建一个 pybullet DIRECT client, 逐回合交替录制: A 录第 k 集 -> B 录第 k 集
 -> 合成本集 -> 释放, 峰值内存只压一集。同 seed 且逐集同步推进, 两侧面对的发球
 序列完全一致, 因此画面差异只来自策略本身。
@@ -296,8 +298,10 @@ def open_ffmpeg(ffmpeg, out_path, width, height, fps):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--a-model', default=os.path.join(ROOT, 'runs/v5_warmstart/warmstart_model.zip'))
-    ap.add_argument('--a-vn', default=os.path.join(ROOT, 'runs/v5_warmstart/vec_normalize.pkl'))
+    ap.add_argument('--a-model', default=os.path.join(
+        ROOT, 'runs/v5_warmstart_p3/warmstart_model.zip'))
+    ap.add_argument('--a-vn', default=os.path.join(
+        ROOT, 'runs/v5_warmstart_p3/vec_normalize.pkl'))
     ap.add_argument('--a-label', default='热启动 0 步')
     ap.add_argument('--b-model', default=os.path.join(
         ROOT, 'runs/v5_selfplay_20260912_s0/ckpts/v5_50000_steps.zip'))

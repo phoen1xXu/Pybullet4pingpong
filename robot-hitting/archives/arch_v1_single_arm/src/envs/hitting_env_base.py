@@ -109,6 +109,7 @@ class HittingEnvBase(gym.Env):
         self.predicted_trajectory = None
         self._hit_happened = False
         self._ball_vel_after_hit = None
+        self._last_contact_dist = None   # 最近一次挥拍的击球点到预测轨迹距离
         self._net_cross_vel = None     # 实测过网速度, 兜底 obs[4:7]
         self._net_cross_z = None
         self._handover_analysis = None
@@ -307,6 +308,7 @@ class HittingEnvBase(gym.Env):
         self._hit_happened = False
         self._ball_vel_after_hit = None
         self._sim_t = 0.0
+        self._last_contact_dist = None
 
     def _apply_reset_options(self, options):
         self._fixed_target_2d = None
@@ -436,14 +438,20 @@ class HittingEnvBase(gym.Env):
     # 内部工具方法
     # ==================================================================
     def _find_contact_step(self, hit_point, max_dist=None):
-        """返回预测轨迹上最接近 hit_point 的点的索引(=步数)。"""
+        """返回预测轨迹上最接近 hit_point 的点的索引(=步数)。
+
+        无论是否超容差, 最近距离都 stash 到 `_last_contact_dist`, 供子类记录
+        "上一拍偏了多少"的残差通道(V5 观测用); 轨迹为空时置 None。
+        """
         if max_dist is None:
             max_dist = self.CONTACT_MAX_DIST
         if not self.predicted_trajectory:
+            self._last_contact_dist = None
             return None
         traj = np.array(self.predicted_trajectory)
         dists = np.linalg.norm(traj - hit_point, axis=1)
         idx = int(np.argmin(dists))
+        self._last_contact_dist = float(dists[idx])
         if dists[idx] > max_dist:
             return None
         return idx
@@ -553,7 +561,9 @@ class HittingEnvBase(gym.Env):
         pos, vel, ang_vel = self._get_ball_state()
         if pos is None:
             self.predicted_trajectory = []
-            return np.zeros(self.observation_space.shape, dtype=np.float32)
+            # 基类口径的 10D 零向量: 子类(V5)会在此基础上拼接自己的块, 若按
+            # self.observation_space.shape 返回子类全宽, 上层 concat 会维度翻倍。
+            return np.zeros(HittingEnvBase.OBS_LOW.shape, dtype=np.float32)
 
         # 预测轨迹(世界坐标)
         self.predicted_trajectory, analysis = \
@@ -634,7 +644,7 @@ class HittingEnvBase(gym.Env):
         )
         self._hit_box_low = hit_pos_low.astype(np.float64)
         self._hit_box_high = hit_pos_high.astype(np.float64)
-        # 显式引用基类的 10D 常量: 派生环境的 OBS_LOW/HIGH 可扩展(如 V5 33D)
+        # 显式引用基类的 10D 常量: 派生环境的 OBS_LOW/HIGH 可扩展(如 V5 的 54D)
         self.observation_space = spaces.Box(
             low=HittingEnvBase.OBS_LOW, high=HittingEnvBase.OBS_HIGH,
             shape=(10,), dtype=np.float32

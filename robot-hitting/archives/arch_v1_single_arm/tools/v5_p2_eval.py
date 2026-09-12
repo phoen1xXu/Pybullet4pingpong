@@ -154,7 +154,7 @@ def main():
     report_gate_norms(model)
     vn_cfg = os.path.join(args.run, 'vec_normalize.pkl')
     if not os.path.exists(vn_cfg):
-        vn_cfg = 'runs/v5_warmstart/vec_normalize.pkl'  # 训练中评估回退
+        vn_cfg = 'runs/v5_warmstart_p3/vec_normalize.pkl'  # 训练中评估回退
 
     members = [SnapshotPolicy('runs/sac_stage4b_spread/final_model.zip',
                               'runs/sac_stage4b_spread/vec_normalize.pkl',
@@ -163,7 +163,7 @@ def main():
                                             'snap_*.zip'))):
         vp = zp.replace('.zip', '.vn.pkl')
         if os.path.exists(vp):
-            members.append(SnapshotPolicy(zp, vp, vn_dim=33,
+            members.append(SnapshotPolicy(zp, vp, vn_dim=None,
                                           name=os.path.basename(zp)))
     oracle = OracleFlight()
     fused = []

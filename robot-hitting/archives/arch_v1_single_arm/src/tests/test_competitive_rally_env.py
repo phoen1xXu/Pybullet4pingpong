@@ -1,6 +1,6 @@
 """V5 零和对抗环境单元测试(V5_PLAN §5)。
 
-覆盖: 33D 观测形态与分块、轮流发球、零和终局奖励、飞行样本与裁判类别。
+覆盖: 54D 观测形态与分块(含轨迹采样/有效期/偏离残差)、轮流发球、零和终局奖励、飞行样本与裁判类别。
 运行: archives 根下 `../../.venv311/Scripts/python.exe -m pytest src/tests/test_competitive_rally_env.py -q`
 """
 import os
@@ -11,6 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import numpy as np
 
 from src.envs.competitive_rally_env import CompetitiveRallyEnv, make_env
+from src.obs_layout import (HORIZON_MAX, LEGACY_DIM, OBS_DIM, TRAJ_DIM,
+                            traj_indices)
 from src.training.launch_config import LaunchConfig
 
 CFG = LaunchConfig(serve_x_range=(-0.50, 0.50), serve_y_range=(-0.70, -0.40))
@@ -63,8 +65,8 @@ def test_obs_blocks_and_bounds():
     env = _make_env()
     try:
         obs, info = env.reset(seed=0)
-        assert obs.shape == (33,)
-        assert env.observation_space.shape == (33,)
+        assert obs.shape == (OBS_DIM,)
+        assert env.observation_space.shape == (OBS_DIM,)
         # 来球块(0:10)在基类界内; 历史块(10:30)每 5 维一行 [marker, hx, hy, lx, ly];
         # 对手块(30:33)形态正确
         # reset 即决分(发球落台后对手接空, 二跳/出界定胜负)时返回全零哨兵观测,
@@ -360,7 +362,7 @@ def test_env_factory_serializes_and_constructs(monkeypatch):
     try:
         assert isinstance(env.env, CompetitiveRallyEnv)
         obs, info = env.reset(seed=3)
-        assert obs.shape == (33,)
+        assert obs.shape == (OBS_DIM,)
     finally:
         env.close()
 
@@ -437,5 +439,120 @@ def test_opponent_whiff_does_not_hand_stale_ball_to_trained_side():
         assert term and not trunc
         assert info['winner'] == 'A' and info['loser'] == 'B'
         assert r > 0
+    finally:
+        env.close()
+
+
+def test_obs_layout_is_single_source_of_truth():
+    """布局常量与 env 的界必须一致, 且前缀块的位置不能被人挪动。
+
+    追加式布局是"旧快照靠前缀切片当对手"的前提: 一旦新块插到中间, 这里会响。
+    """
+    from src.envs.hitting_env_base import HittingEnvBase
+    from src.obs_layout import (BALL_DIM, HISTORY_DIM, HORIZON_DIM,
+                                OPPONENT_DIM, RESIDUAL_DIM, SIM_TIME_STEP)
+    assert SIM_TIME_STEP == HittingEnvBase.SIM_TIME_STEP
+    assert OBS_DIM == (BALL_DIM + HISTORY_DIM + OPPONENT_DIM
+                       + TRAJ_DIM + HORIZON_DIM + RESIDUAL_DIM)
+    lo = CompetitiveRallyEnv.OBS_LOW
+    hi = CompetitiveRallyEnv.OBS_HIGH
+    assert lo.shape == hi.shape == (OBS_DIM,)
+    assert np.allclose(lo[:BALL_DIM], HittingEnvBase.OBS_LOW)
+    assert np.allclose(hi[:BALL_DIM], HittingEnvBase.OBS_HIGH)
+    assert np.isclose(hi[LEGACY_DIM + TRAJ_DIM], HORIZON_MAX)   # 有效期维
+    assert lo[LEGACY_DIM + TRAJ_DIM + 1] == -1.0               # 残差首维哨兵
+
+
+def test_trajectory_block_samples_local_coords_and_horizon():
+    """轨迹块: 按固定时刻取样、短轨迹填零、有效期截到实际覆盖时长。"""
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        dt = env.SIM_TIME_STEP
+        traj = [[0.0, -0.01 * i, 1.0] for i in range(200)]
+        env.predicted_trajectory = traj
+        blk = env._trajectory_block('A')
+        assert blk.shape == (TRAJ_DIM + 1,)
+        for i, k in enumerate(traj_indices(dt)):
+            assert np.allclose(blk[3 * i:3 * i + 3], traj[k]), i
+        assert np.isclose(blk[TRAJ_DIM], HORIZON_MAX)   # 199*dt > 0.6
+
+        # 短轨迹: 越尾的采样点填零, 有效期回落到实际覆盖时长
+        env.predicted_trajectory = traj[:30]
+        blk = env._trajectory_block('A')
+        assert np.allclose(blk[:3], traj[24])
+        assert np.allclose(blk[3:TRAJ_DIM], 0.0)
+        assert np.isclose(blk[TRAJ_DIM], 29 * dt)
+
+        # 空轨迹与单点轨迹不抛、不越界
+        env.predicted_trajectory = []
+        assert np.allclose(env._trajectory_block('A'), 0.0)
+        env.predicted_trajectory = [[0.0, 0.0, 1.0]]
+        blk = env._trajectory_block('A')
+        assert np.allclose(blk[:TRAJ_DIM], 0.0) and blk[TRAJ_DIM] == 0.0
+    finally:
+        env.close()
+
+
+def test_trajectory_block_mirrors_for_opponent():
+    """B 侧的轨迹采样走镜像坐标(与动作击球点同系, 两侧共用同一策略)。"""
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        env.predicted_trajectory = [[0.3, 0.5, 1.0]] * 200
+        a = env._trajectory_block('A')
+        b = env._trajectory_block('B')
+        assert np.allclose(a[:3], [0.3, 0.5, 1.0])
+        assert np.allclose(b[:3], [-0.3, -0.5, 1.0])
+    finally:
+        env.close()
+
+
+def test_contact_residual_block_roundtrip():
+    """残差通道: 按容差归一记录, 两侧互不串。
+
+    B 侧的初值不假定为哨兵 —— reset 阶段对手就会接发挥拍并被记录。
+    """
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        assert list(env._contact_residual_block('A')) == [-1.0, 0.0]
+        b_before = list(env._contact_residual_block('B'))
+        env._last_contact_dist = 0.06              # = 容差的一半
+        env._record_contact_residual('A', ('swung', None, None, None))
+        assert np.allclose(env._contact_residual_block('A'), [0.5, 0.0])
+        env._last_contact_dist = 0.24              # = 容差的两倍
+        env._record_contact_residual(
+            'A', ('fault', 'missed_far_from_traj', None, None))
+        assert np.allclose(env._contact_residual_block('A'), [2.0, 1.0])
+        assert list(env._contact_residual_block('B')) == b_before
+    finally:
+        env.close()
+
+
+def test_far_fault_uses_physical_verdict():
+    """远轨迹失败与挥空同款: 不立即判负, 胜负由物理裁决(两侧语义对齐)。
+
+    回归: 该支路原为固定 `_finalize_point_step(False, outcome)`, 而对手侧同类
+    失败本就不判分 —— 对手没接住的分会被判成训练方失分。
+    """
+    env = _make_env()
+    try:
+        env._episode_no = 1          # B 发球, A 接发: reset 不进入对手回合
+        env.reset(seed=0)
+        env._swing_once = lambda agent, action: (
+            'fault', 'missed_far_from_traj', None, None)
+
+        def fake_wait():
+            env._point_decided = True
+            env._point_outcome = 'hit_but_out'
+            env._point_loser = 'B'      # 对手球出界: 物理判训练方胜
+
+        env._wait_point_decided = fake_wait
+        obs, r, term, trunc, info = env.step(np.zeros(9))
+        assert term and not trunc
+        assert info['winner'] == 'A' and info['loser'] == 'B'
+        assert info['outcome'] == 'missed_far_from_traj'
+        assert abs(r - (env.R_WIN + env.R_FAULTY_STRIKE)) < 1e-9
     finally:
         env.close()

@@ -15,19 +15,18 @@ import random
 import numpy as np
 from stable_baselines3 import SAC
 
-# 观测布局与 CompetitiveRallyEnv 一致
-BALL_DIM = 10
-OBS_DIM = 33
+from src.obs_layout import BALL_DIM
 
 
 class SnapshotPolicy:
-    """冻结权重对手: 观测前 10D 经其 vn 归一化后喂 SAC(确定性输出)。
+    """冻结权重对手: 观测按前缀切片后经其 vn 归一化喂 SAC(确定性输出)。
 
-    vn_dim: 该权重训练期的观测维度(4B=10D; 主策略快照=33D)。33D 权重直接
-    归一化整段观测; 10D 权重只取来球块(与 v5_p1_gate.py 处理一致)。
+    vn_dim: 该权重训练期的观测维度(4B=10D; P3 前快照=33D; P3 后=54D),
+    传 None 表示从权重自带的归一化统计推断。观测布局是追加式的, 故旧权重
+    取前缀即可继续使用 —— 与 v5_p1_gate.py 只取来球块的处理同源。
     """
 
-    def __init__(self, model_path: str, vn_path: str, vn_dim: int = BALL_DIM,
+    def __init__(self, model_path: str, vn_path: str, vn_dim=None,
                  name: str = ''):
         self.model_path = model_path
         self.vn_path = vn_path
@@ -62,9 +61,12 @@ class SnapshotPolicy:
     def __call__(self, obs) -> np.ndarray:
         self._ensure_loaded()
         x = np.asarray(obs, dtype=np.float32).reshape(1, -1)
-        assert x.shape[1] == OBS_DIM, f'对手收到非 33D 观测: {x.shape}'
-        if self.vn_dim < OBS_DIM:
-            x = x[:, :self.vn_dim]
+        if self.vn_dim is None:
+            # 权重自带的归一化统计就是其训练期观测维度
+            self.vn_dim = int(np.asarray(self._vn.obs_rms.mean).shape[0])
+        assert x.shape[1] >= self.vn_dim, \
+            f'对手收到 {x.shape[1]}D 观测, 不足其归一化维度 {self.vn_dim}D'
+        x = x[:, :self.vn_dim]
         xn = self._vn.normalize_obs(x)
         action, _ = self._model.predict(xn, deterministic=True)
         return action[0]
@@ -130,7 +132,7 @@ class SnapshotPool:
         for zp in zips:
             vp = zp.replace('.zip', '.vn.pkl')
             if os.path.exists(vp):
-                out.append(SnapshotPolicy(zp, vp, vn_dim=OBS_DIM,
+                out.append(SnapshotPolicy(zp, vp, vn_dim=None,
                                           name=os.path.basename(zp)))
         return out
 

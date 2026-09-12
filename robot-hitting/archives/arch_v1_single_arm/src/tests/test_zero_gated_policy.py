@@ -17,6 +17,7 @@ import torch as th
 from stable_baselines3 import SAC
 from stable_baselines3.common.logger import configure
 from tools.v5_p2_carry_over import carry_over, verify_pointwise
+from src.obs_layout import OBS_DIM
 from src.policies.zero_gated import GateMagnitudeCallback, gate_norms
 
 MODEL_4B = os.path.join(
@@ -67,7 +68,7 @@ def test_state_dict_keys_superset_of_4b(pair):
 
 def test_gate_perturbation_changes_output(pair):
     model4, model = pair
-    x = th.rand(8, 33)
+    x = th.rand(8, OBS_DIM)
     with th.no_grad():
         before = model.policy.actor(x, deterministic=True)
         model.policy.actor.gate.weight.add_(1.0)
@@ -85,7 +86,7 @@ def test_save_load_roundtrip(tmp_path, pair):
     p = str(tmp_path / 'warm.zip')
     model.save(p)
     m2 = SAC.load(p)  # 自定义 policy_class 反序列化路径
-    x = th.rand(16, 33)
+    x = th.rand(16, OBS_DIM)
     with th.no_grad():
         a1 = model.policy.actor(x, deterministic=True)
         a2 = m2.policy.actor(x, deterministic=True)

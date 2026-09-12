@@ -1,15 +1,15 @@
 #!/usr/bin/env python
 # tools/v5_p2_carry_over.py
-"""V5 P2 权重搬运(V5_PLAN §6.2): 4B(SAC 10D) → 零门控 33D 策略。
+"""V5 权重搬运(V5_PLAN §6.2): 4B(SAC 10D) → 零门控 OBS_DIM 维策略。
 
 - 主干权重(latent_pi/mu/log_std/qf*)按 state_dict 同名同形直拷;
 - 新增编码器与门保持构造时零初始化 → 门零时新策略与 4B 逐位一致;
-- 观测统计: 33D VecNormalize 前 10D 继承 4B(用户决议 2026-08-29, 记录于
-  V5_PLAN §6.2), 新增 23D 保持 identity(mean 0 / var 1);
+- 观测统计: 前 BALL_DIM 维继承 4B(用户决议 2026-08-29, 记录于 V5_PLAN §6.2),
+  其余维保持 identity(mean 0 / var 1);
 - 纯 torch 逐点校验(不启动 pybullet), max_diff 写入 manifest。
 
-幂等可复跑: 读 4B → 构造 → 搬运 → 校验 → 落盘 runs/v5_warmstart/。
-用法: .venv311/Scripts/python.exe tools/v5_p2_carry_over.py [--out-dir runs/v5_warmstart]
+幂等可复跑: 读 4B → 构造 → 搬运 → 校验 → 落盘 runs/v5_warmstart_p3/。
+用法: .venv311/Scripts/python.exe tools/v5_p2_carry_over.py [--out-dir runs/v5_warmstart_p3]
 """
 import argparse
 import json
@@ -28,12 +28,13 @@ from stable_baselines3 import SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from src.envs.competitive_rally_env import CompetitiveRallyEnv  # 仅类常量, 不实例化
-from src.policies.zero_gated import ZeroGatedSACPolicy, BALL_DIM, GAP_DIM
+from src.obs_layout import (BALL_DIM, GAP_DIM, LEGACY_DIM, OBS_DIM,
+                            TRAJ_SAMPLE_TIMES)
+from src.policies.zero_gated import ZeroGatedSACPolicy
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_MODEL = os.path.join(_ROOT, 'runs/sac_stage4b_spread/final_model.zip')
 SRC_VECNORM = os.path.join(_ROOT, 'runs/sac_stage4b_spread/vec_normalize.pkl')
-OBS_DIM = 33
 NET_ARCH = [256, 256]
 GAP_NET_ARCH = [128]
 # replay buffer 容量: 热启动后训练侧走 SAC.load, 容量取自本 zip 的超参(训练脚本的
@@ -43,7 +44,7 @@ GAP_NET_ARCH = [128]
 # buffer_size 按 n_envs 均分(实测 300k/4 环境存出 (75000, 4, ...) 共 92.4MB,
 # 1M/2 环境存出 (500000, 2, ...) 共 312MB, 两条都逐字节对上)。
 BUFFER_SIZE = 300_000
-WARMSTART_VERSION = 1
+WARMSTART_VERSION = 2        # 2 = 观测加入轨迹/有效期/残差块(54D)
 
 
 def _git_sha():
@@ -56,7 +57,7 @@ def _git_sha():
 
 
 def make_stub_env():
-    """最小桩 env: 只提供 33D 观测空间与 9D 动作空间(值同 HittingEnvBase), 不起物理。
+    """最小桩 env: 只提供 OBS_DIM 维观测空间与 9D 动作空间(值同 HittingEnvBase), 不起物理。
 
     继承 gymnasium.Env 以通过 SB3 的类型检查; SAC 构造只读 space, 不调用 reset/step。
     """
@@ -114,18 +115,26 @@ def carry_over():
 
 
 def verify_pointwise(model4, model):
-    """门零逐点一致: mean/log_std/deterministic 动作/双 Q 全对比(纯 torch)。"""
+    """门零逐点一致: mean/log_std/deterministic 动作/双 Q 全对比(纯 torch)。
+
+    含一条追加式布局的前缀语义验证: 新增块置零时输出仍须与 4B 逐位一致,
+    这样后续再加观测块也不必重搬主干。
+    """
     new_actor, old_actor = model.policy.actor, model4.policy.actor
     new_critic, old_critic = model.policy.critic, model4.policy.critic
     rng = np.random.default_rng(0)
     low = CompetitiveRallyEnv.OBS_LOW.astype(np.float64)
     high = CompetitiveRallyEnv.OBS_HIGH.astype(np.float64)
     acts = rng.uniform(-1.0, 1.0, size=(4096, 9)).astype(np.float32)
+    legacy_zero = np.concatenate([
+        rng.uniform(low[:LEGACY_DIM], high[:LEGACY_DIM], size=(256, LEGACY_DIM)),
+        np.zeros((256, OBS_DIM - LEGACY_DIM))], axis=1).astype(np.float32)
     inputs = [
-        rng.uniform(low, high, size=(4096, 33)).astype(np.float32),
-        np.zeros((1, 33), dtype=np.float32),
+        rng.uniform(low, high, size=(4096, OBS_DIM)).astype(np.float32),
+        np.zeros((1, OBS_DIM), dtype=np.float32),
         np.expand_dims(low, 0).astype(np.float32),
         np.expand_dims(high, 0).astype(np.float32),
+        legacy_zero,
     ]
     max_diff = 0.0
     with th.no_grad():
@@ -146,7 +155,7 @@ def verify_pointwise(model4, model):
 
 
 def extend_vecnormalize(out_dir):
-    """33D 观测统计: 前 10D 继承 4B 的 running 统计, 新增 23D identity。"""
+    """观测统计: 前 BALL_DIM 维继承 4B 的 running 统计, 其余维保持 identity。"""
     venv = DummyVecEnv([lambda: make_stub_env()])
     vn = VecNormalize(venv, norm_obs=True, norm_reward=False, clip_obs=10.0)
     with open(SRC_VECNORM, 'rb') as f:
@@ -164,7 +173,7 @@ def extend_vecnormalize(out_dir):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out-dir', default=os.path.join('runs', 'v5_warmstart'))
+    ap.add_argument('--out-dir', default=os.path.join('runs', 'v5_warmstart_p3'))
     args = ap.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -178,11 +187,12 @@ def main():
         'src_vecnorm': SRC_VECNORM,
         'obs_dim': OBS_DIM, 'ball_dim': BALL_DIM, 'gap_dim': GAP_DIM,
         'net_arch': NET_ARCH, 'gap_net_arch': GAP_NET_ARCH,
+        'traj_sample_times': list(TRAJ_SAMPLE_TIMES),
         'buffer_size': BUFFER_SIZE,
         'n_carried': len(carried),
         'gate_max_abs': float(gate_max),
         'pointwise_max_diff': float(max_diff),
-        'vn_policy': 'obs[:10] 继承 4B 统计, obs[10:33] identity(用户决议 2026-08-29)',
+        'vn_policy': f'obs[:{BALL_DIM}] 继承 4B 统计, 其余 identity(用户决议 2026-08-29)',
     }
     with open(os.path.join(args.out_dir, 'carry_over_manifest.json'), 'w',
               encoding='utf-8') as f:
