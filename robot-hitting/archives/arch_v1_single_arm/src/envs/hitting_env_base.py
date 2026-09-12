@@ -42,6 +42,7 @@ class HittingEnvBase(gym.Env):
     时序/空间常量单一真相源在类属性; 子类钩子见各 `_xxx` 模板方法。
     与 v3/v4 历史行为的差异点全部收敛为可覆写类常量:
     - `CONTACT_MAX_DIST`: 计划接触点离预测轨迹的容差(v3=0.20, v4=0.12)
+    - `FAR_ABORTS_SWING`: 超容差是否取消挥拍(v3/v4=True; V5=False, 交物理判定)
     - `CLIP_OBS`: 观测是否裁到 `OBS_LOW/HIGH`(v3 不裁, v4 裁)
     - `RANDOMIZE_TARGET`: 是否每拍随机回球目标(v3 固定, v4 随机)
     """
@@ -73,6 +74,12 @@ class HittingEnvBase(gym.Env):
 
     # === 子类差异默认值 ===
     CONTACT_MAX_DIST = 0.12
+    # 计划接触点超容差时是否取消挥拍:
+    #   True  —— 返 'missed_far_from_traj' fault, 球拍不启动(v3/v4 历史行为)
+    #   False —— 容差退为诊断标签, 照常挥向策略要求的点, 成败交拍-球碰撞判定(V5)
+    # 详见 `_swing_once`: 容差同时被用作"时序可信"与"该不该挥"两条判据, 后者是
+    # 阶跃式惩罚(容差内再准无收益、稍偏即恒定判负且无方向信息), 学不出精度。
+    FAR_ABORTS_SWING = True
     CLIP_OBS = False
     RANDOMIZE_TARGET = False
     POST_EPISODE_DWELL_STEPS = 60      # GUI 模式 episode 结束后空转步数(子类可覆写)
@@ -110,6 +117,9 @@ class HittingEnvBase(gym.Env):
         self._hit_happened = False
         self._ball_vel_after_hit = None
         self._last_contact_dist = None   # 最近一次挥拍的击球点到预测轨迹距离
+        self._last_contact_idx = None    # 对应最近点的轨迹索引(排挥拍时序用)
+        self._last_swing_far = False     # 本拍计划接触点是否超容差
+        self._last_swing_hit = False     # 本拍拍面是否真的碰到球
         self._net_cross_vel = None     # 实测过网速度, 兜底 obs[4:7]
         self._net_cross_z = None
         self._handover_analysis = None
@@ -341,7 +351,11 @@ class HittingEnvBase(gym.Env):
         一次挥拍执行(动作解包局部坐标+裁剪 → 预测轨迹找接触步 → IK 三关键位姿 →
         三相挥拍)。返回 ('swung', hit_point_local, swing_velocity_local);
         不可行时返回 ('fault', outcome, hit_point_local, swing_velocity_local)。
+
+        本拍的两个事实另外 stash 供子类使用: `_last_swing_far`(计划接触点是否
+        超容差, 诊断标签)与 `_last_swing_hit`(拍面是否真的碰到球)。
         """
+        self._last_swing_hit = False   # 提前置假: 早退的 fault 分支也必须是"没碰到"
         # 1. 动作解包(局部坐标)+ 裁剪到合法盒
         action = np.asarray(action, dtype=np.float64).reshape(-1)
         hit_point_local = np.clip(action[0:3], self._hit_box_low, self._hit_box_high)
@@ -360,18 +374,28 @@ class HittingEnvBase(gym.Env):
         # 3. 找预测轨迹上离 hit_point 最近的时刻
         contact_step = self._find_contact_step(hit_point,
                                                max_dist=self.CONTACT_MAX_DIST)
+        d_min = self._last_contact_dist
+        self._last_swing_far = d_min is not None and d_min > self.CONTACT_MAX_DIST
         if contact_step is None:
-            if self.verbose and self.predicted_trajectory:
-                traj = np.array(self.predicted_trajectory)
-                d = np.linalg.norm(traj - hit_point, axis=1)
-                i = int(np.argmin(d))
-                print(f"    [fail] far_from_traj d={d[i]:.3f} "
-                      f"want={np.round(hit_point, 3)} "
-                      f"near={np.round(traj[i], 3)} "
-                      f"traj_y=[{traj[:, 1].min():.2f},{traj[:, 1].max():.2f}] "
-                      f"traj_z=[{traj[:, 2].min():.2f},{traj[:, 2].max():.2f}]")
-            return ('fault', "missed_far_from_traj", hit_point_local,
-                    swing_velocity_local)
+            # 超容差(或轨迹为空)。取消挥拍只在 FAR_ABORTS_SWING 时发生:
+            # 容差是"拍子会不会碰到球"的代理, 而真实判据是挥拍期的拍-球碰撞
+            # 检测。代理比物理更悲观 —— 0.12m 偏移配上 15cm 拍面本有相当概率
+            # 擦到, 却在这里被无条件改判成"没挥"; 且容差内再准无收益、容差外
+            # 恒定判负, 回报在阈值上是阶跃, 策略拿不到精度梯度。V5 因此改为
+            # 照常挥向策略要求的点, 用最近点索引排时序, 偏多少就差多少。
+            if self.FAR_ABORTS_SWING or self._last_contact_idx is None:
+                if self.verbose and self.predicted_trajectory:
+                    traj = np.array(self.predicted_trajectory)
+                    d = np.linalg.norm(traj - hit_point, axis=1)
+                    i = int(np.argmin(d))
+                    print(f"    [fail] far_from_traj d={d[i]:.3f} "
+                          f"want={np.round(hit_point, 3)} "
+                          f"near={np.round(traj[i], 3)} "
+                          f"traj_y=[{traj[:, 1].min():.2f},{traj[:, 1].max():.2f}] "
+                          f"traj_z=[{traj[:, 2].min():.2f},{traj[:, 2].max():.2f}]")
+                return ('fault', "missed_far_from_traj", hit_point_local,
+                        swing_velocity_local)
+            contact_step = self._last_contact_idx
 
         half_swing_steps = int(round((self.SWING_DURATION / 2) / self.SIM_TIME_STEP))
         approach_steps = contact_step - half_swing_steps
@@ -424,6 +448,7 @@ class HittingEnvBase(gym.Env):
         self._execute_joint_interp(controller, q_hit, q_post, half_swing_steps,
                                    watch_collision=True, active_agent=agent)
 
+        self._last_swing_hit = bool(self._hit_happened)
         return ('swung', hit_point_local, swing_velocity_local)
 
     def _adjudicate_hit(self, agent):
@@ -440,11 +465,16 @@ class HittingEnvBase(gym.Env):
     def _find_contact_step(self, hit_point, max_dist=None):
         """返回预测轨迹上最接近 hit_point 的点的索引(=步数)。
 
-        无论是否超容差, 最近距离都 stash 到 `_last_contact_dist`, 供子类记录
-        "上一拍偏了多少"的残差通道(V5 观测用); 轨迹为空时置 None。
+        无论是否超容差, 最近距离都 stash 到 `_last_contact_dist`、其索引 stash 到
+        `_last_contact_idx`, 供子类记录"上一拍偏了多少"的残差通道(V5 观测用)与
+        `FAR_ABORTS_SWING=False` 时排挥拍时序; 轨迹为空时两者都置 None。
+
+        返回值仍按容差门控(超容差返 None), 由 `_swing_once` 决定这个 None 是
+        "取消挥拍"还是"仅作诊断、改用最近点索引照常挥"。
         """
         if max_dist is None:
             max_dist = self.CONTACT_MAX_DIST
+        self._last_contact_idx = None
         if not self.predicted_trajectory:
             self._last_contact_dist = None
             return None
@@ -452,6 +482,7 @@ class HittingEnvBase(gym.Env):
         dists = np.linalg.norm(traj - hit_point, axis=1)
         idx = int(np.argmin(dists))
         self._last_contact_dist = float(dists[idx])
+        self._last_contact_idx = idx
         if dists[idx] > max_dist:
             return None
         return idx

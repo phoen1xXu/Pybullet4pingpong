@@ -58,6 +58,9 @@ class CompetitiveRallyEnv(HittingEnvBase):
     MAX_RALLY_STEPS = 30         # 训练方步数上限(truncated)
 
     CONTACT_MAX_DIST = 0.12
+    # 超容差不再取消挥拍: 容差退为诊断标签(仍记 missed_far_from_traj), 球拍照常
+    # 挥向策略要求的点, 碰到与否由拍-球碰撞检测裁决。见基类 `_swing_once`。
+    FAR_ABORTS_SWING = False
     CLIP_OBS = False             # 观测裁剪在自建房观测空间内完成
     RANDOMIZE_TARGET = False     # 主线纯零和: 目标维固定中心常数
 
@@ -95,6 +98,10 @@ class CompetitiveRallyEnv(HittingEnvBase):
         # 对手策略: 可调用 obs->action(冻结权重); P1 验证期由外部脚本注入
         self.opponent_policy = opponent_policy
         self._episode_no = 0
+        # 每 agent 的"上一拍结果"(d_min, 拍面是否碰到球), 跨集保留 —— 复位时机
+        # 见 `_reset_rally_state` 的说明。必须在 super().__init__ 之前建好:
+        # 基类构造会走到 _generate_observation。
+        self._last_contact_residual = {'A': None, 'B': None}
         super().__init__(render_mode=render_mode, verbose=verbose,
                          launch_config=launch_config)
 
@@ -175,7 +182,10 @@ class CompetitiveRallyEnv(HittingEnvBase):
         self._exchange_history = deque(maxlen=self.HISTORY_WINDOW)
         self._pending_entry = None    # 当前在飞球的 {striker, hit, land}
         self._last_pre_strike_residual = {'A': 0.0, 'B': 0.0}
-        self._last_contact_residual = {'A': None, 'B': None}   # 上次挥拍 (d_min, 是否 far)
+        # `_last_contact_residual` 刻意不在这里复位(只在 __init__ 建): 本环境一分
+        # 一集, 而"计划点超容差"这类失败必然终结该集 —— 随 rally 复位会让刚写进去
+        # 的残差在下一拍观测生成前就被清掉, 通道永远读不到拒绝信号。跨集保留后
+        # "上一拍"即上一分的最后一拍, 正是残差通道的设计意图。
         self._last_strike_state = None
         self._last_strike_agent = None
         self._flight_class = None     # 当前在飞球的第一事件类别(S/N/O/L/X)
@@ -470,25 +480,26 @@ class CompetitiveRallyEnv(HittingEnvBase):
         return block
 
     def _contact_residual_block(self, agent):
-        """上一拍挥拍的偏离残差: [d_min/容差(截断), 是否被判 far]。
+        """上一拍挥拍的结果: [偏离量/容差(截断), 拍面是否碰到球]。
 
-        策略唯一关于"上次偏了多少、有没有被拒"的反馈通道; 本回合尚未挥拍时
-        填 -1 / 0。
+        策略唯一关于"上次打得怎么样"的反馈通道; 本回合尚未挥拍时填 -1 / 0。
+        第二维记的是**实际有没有碰到球**, 不是"计划点有没有超容差": 容差取消
+        预先改判后, 超容差本身不再是可观测事件, 碰到/没碰到才是策略要学的区别。
         """
         rec = self._last_contact_residual.get(agent)
         if rec is None:
             return np.array([-1.0, 0.0], dtype=np.float32)
-        d_min, far = rec
+        d_min, contacted = rec
         return np.array([min(d_min / self.CONTACT_MAX_DIST, RESIDUAL_RATIO_CLIP),
-                         1.0 if far else 0.0], dtype=np.float32)
+                         1.0 if contacted else 0.0], dtype=np.float32)
 
     def _record_contact_residual(self, agent, res):
-        """把本次挥拍的最近距离记进残差通道(供该 agent 下一拍观测)。"""
+        """把本次挥拍记进残差通道(供该 agent 下一拍观测, 跨集保留)。"""
         d = getattr(self, '_last_contact_dist', None)
         if d is None:
             return
         self._last_contact_residual[agent] = (
-            float(d), res[0] == 'fault' and res[1] == 'missed_far_from_traj')
+            float(d), bool(getattr(self, '_last_swing_hit', False)))
 
     # ==================================================================
     # Gym API(V5: 训练方 step, 对手回合内部完成)
@@ -597,9 +608,9 @@ class CompetitiveRallyEnv(HittingEnvBase):
         self._record_contact_residual(self.TRAINED_SIDE, res)
         if res[0] == 'fault':
             _, outcome, _, _ = res
-            # 挥拍未启动(远轨迹/来不及/IK 失败)与"挥空"同款: 不立即判负, 交物理
-            # 续裁。对手侧同类失败本就不判分, 两侧语义在此对齐 —— 否则对手没接住
-            # 的分会被判成训练方失分。
+            # 挥拍未启动(来不及/IK 失败, 或轨迹为空)与"挥空"同款: 不立即判负, 交
+            # 物理续裁。对手侧同类失败本就不判分, 两侧语义在此对齐 —— 否则对手
+            # 没接住的分会被判成训练方失分。
             self._step_faulty = True
             self._complete_pending_entry()
             self._wait_point_decided()
@@ -612,14 +623,18 @@ class CompetitiveRallyEnv(HittingEnvBase):
 
         # 训练方合法回球(拍触球且未违例): 等球过网进入对手半台或决分
         if not self._hit_happened:
-            # 挥拍完成但未触球(球未到/错过): 不立即判负——空转物理直到裁判
-            # 裁决(球权回本方二跳才判训练方负, 对手球出台则判对手负);
-            # 'missed' 仅作 outcome 标签用于统计, 胜负由物理结果结算。
+            # 挥拍完成但未触球(球未到/错过, 或计划点偏出容差后照常挥拍仍没碰到):
+            # 不立即判负——空转物理直到裁判裁决(球权回本方二跳才判训练方负, 对手
+            # 球出台则判对手负)。outcome 仅作统计标签, 胜负由物理结果结算; 计划点
+            # 超容差时沿用 missed_far_from_traj 保住既有诊断口径(FAR_ABORTS_SWING
+            # 为假后它不再代表"被拒", 只代表"瞄得偏")。
             self._step_faulty = True
             self._complete_pending_entry()
             self._wait_point_decided()
+            outcome = ('missed_far_from_traj' if self._last_swing_far
+                       else 'missed')
             return self._finalize_point_step(
-                self._point_loser != self.TRAINED_SIDE, 'missed')
+                self._point_loser != self.TRAINED_SIDE, outcome)
         self._step_legal_strikes += 1
         self._capture_flight_row(self.TRAINED_SIDE)
 
@@ -657,6 +672,12 @@ class CompetitiveRallyEnv(HittingEnvBase):
         if res[0] == 'fault':
             self._complete_pending_entry()
             return
+        if not self._last_swing_hit:
+            # 挥了但没碰到球 = 同样没把球打回去, 上一段飞行到此结束, 须入历史
+            # (与训练方 `missed` 支路同款记账)。容差不再预先改判后, 原先走
+            # fault 顺带记账的那些拍现在都落到这条支路, 漏记会让观测的历史块
+            # 丢掉最近一段交换。
+            self._complete_pending_entry()
         self._capture_flight_row(self.OPPONENT_SIDE)
         if not self._point_decided:
             self.current_agent = self.TRAINED_SIDE

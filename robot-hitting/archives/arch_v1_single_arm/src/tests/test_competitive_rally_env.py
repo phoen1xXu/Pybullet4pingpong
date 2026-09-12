@@ -509,7 +509,7 @@ def test_trajectory_block_mirrors_for_opponent():
 
 
 def test_contact_residual_block_roundtrip():
-    """残差通道: 按容差归一记录, 两侧互不串。
+    """残差通道: [偏离量/容差(截断), 拍面是否碰到球], 两侧互不串。
 
     B 侧的初值不假定为哨兵 —— reset 阶段对手就会接发挥拍并被记录。
     """
@@ -519,13 +519,158 @@ def test_contact_residual_block_roundtrip():
         assert list(env._contact_residual_block('A')) == [-1.0, 0.0]
         b_before = list(env._contact_residual_block('B'))
         env._last_contact_dist = 0.06              # = 容差的一半
+        env._last_swing_hit = True
         env._record_contact_residual('A', ('swung', None, None, None))
-        assert np.allclose(env._contact_residual_block('A'), [0.5, 0.0])
+        assert np.allclose(env._contact_residual_block('A'), [0.5, 1.0])
         env._last_contact_dist = 0.24              # = 容差的两倍
-        env._record_contact_residual(
-            'A', ('fault', 'missed_far_from_traj', None, None))
-        assert np.allclose(env._contact_residual_block('A'), [2.0, 1.0])
+        env._last_swing_hit = False
+        env._record_contact_residual('A', ('fault', 'missed_far_from_traj',
+                                           None, None))
+        assert np.allclose(env._contact_residual_block('A'), [2.0, 0.0])
         assert list(env._contact_residual_block('B')) == b_before
+    finally:
+        env.close()
+
+
+def test_contact_residual_survives_episode_reset():
+    """残差跨集保留: 本环境一分一集, 而"瞄偏了"必然终结该集 —— 若随 rally 复位,
+    刚写进去的残差会在下一拍观测生成前被清掉, 通道永远读不到拒绝信号。
+
+    回归: 旧实现把 `_last_contact_residual` 建在 `_reset_rally_state` 里, 实测
+    14 集(含 7 次 far)观测第 52-54 维恒为 [-1, 0], far 旗从未出现过 1。
+    """
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        env._last_contact_dist = 0.24
+        env._last_swing_hit = False
+        env._record_contact_residual('A', ('swung', None, None, None))
+        assert np.allclose(env._contact_residual_block('A'), [2.0, 0.0])
+        env.reset(seed=1)                          # 换一集
+        obs = env._generate_observation('A')
+        assert np.allclose(obs[52:54], [2.0, 0.0]), \
+            '残差被 rally 复位清掉了(跨集反馈通道失效)'
+    finally:
+        env.close()
+
+
+class _FakeController:
+    """只满足 `_swing_once` 调用契约的桩控制器(不碰物理)。"""
+
+    def solve_ik(self, pos, orn):
+        return np.zeros(8, dtype=np.float64)
+
+    def get_joint_states(self):
+        return np.zeros(8, dtype=np.float64), None
+
+
+def _straight_traj(n=100):
+    """只沿 y 变化的直线轨迹: 加 z 偏移不会把 argmin 拽走, 于是"超容差"与
+    "排不下时序"两件事可以分开测。"""
+    return np.stack([np.zeros(n), np.linspace(-1.30, -0.60, n),
+                     np.full(n, 1.05)], axis=1)
+
+
+def _diagonal_traj(n=100):
+    """xy 平面斜向推进的轨迹: 抬高计划点会让"最近点"回落到更早的时刻。"""
+    return np.stack([np.linspace(0.00, 0.10, n),
+                     np.linspace(-0.90, -0.80, n),
+                     np.linspace(1.05, 1.00, n)], axis=1)
+
+
+def _stub(env, loc, idx=80, dz=0.0):
+    """装预测轨迹并打桩 IK/执行, 使 `_swing_once` 只走判定逻辑。
+
+    轨迹全在击球盒内([-1,1]×[-1.8,-0.5]×[0.85,1.5]), 裁剪不参与。
+    返回 (action, 计划接触点索引)。
+    """
+    env.predicted_trajectory = [env._local_to_world('A', p, is_vec=False)
+                                for p in loc]
+    hp = loc[idx].copy()
+    hp[2] += dz
+    action = np.array([hp[0], hp[1], hp[2], 0.0, 1.0, 0.2, 0.0, 4.5, 0.6],
+                      dtype=np.float32)
+    env._get_controller = lambda agent: _FakeController()
+    env._make_target_orientation = lambda *a, **k: np.array([0., 0., 0., 1.])
+    env._execute_joint_interp = lambda *a, **k: None
+    return action, idx
+
+
+def test_far_plan_executes_swing_and_defers_to_physics():
+    """超容差不再取消挥拍: 照常执行并返 'swung', 偏多少就挥多少。
+
+    回归: 旧实现直接返 ('fault','missed_far_from_traj'), 球拍一步不动。容差是
+    "拍子会不会碰到球"的代理, 而真实判据是拍-球碰撞检测 —— 代理比物理更悲观,
+    且容差内再准无收益、容差外恒定判负, 回报在阈值上阶跃, 策略拿不到精度梯度。
+    """
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        action, idx = _stub(env, _straight_traj(), dz=0.30)
+        res = env._swing_once('A', action)
+        assert res[0] == 'swung', f'超容差仍取消了挥拍: {res}'
+        assert env._last_swing_far is True
+        assert env._last_swing_hit is False        # 桩执行不产生碰撞
+        assert env._last_contact_dist > env.CONTACT_MAX_DIST
+        assert env._last_contact_idx == idx, '最近点索引未 stash, 无法排时序'
+    finally:
+        env.close()
+
+
+def test_far_plan_with_past_nearest_point_stays_infeasible():
+    """超容差且最近点已近到排不下半个挥拍时仍判 fault —— 但改判 insufficient_time。
+
+    这是真实物理约束而非容差判罚: 最近点索引就是"球离计划点最近"的时刻, 它若
+    已经过去/来不及, 硬挥只是对着空气抡。该 outcome 与 far 一样只作诊断标签,
+    胜负同样交物理裁决, 不构成新的阶跃判罚。
+    """
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        action, _ = _stub(env, _diagonal_traj(), dz=0.30)
+        res = env._swing_once('A', action)
+        assert res[0] == 'fault' and res[1] == 'missed_insufficient_time', res
+    finally:
+        env.close()
+
+
+def test_far_aborts_swing_knob_preserves_legacy_behaviour():
+    """FAR_ABORTS_SWING=True 时仍是历史行为(v3/v4 及旧 ckpt 的语义保证)。"""
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        action, _ = _stub(env, _straight_traj(), dz=0.30)
+        env.FAR_ABORTS_SWING = True
+        res = env._swing_once('A', action)
+        assert res[0] == 'fault' and res[1] == 'missed_far_from_traj'
+        assert env._last_swing_far is True
+    finally:
+        env.close()
+
+
+def test_far_planned_miss_keeps_diagnostic_label():
+    """瞄偏了且挥了没碰到: outcome 沿用 missed_far_from_traj 诊断标签, 但胜负
+    仍由物理裁决(与挥空同款), 不再预先判负 —— 标签语义已从"被拒"变为"瞄得偏"。
+    """
+    env = _make_env()
+    try:
+        env._episode_no = 1          # B 发球, A 接发
+        env.reset(seed=0)
+        env._swing_once = lambda agent, action: ('swung', None, None)
+        env._hit_happened = False
+        env._last_swing_far = True
+
+        def fake_wait():
+            env._point_decided = True
+            env._point_outcome = 'hit_but_out'
+            env._point_loser = 'B'      # 对手球出界: 物理判训练方胜
+
+        env._wait_point_decided = fake_wait
+        obs, r, term, trunc, info = env.step(np.zeros(9))
+        assert term and not trunc
+        assert info['outcome'] == 'missed_far_from_traj'
+        assert info['winner'] == 'A' and info['loser'] == 'B'
+        assert abs(r - (env.R_WIN + env.R_FAULTY_STRIKE)) < 1e-9
     finally:
         env.close()
 

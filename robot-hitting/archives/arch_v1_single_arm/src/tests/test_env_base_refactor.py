@@ -15,6 +15,7 @@ import pybullet
 from src.envs.hitting_env_base import MirrorTransform
 from src.envs.single_arm_hitting_env import SingleArmHittingEnv
 from src.envs.dual_arm_rally_env import DualArmRallyEnv
+from src.envs.competitive_rally_env import CompetitiveRallyEnv
 
 
 def _degrees_rad(v):
@@ -119,3 +120,7 @@ def test_v3_v4_differ_only_in_knobs():
     assert DualArmRallyEnv.CONTACT_MAX_DIST == 0.12
     assert SingleArmHittingEnv.RANDOMIZE_TARGET is False
     assert DualArmRallyEnv.RANDOMIZE_TARGET is True
+    # 超容差取消挥拍是 v3/v4 的历史行为, 不得被 V5 的改动带跑
+    assert SingleArmHittingEnv.FAR_ABORTS_SWING is True
+    assert DualArmRallyEnv.FAR_ABORTS_SWING is True
+    assert CompetitiveRallyEnv.FAR_ABORTS_SWING is False
