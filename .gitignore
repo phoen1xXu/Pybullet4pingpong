@@ -30,4 +30,8 @@ robot-hitting/ppt_assets/*.pptx
 # LaTeX 编译副产品 / PDF 逐页目检渲染（可再生）
 *.aux
 robot-hitting/docs/ieee_dual/_judge_png/
-robot-hitting/docs/q2_pdf_preview/
+# q*_pdf_preview 由 tools/build_qN_pdf.py --validate 渲染, 随时可重生成
+robot-hitting/docs/q*_pdf_preview/
+
+# 图面审计中间产物（随图重生成, 且单份快照在改图后即过期, 留库会误导读图)
+*.collision-audit.json
