@@ -145,16 +145,21 @@ def test_flight_log_classifies_physically():
 
 
 def test_history_block_fills_after_exchanges():
-    """接发方挥空后发球方的交换进历史块: 数次 reset 中至少一次观测到非空历史。"""
+    """接发方挥空后发球方的交换进历史块: 数次 reset 中至少一次历史非空。
+
+    注: 球权交接判据加入速度方向后(见 test_opponent_whiff_...), 接发方挥空时
+    球继续飞出并在 reset 内由裁判判分, 观测返回全零哨兵; 故此处查交换历史本体,
+    历史分片的编码与界由 test_history_block_within_bounds_for_both_strikers 覆盖。
+    """
     env = _make_env()
     try:
         saw_nonzero = False
         for i in range(3):
-            obs, _ = env.reset(seed=5)
-            if not np.allclose(obs[10:30], 0.0, atol=1e-6):
+            env.reset(seed=5)
+            if len(env._exchange_history) > 0:
                 saw_nonzero = True
                 break
-        assert saw_nonzero, '3 次 reset 内历史块始终全零(发球交换未入账)'
+        assert saw_nonzero, '3 次 reset 内发球方交换始终未入历史(发球交换未入账)'
     finally:
         env.close()
 
@@ -269,9 +274,12 @@ def test_whiff_no_immediate_loss_uses_physical_verdict():
 
     打桩 _swing_once(挥完未触球)与物理续跑裁决, 只验证接线: 胜负来自
     裁判裁决, outcome 标签保留 'missed', 挥空小罚保留。
+    发球方设为 B(A 接发), 使 reset 不进入对手回合 —— 否则接发方挥空会让
+    球飞出并在 reset 内直接判分, 短路掉本测试要验的 step 路径。
     """
     env = _make_env()
     try:
+        env._episode_no = 1          # B 发球, A 接发
         env.reset(seed=0)
         env._swing_once = lambda agent, action: ('swung', None, None)
 
@@ -291,6 +299,7 @@ def test_whiff_no_immediate_loss_uses_physical_verdict():
 
     env = _make_env()
     try:
+        env._episode_no = 1          # B 发球, A 接发
         env.reset(seed=0)
         env._swing_once = lambda agent, action: ('swung', None, None)
 
@@ -352,5 +361,81 @@ def test_env_factory_serializes_and_constructs(monkeypatch):
         assert isinstance(env.env, CompetitiveRallyEnv)
         obs, info = env.reset(seed=3)
         assert obs.shape == (33,)
+    finally:
+        env.close()
+
+
+def test_wait_ball_into_half_requires_inbound_velocity():
+    """球权交接判据必须含速度方向: 正在飞离的球不得交回球权。
+
+    回归: 对手挥拍失败(球未被击回)时球仍在本方半台且正在飞离, 旧判据
+    `pos[1] * sign > 0` 只看位置便立即放行, 训练方拿到过期球权对着飞走的球
+    挥拍, 击球点必然落在预测轨迹之外被判 missed_far_from_traj —— 对手未回击
+    本该判对手负的一分变成己方失分。状态驱动(打桩球状态与物理步), 不依赖真实命中。
+    """
+    env = _make_env()
+    try:
+        env.reset(seed=0)
+        env._hold_ready_all = lambda: None
+        ticks = [0]
+        state = {'pos': np.array([0.0, -1.0, 1.0]),
+                 'vel': np.array([0.0, 3.0, 0.0])}
+        env._get_ball_state = lambda: (state['pos'], state['vel'], None)
+
+        # 球在 A 半台(y<0) 但 vy>0 = 正飞离: 必须继续等, 不得交回球权
+        env._point_decided = False
+        env._sim_step = lambda: ticks.__setitem__(0, ticks[0] + 1)
+        ret = env._wait_ball_into_half('A')
+        assert ticks[0] == env.WAIT_MAX_STEPS, \
+            f'飞离球在第 {ticks[0]} 步被当作已交回球权(应等到超时): ret={ret}'
+        assert env._point_decided and ret is not None
+
+        # 球在 A 半台且 vy<0 = 正飞入: 首步即交回
+        env._point_decided = False
+        ticks[0] = 0
+        state['vel'] = np.array([0.0, -3.0, 0.0])
+        ret = env._wait_ball_into_half('A')
+        assert ret is None and ticks[0] == 1, (ret, ticks[0])
+
+        # 飞离球在等待期间由裁判裁决(球飞抵对方半台二跳等): 返回终局而非球权
+        env._point_decided = False
+        ticks[0] = 0
+        state['vel'] = np.array([0.0, 3.0, 0.0])
+
+        def sim_with_verdict():
+            ticks[0] += 1
+            if ticks[0] >= 3:
+                env._point_decided = True
+                env._point_outcome = 'double_bounce'
+                env._point_loser = 'B'
+
+        env._sim_step = sim_with_verdict
+        assert env._wait_ball_into_half('A') == ('double_bounce', 'B')
+        assert ticks[0] == 3
+    finally:
+        env.close()
+
+
+def test_opponent_whiff_does_not_hand_stale_ball_to_trained_side():
+    """对手挥空后球权不得交回训练方: 球正飞离本方半台时必须等裁判裁决。
+
+    回归: 旧交接判据只看位置符号, A 发球后球仍在 A 半台且正飞离时立即放行,
+    训练方拿到过期观测对着飞走的球挥拍, 必被判 missed_far_from_traj ——
+    对手未接住本该判对手负的一分变成己方失分。修复后 reset 内等到物理裁决
+    (球落对方半台后二跳/落地), 以终局而非过期观测收场。
+    """
+    env = _make_env()          # opponent 为全零动作: 接发必然挥空
+    try:
+        env._episode_no = 0    # A 发球, B 接发
+        env.reset(seed=0)
+        assert env._pending_terminal is not None, \
+            '对手挥空后球权被交回训练方(应等裁判裁决, 以终局收场)'
+        winner, outcome = env._pending_terminal
+        assert winner == env.TRAINED_SIDE, (winner, outcome)
+        assert outcome in ('double_bounce', 'no_return'), outcome
+        obs, r, term, trunc, info = env.step(np.zeros(9))
+        assert term and not trunc
+        assert info['winner'] == 'A' and info['loser'] == 'B'
+        assert r > 0
     finally:
         env.close()

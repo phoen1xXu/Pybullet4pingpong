@@ -482,16 +482,22 @@ class CompetitiveRallyEnv(HittingEnvBase):
                                          rng=self.np_random)
 
     def _wait_ball_into_half(self, agent):
-        """空转到球进入 agent 半台。期间裁判持续裁决; 返回 (outcome, loser) 或 None。
-        仅用于对手回合之后: 对手挥空时球仍在出界飞行, 训练方不能用"过期球"观测。"""
+        """空转到球真正飞入 agent 半台。期间裁判持续裁决; 返回 (outcome, loser) 或 None。
+        仅用于对手回合之后: 对手挥空时球权并未交出, 训练方不能用"过期球"观测。
+
+        判据必须同时含位置与速度方向: 只看位置符号会把"刚被本方击出、仍在本方
+        半台但正在飞离"的球当成已交回球权, 训练方据此挥拍的击球点必然落在
+        预测轨迹之外, 被判 missed_far_from_traj —— 对手未回击本该判对手负的
+        一分变成己方失分。"""
         sign = self._own_side_sign(agent)
         for _ in range(self.WAIT_MAX_STEPS):
             if self._point_decided:
                 return (self._point_outcome, self._point_loser)
             self._hold_ready_all()
             self._sim_step()
-            pos, _, _ = self._get_ball_state()
-            if pos is not None and pos[1] * sign > 0:
+            pos, vel, _ = self._get_ball_state()
+            if (pos is not None and vel is not None
+                    and pos[1] * sign > 0 and vel[1] * sign > 0):
                 return None
         # 超时未入界也未决分: 防御性判击球方失误, 当场落定 _point_decided
         self._decide_point('hit_but_no_land', self._striker)
