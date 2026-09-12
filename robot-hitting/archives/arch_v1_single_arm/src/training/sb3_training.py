@@ -250,8 +250,8 @@ class CheckpointHousekeepingCallback(BaseCallback):
     """checkpoint 家政: 低频落盘 replay buffer + 清理旧 checkpoint。
 
     与 SB3 的 CheckpointCallback 解耦的两点理由:
-    - buffer 序列化的是整个预分配数组, 体积按 buffer_size × n_envs 放大(SAC 300k
-      容量 / 4 环境约 374MB), 与模型 checkpoint 同步落盘会写爆磁盘, 故单独降频;
+    - buffer 序列化的是整个预分配数组(实测 300k 容量约 94MB), 与模型 checkpoint
+      同频落盘会让每次存盘多写两个数量级的数据, 故单独降频;
     - 触发按**绝对** num_timesteps 的"下一个应存步数"计, 而不是 n_calls 取模 ——
       n_calls 在每次 learn() 归零而 num_timesteps 接续旧值, 取模会让续训后周期错位。
     过期的多个周期只补存一次, 不追赶重放。

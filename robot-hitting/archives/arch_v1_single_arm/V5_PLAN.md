@@ -237,7 +237,7 @@ V4(现状)                          V5(目标)
 - 3 种子长训练待用户按机时启动: `train_v5_selfplay.py --name runN --seed N --timesteps 1500000 --n-envs 4`。
   训练开始后本状态行追加谱系链接(`runs/README.md`)。
 - 训练工程补齐断点续训(2026-09-12): 模型 + VecNormalize 每 5 万步落盘, replay buffer 每 15 万步
-  单独落盘(体积大, 与模型 checkpoint 解耦), 只保留最新 3 份; `--resume <run 目录>` 原地续写同一
+  单独落盘(300k 容量实测约 94MB, 与模型 checkpoint 解耦), 只保留最新 3 份; `--resume <run 目录>` 原地续写同一
   目录并载回 buffer 使 critic 不冷启动, 按绝对步数接续计步; 默认由监管父进程包一层, 子进程异常
   退出且未写 `DONE.txt` 时自动带 `--resume` 重启(上限 `--max-restarts`)。启动命令与上一条不变;
   续训血缘追加在 `<run>/resume_history.jsonl`, 不覆盖原 `run_manifest.json`。

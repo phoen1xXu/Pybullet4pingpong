@@ -8,8 +8,8 @@ V5 课程配置、快照池逻辑与断点续训/监管。
   开始训练     —— 从 runs/v5_warmstart 零门控热启动, 开训前跑一次纯评估确认行为
                  与 4B 一致(V5_PLAN §6.2 硬规矩), 再进 learn 循环。
   定期 checkpoint —— 模型 + VecNormalize 每 CHECKPOINT_EVERY 步; replay buffer
-                 按更低频单独落盘(它序列化整个预分配数组, 300k 容量 / 4 环境约
-                 374MB, 与模型同频会写爆磁盘)。只保留最新 --keep-ckpts 份。
+                 按更低频单独落盘(它序列化整个预分配数组, 300k 容量约 94MB, 见
+                 tools/v5_p2_carry_over.py 的容量注)。只保留最新 --keep-ckpts 份。
   断点续训     —— --resume 从 checkpoint 原地续写同一 run 目录: 按"先挂
                  VecNormalize 再 SAC.load"的顺序还原, 载回 replay buffer 使 critic
                  不冷启动, reset_num_timesteps=False 接着旧步数计。默认由监管父进程

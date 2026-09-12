@@ -38,8 +38,10 @@ NET_ARCH = [256, 256]
 GAP_NET_ARCH = [128]
 # replay buffer 容量: 热启动后训练侧走 SAC.load, 容量取自本 zip 的超参(训练脚本的
 # sac_kwargs 在加载路径上不生效), 故必须在此显式定值。对齐 V5_PLAN §8 的 300k;
-# 不传则取 SB3 的 SAC 默认值 100 万, checkpoint 体积会从约 374MB 涨到约 1.25GB
-# (体积 = buffer_size × n_envs × (2×obs + act + 3) × 4B)。
+# 不传则取 SB3 的 SAC 默认值 100 万, checkpoint 体积会从约 94MB 涨到约 312MB。
+# 体积 = 传入 buffer_size × (2×obs + act + 3) × 4B —— 与 n_envs 无关: SB3 内部把
+# buffer_size 按 n_envs 均分(实测 300k/4 环境存出 (75000, 4, ...) 共 92.4MB,
+# 1M/2 环境存出 (500000, 2, ...) 共 312MB, 两条都逐字节对上)。
 BUFFER_SIZE = 300_000
 WARMSTART_VERSION = 1
 
