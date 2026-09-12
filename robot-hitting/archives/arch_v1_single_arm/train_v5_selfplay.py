@@ -30,6 +30,14 @@ import subprocess
 import sys
 from datetime import datetime
 
+# torch 算子线程超额认购防御: 主进程的梯度更新与 n_envs 个 worker 的对手策略推理各起
+# 一个 intra-op 线程池, 默认取物理核数(本机 24), 合计上百条线程抢 24 核。实测单线程化使
+# 步速 13.4 -> 34.5 steps/s(2.6 倍; 正反两种运行顺序各测一次, 同配置复测差 0.9-3.6%)。
+# 必须在 import numpy/torch 之前设置; setdefault 保留命令行显式覆盖。
+# 数据与口径: docs/baselines/2026-09-12_v5_p2_perf.md。
+# V2 线有同款设置(那边是为 torch/OpenBLAS 双 OpenMP 冲突导致的 exit 139)。
+os.environ.setdefault('OMP_NUM_THREADS', '1')
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import numpy as np
