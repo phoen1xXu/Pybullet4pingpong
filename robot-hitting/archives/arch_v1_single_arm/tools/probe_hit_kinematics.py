@@ -9,6 +9,13 @@
               给出可达率、按 y/z 分档的可达表、实测可达子盒。
               **这个读数决定动作盒要不要重画**(死区只剩角落 → 投影即可;
               仍是大片 → 重画盒子)。
+              实测头条(2026-09-12 受控复测, 门控 q[6]): 动作盒按真实分布采样
+              300 组(位置均匀 × 法向盒均匀), 全搜索可达 **94.3%**(283/300);
+              失败点 100% 落在近网带 y > −0.85, 其中 65% 同时 z > 1.30。
+              ⇒ **结论: 不重画动作盒**, 残余走 IK 层投影 + 残差上报。
+              口径与复现: `tools/probe_gate_index_check.py` 第 4 节(本工具自身的
+              `--envelope` 走的是"固定法向 × 点"的叉积口径, 数字不同不可混用)。
+
   --ready     扫关节空间找准备姿态候选(现役 READY_POSE 全零, 其拍面朝侧向,
               且 joint6 落在腕奇异上), 按六项指标筛。
 
@@ -181,9 +188,16 @@ def _rot(q, v):
 
 
 def wrist_margin(q8):
-    """腕部奇异裕度(rad)。复用保真控制器的定义, 避免两处公式漂移。"""
-    from src.fidelity_controller import FidelitySwingController
-    return FidelitySwingController.singularity_margin(None, q8)
+    """腕部奇异裕度(rad): joint6(8 维里的索引 **6**)偏离 0/±π 的最小角距。
+
+    索引必须是 6 不是 5 —— 实测定死(2026-09-12): 只扫 joint6 时 6×6 雅可比最小
+    奇异值在 0 处归零(sigma_min=0.00000), 只扫 joint5 时全程 0.083–0.114 无异常。
+    刻意**不复用** `FidelitySwingController.singularity_margin` —— 那一版读 q[5],
+    差一位(其 docstring 自述 "URDF joint6 ↔ ABB 轴5" 与实现矛盾; 老类与它的测试
+    按用户 2026-09-12 决议保持原样, 新层与探针一律用本函数)。
+    """
+    a = abs(float(q8[6])) % math.pi
+    return min(a, math.pi - a)
 
 
 def normal_to_quat(n_target, u_local=(0.0, 1.0, 0.0), roll=0.0):
@@ -292,8 +306,9 @@ def make_seed_bank(lo, hi, n_extra, seed):
     """IK 种子库: 非奇异撒点(按腕部裕度降序) + 零位兜底。
 
     **顺序是关键**。早先把零位放首位, 结果 441 个 IK 解**全部**落在腕奇异上
-    (joint5≈0, wrist_margin=0°)—— 零位本身就是奇异位形, DLS 从那里出发逃不出
+    (wrist_margin=0°)—— 零位本身就是奇异位形(joint6=0), DLS 从那里出发逃不出
     奇异流形。故先给裕度最大的一批, 零位只在别的种子都不行时才当兜底。
+    (早先此处写作 joint5≈0, 系旧错索引所读; 结论不变, 见 `wrist_margin` 的说明。)
     """
     rng = np.random.default_rng(seed)
     lo6, hi6 = lo[list(ARM)], hi[list(ARM)]
@@ -312,11 +327,13 @@ def make_seed_bank(lo, hi, n_extra, seed):
 
 
 # 滑轨搜索档位: 相对滑轨规则的偏移(m)。
-# 实测(250 点 × 3 法向, 见 tools/probe_hit_kinematics.py --envelope):
-#   只试规则本身        64.3%
-#   规则 ± {0,.3}       83.1%   ← 增益全部来自这里
-#   再加 ±0.6 / 9 档均匀 / 3 个种子   均为 83.1-83.2%, 无增益
+# 实测(150 点 × 3 法向, 门控 = q[6] 正确索引, 见 `wrist_margin` 说明):
+#   只试规则本身        roll=1 53.8%   roll=12 76.4%
+#   规则 ± {0,.3}       roll=1 73.6%   roll=12 88.0%   ← 增益全部来自这里
+#   再加 ±0.6           roll=1 75.3%   roll=12 88.0%   (roll=12 下零增益)
 # 故滑轨是主导变量, 种子是次要变量 —— 先扫滑轨、每个位只用一个种子。
+# 注: 此处早先引的"64.3% → 83.1%"是**错索引门控**下的另一套采样, 不可复用;
+# 上表是 2026-09-12 单次受控复测(150 点 × 3 法向, 同种子同采样)。
 RAIL_OFFSETS = (0.0, 0.3, -0.3)
 
 
@@ -388,10 +405,23 @@ def try_reach_with_roll(cid, body, idx, lo, hi, face, base_y0, p_target,
                         max_rolls=None):
     """在 roll 上搜一圈再落到 try_reach。返回 (ok, diag, roll_rad)。
 
-    为什么必须搜: 最小旋转那个 roll 常常**恰好落在腕奇异上** —— 实测目标
-    (0,-1.75,1.15) 朝前时, roll=0 位置残差 1e-4 却 joint5=0.000(裕度 0°);
-    转到 30/60/90° 分别得到 27/44/56° 的裕度。即"拍面朝向对了"并不代表
-    "构型能用", 两者要一起判。
+    为什么必须搜(收益是实测的, 但**早先写的机制是错的**): 早先这条注释说
+    "最小旋转那个 roll 恰好落在腕奇异上", 引的读数是 joint5=0.000(裕度 0°)。
+    joint5 **不是**奇异轴(见 `wrist_margin`), 用正确索引复测同一目标
+    (0,-1.75,1.15) 正前法向:
+
+        roll=  0   位置残差 1e-4   joint5 裕度  0.0°   joint6 裕度 79.0°
+        roll= 30                   27.0°              86.2°
+        roll= 60                   44.0°              80.8°
+        roll= 90                   54.2°              66.4°
+        roll=180                    0.0°              71.3°
+
+    即 roll=0 处 joint6 裕度 79°, 根本不在奇异上; 真正被 roll 决定的是 joint5,
+    而 joint5 的 0 值不是奇异。**roll 确实是可达性的重要变量, 但机制不是"躲奇异"** ——
+    正确的说法是"roll 决定机械臂用哪一组构型去够同一个拍面朝向, 有些 roll 位
+    根本解不到该朝向"。
+
+    实测增益(150 点 × 3 法向, 门控 q[6], 滑轨 ±0.3): 不搜 roll 73.6% → 搜 12 档 88.0%。
     """
     order = [roll_pref] + [math.radians(d) for d in roll_grid_deg
                            if abs(math.radians(d) - roll_pref) > 1e-9]
@@ -480,7 +510,7 @@ def run_envelope(cid, body, idx, lo, hi, face, red, base_y0, args):
               f'new_ok={ok_new.mean() * 100:5.1f}%  '
               f'old_res p50/p90={np.percentile(res_old, 50):.3f}/'
               f'{np.percentile(res_old, 90):.3f}m  '
-              f'滑轨贴上限={n_fallback}')
+              f'滑轨贴上限={n_rail_clip}')
 
     print(f'\nscan wall-clock = {time.perf_counter() - t0:.1f}s')
 
