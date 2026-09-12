@@ -210,7 +210,8 @@ class HitKinematicsLayer(FidelitySwingController):
     FWD_NOMINAL = 0.55                 # 滑轨规则里拍心与臂基座的水平前伸名义量(m)
     RAIL_OFFSETS = (0.0, 0.3, -0.3)    # 滑轨搜索档位(相对规则值)
     ROLL_GRID_DEG = (0, 90, 180, -90, 30, 60, 120, 150, -30, -60, -120, -150)
-    ACTION_LOW = np.array([-1.0, -1.8, 0.85])     # 动作盒(仅 scan_envelope 用)
+    # 动作盒(agent 局部系, 与 9D 动作同口径)。层内不消费, 供可达性扫描与测试取样。
+    ACTION_LOW = np.array([-1.0, -1.8, 0.85])
     ACTION_HIGH = np.array([1.0, -0.5, 1.50])
 
     # === 验收公差 ===
@@ -264,9 +265,6 @@ class HitKinematicsLayer(FidelitySwingController):
         quat = np.array(st[5], dtype=float)
         rot = np.array(p.getMatrixFromQuaternion(quat)).reshape(3, 3)
         return np.array(st[4], dtype=float), quat, rot
-
-    def fk_paddle_center(self, q8):
-        return self._fk(q8)[0]
 
     def fk_paddle_axes(self, q8):
         """→ (拍心, 拍面法向(黑面), 握柄轴), 全在 agent 局部系。"""
@@ -638,27 +636,3 @@ class HitKinematicsLayer(FidelitySwingController):
             singularity_margin=self.singularity_margin(q_hit8),
             feasible=True, reason=reason,
             n_ik_calls=self._n_ik_calls)
-
-    # ------------------------------------------------------------------
-    # 供探针复用的批量扫描(不另写一份实现)
-    # ------------------------------------------------------------------
-    def scan_envelope(self, points, normals, max_rolls=None):
-        """→ (ok, pos_res, rail) 三个等长数组, 逐 (点 × 法向) 展开。
-
-        探针的 `--envelope` 走这里, 保证"探针量到的可达率"与"层实际会怎么做"
-        是同一份实现 —— 两处各写一遍必然漂移。
-        """
-        n_pt, n_nm = len(points), len(normals)
-        ok = np.zeros((n_pt, n_nm), dtype=bool)
-        res = np.full((n_pt, n_nm), np.nan)
-        rail = np.zeros((n_pt, n_nm, 2))
-        seeds = self.make_seed_bank()
-        for i, pt in enumerate(points):
-            for k, nm in enumerate(normals):
-                got, cand, _roll = self.try_reach_with_roll(
-                    np.asarray(pt, dtype=float),
-                    np.asarray(nm, dtype=float), seeds, max_rolls=max_rolls)
-                ok[i, k] = got
-                res[i, k] = cand[2]
-                rail[i, k] = cand[1]
-        return ok, res, rail
