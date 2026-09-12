@@ -23,7 +23,8 @@
       "Read(//tmp/**)",
       "Bash(PYTHONIOENCODING=utf-8 \"E:/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe\" -m pytest src/tests/ -q --tb=line)",
       "Bash(PYTHONIOENCODING=utf-8 \"E:/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe\" -m pytest src/tests/ -q --tb=short)",
-      "Bash(PYTHONIOENCODING=utf-8 \"E:/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe\" -m pytest src/tests/test_competitive_rally_env.py::test_contact_residual_block_roundtrip -q --tb=long)"
+      "Bash(PYTHONIOENCODING=utf-8 \"E:/2608/Pybullet4pingpong/robot-hitting/.venv311/Scripts/python.exe\" -m pytest src/tests/test_competitive_rally_env.py::test_contact_residual_block_roundtrip -q --tb=long)",
+      "Bash(PYTHONIOENCODING=utf-8 ../../.venv311/Scripts/python.exe tools/probe_hit_kinematics.py --jac-check)"
     ]
   }
 }
