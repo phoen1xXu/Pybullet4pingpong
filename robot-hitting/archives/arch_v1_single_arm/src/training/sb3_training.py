@@ -8,6 +8,7 @@ import os
 import sys
 import json
 import subprocess
+import zipfile
 from collections import Counter, deque
 from datetime import datetime
 
@@ -42,10 +43,12 @@ def _git_sha():
 
 
 def write_run_manifest(log_dir, *, run_name, resume_from=None, resume_vecnorm=None,
-                       total_timesteps=None, n_envs=None, config=None, notes=None):
-    """记录一次训练的血缘: git SHA / 启动脚本 / RESUME 源 / LaunchConfig。
+                       total_timesteps=None, n_envs=None, config=None, notes=None,
+                       seed=None):
+    """记录一次训练的血缘: git SHA / 启动脚本 / RESUME 源 / LaunchConfig / 种子。
 
     供 fresh-clone 复现与审计; 返回 manifest dict(启动打印血缘链用)。
+    seed 供断点续训时校验"续的是同一个 run"(种子变了就不是同一个实验)。
     """
     manifest = {
         'run_name': run_name,
@@ -56,6 +59,7 @@ def write_run_manifest(log_dir, *, run_name, resume_from=None, resume_vecnorm=No
         'resume_vecnorm': resume_vecnorm,
         'total_timesteps': total_timesteps,
         'n_envs': n_envs,
+        'seed': seed,
         'config': _serialize_config(config),
         'notes': notes,
     }
@@ -161,17 +165,163 @@ def resume_sac(model_path, env, log_dir, *, fresh_start=False,
 
 
 # ---------------------------------------------------------------- 回调与保存
-def build_callbacks(log_dir, save_freq_total, n_envs, logger, name_prefix='sac'):
-    """CheckpointCallback(save_vecnormalize=True) + outcome logger。"""
-    return [
+def _ckpt_steps(filename, name_prefix, kind):
+    """从 SB3 checkpoint 文件名解析步数; 不匹配返回 None。
+
+    命名规则(SB3 common/callbacks.py): {prefix}_{kind}{steps}_steps.{ext},
+    kind 为空串即模型 zip, 'vecnormalize' / 'replay_buffer' 为 pkl。
+    """
+    ext = '.zip' if kind == '' else '.pkl'
+    head = f'{name_prefix}_{kind}_' if kind else f'{name_prefix}_'
+    tail = f'_steps{ext}'
+    if not filename.startswith(head) or not filename.endswith(tail):
+        return None
+    mid = filename[len(head):-len(tail)]
+    return int(mid) if mid.isdigit() else None
+
+
+def _is_intact_checkpoint(path):
+    """checkpoint zip 是否完整。
+
+    写盘途中被杀会留下截断的 zip, 若不剔除, 自动续训会反复挑中同一个坏文件、
+    加载失败、再重启, 直到重启上限 —— 恰好在最需要它的场景里失效。
+    """
+    try:
+        return zipfile.is_zipfile(path)
+    except OSError:
+        return False
+
+
+def find_latest_checkpoint(ckpt_dir, name_prefix):
+    """定位可续训的最新 checkpoint 三件套。
+
+    返回 (steps, model_path, vecnorm_path|None, buffer_path|None);
+    目录不存在或无完整 checkpoint 时返回 None。截断的 zip 会被跳过。
+    buffer 按更低频落盘, 故取步数不超过模型 checkpoint 的最新一份。
+    """
+    if not ckpt_dir or not os.path.isdir(ckpt_dir):
+        return None
+    models = [(s, os.path.join(ckpt_dir, fn)) for fn in os.listdir(ckpt_dir)
+              if (s := _ckpt_steps(fn, name_prefix, '')) is not None
+              and _is_intact_checkpoint(os.path.join(ckpt_dir, fn))]
+    if not models:
+        return None
+    steps, model_path = max(models)
+    vn_path = os.path.join(ckpt_dir, f'{name_prefix}_vecnormalize_{steps}_steps.pkl')
+    buffers = [(s, os.path.join(ckpt_dir, fn)) for fn in os.listdir(ckpt_dir)
+               if (s := _ckpt_steps(fn, name_prefix, 'replay_buffer')) is not None
+               and s <= steps]
+    return (steps, model_path,
+            vn_path if os.path.exists(vn_path) else None,
+            max(buffers)[1] if buffers else None)
+
+
+def prune_checkpoints(ckpt_dir, keep, name_prefix):
+    """只保留最新 keep 份 checkpoint, 删除更旧的模型/归一化/buffer 文件。
+
+    返回被删除的文件路径列表。keep 为 None/<=0 或无需清理时返回空列表。
+    """
+    if not ckpt_dir or not keep or keep <= 0 or not os.path.isdir(ckpt_dir):
+        return []
+    models = sorted(((s, fn) for fn in os.listdir(ckpt_dir)
+                     if (s := _ckpt_steps(fn, name_prefix, '')) is not None),
+                    reverse=True)
+    if len(models) <= keep:
+        return []
+    cutoff = models[keep - 1][0]        # 最旧的保留步数
+    removed = []
+    for steps, fn in models[keep:]:
+        for cand in (os.path.join(ckpt_dir, fn),
+                     os.path.join(ckpt_dir,
+                                  f'{name_prefix}_vecnormalize_{steps}_steps.pkl')):
+            if os.path.exists(cand):
+                os.remove(cand)
+                removed.append(cand)
+    for fn in os.listdir(ckpt_dir):
+        steps = _ckpt_steps(fn, name_prefix, 'replay_buffer')
+        if steps is not None and steps < cutoff:
+            cand = os.path.join(ckpt_dir, fn)
+            os.remove(cand)
+            removed.append(cand)
+    return removed
+
+
+class CheckpointHousekeepingCallback(BaseCallback):
+    """checkpoint 家政: 低频落盘 replay buffer + 清理旧 checkpoint。
+
+    与 SB3 的 CheckpointCallback 解耦的两点理由:
+    - buffer 序列化的是整个预分配数组, 体积按 buffer_size × n_envs 放大(SAC 300k
+      容量 / 4 环境约 374MB), 与模型 checkpoint 同步落盘会写爆磁盘, 故单独降频;
+    - 触发按**绝对** num_timesteps 的"下一个应存步数"计, 而不是 n_calls 取模 ——
+      n_calls 在每次 learn() 归零而 num_timesteps 接续旧值, 取模会让续训后周期错位。
+    过期的多个周期只补存一次, 不追赶重放。
+    """
+
+    def __init__(self, save_path, name_prefix, *, save_replay_buffer_every=None,
+                 prune_every=None, keep=None, verbose=0):
+        super().__init__(verbose)
+        self.save_path = save_path
+        self.name_prefix = name_prefix
+        self.buffer_every = save_replay_buffer_every
+        self.prune_every = prune_every
+        self.keep = keep
+        self._next_buffer = None
+        self._next_prune = None
+
+    def _init_callback(self):
+        os.makedirs(self.save_path, exist_ok=True)
+        start = int(self.model.num_timesteps)
+        if self.buffer_every:
+            self._next_buffer = (start // self.buffer_every + 1) * self.buffer_every
+        if self.keep and self.prune_every:
+            self._next_prune = (start // self.prune_every + 1) * self.prune_every
+
+    def _on_step(self):
+        step = int(self.num_timesteps)
+        if self._next_buffer is not None and step >= self._next_buffer:
+            self._next_buffer = (step // self.buffer_every + 1) * self.buffer_every
+            if getattr(self.model, 'replay_buffer', None) is not None:
+                path = os.path.join(
+                    self.save_path,
+                    f'{self.name_prefix}_replay_buffer_{step}_steps.pkl')
+                self.model.save_replay_buffer(path)  # type: ignore[attr-defined]
+                print(f'[ckpt] replay buffer -> {path}')
+        if self._next_prune is not None and step >= self._next_prune:
+            self._next_prune = (step // self.prune_every + 1) * self.prune_every
+            for gone in prune_checkpoints(self.save_path, self.keep,
+                                          self.name_prefix):
+                print(f'[ckpt] pruned {os.path.basename(gone)}')
+        return True
+
+
+def build_callbacks(log_dir, save_freq_total, n_envs, logger, name_prefix='sac',
+                    save_replay_buffer_every=None, keep_checkpoints=None):
+    """CheckpointCallback(save_vecnormalize=True) + outcome logger。
+
+    save_replay_buffer_every: 传入总步数周期时额外按该周期落盘 replay buffer;
+        默认 None = 不存 buffer(SB3 的 save_replay_buffer 会序列化整个预分配
+        数组, 体积不随填充量缩小, 故默认关闭、按需开)。
+    keep_checkpoints: 传入时只保留最新 N 份 checkpoint, 更旧的连同配对文件删除。
+    两者都关时行为与旧版完全一致。
+    """
+    ckpt_dir = os.path.join(log_dir, 'ckpts')
+    callbacks = [
         CheckpointCallback(
             save_freq=max(save_freq_total // n_envs, 1),
-            save_path=os.path.join(log_dir, 'ckpts'),
+            save_path=ckpt_dir,
             name_prefix=name_prefix,
             save_vecnormalize=True,
         ),
         logger,
     ]
+    if save_replay_buffer_every or keep_checkpoints:
+        callbacks.append(CheckpointHousekeepingCallback(
+            ckpt_dir, name_prefix,
+            save_replay_buffer_every=save_replay_buffer_every,
+            prune_every=save_freq_total,
+            keep=keep_checkpoints,
+        ))
+    return callbacks
 
 
 def run_dir(run_name, root='runs'):

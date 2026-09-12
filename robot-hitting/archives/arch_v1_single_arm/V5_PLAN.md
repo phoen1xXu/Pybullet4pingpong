@@ -236,6 +236,14 @@ V4(现状)                          V5(目标)
   (v5_p2_eval 热图改合法落台口径)、reset 走基类 options 契约等次要项。
 - 3 种子长训练待用户按机时启动: `train_v5_selfplay.py --name runN --seed N --timesteps 1500000 --n-envs 4`。
   训练开始后本状态行追加谱系链接(`runs/README.md`)。
+- 训练工程补齐断点续训(2026-09-12): 模型 + VecNormalize 每 5 万步落盘, replay buffer 每 15 万步
+  单独落盘(体积大, 与模型 checkpoint 解耦), 只保留最新 3 份; `--resume <run 目录>` 原地续写同一
+  目录并载回 buffer 使 critic 不冷启动, 按绝对步数接续计步; 默认由监管父进程包一层, 子进程异常
+  退出且未写 `DONE.txt` 时自动带 `--resume` 重启(上限 `--max-restarts`)。启动命令与上一条不变;
+  续训血缘追加在 `<run>/resume_history.jsonl`, 不覆盖原 `run_manifest.json`。
+  附带修一处口径偏差: 热启动权重原先由 `v5_p2_carry_over.py` 未传 `buffer_size` 而取到 SB3 的 SAC
+  默认值 100 万(训练脚本常量的 300k 在 `SAC.load` 路径上不生效), 已显式定值 300k 对齐 §8 并重生成
+  `runs/v5_warmstart/`(逐点校验仍为 0.0)。
 
 ## 11. 风险登记
 

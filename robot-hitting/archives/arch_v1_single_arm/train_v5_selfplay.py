@@ -2,20 +2,38 @@
 """V5 P2 训练: 快照池自对弈 + 零门控热启动(V5_PLAN §6)。
 
 薄启动器: 业务逻辑复用 src/training/sb3_training.py 公共件; 本文件只保留
-V5 课程配置与快照池逻辑。
+V5 课程配置、快照池逻辑与断点续训/监管。
 
-用法:
-  .venv311/Scripts/python.exe train_v5_selfplay.py --name v5smoke --timesteps 2000 --n-envs 1 --single-process
-  .venv311/Scripts/python.exe train_v5_selfplay.py --name run1   # 默认 3 种子同批? 否: 每进程 1 种子, 多跑 3 次
+三条主线:
+  开始训练     —— 从 runs/v5_warmstart 零门控热启动, 开训前跑一次纯评估确认行为
+                 与 4B 一致(V5_PLAN §6.2 硬规矩), 再进 learn 循环。
+  定期 checkpoint —— 模型 + VecNormalize 每 CHECKPOINT_EVERY 步; replay buffer
+                 按更低频单独落盘(它序列化整个预分配数组, 300k 容量 / 4 环境约
+                 374MB, 与模型同频会写爆磁盘)。只保留最新 --keep-ckpts 份。
+  断点续训     —— --resume 从 checkpoint 原地续写同一 run 目录: 按"先挂
+                 VecNormalize 再 SAC.load"的顺序还原, 载回 replay buffer 使 critic
+                 不冷启动, reset_num_timesteps=False 接着旧步数计。默认由监管父进程
+                 包一层, 子进程异常退出且未完成时自动带 --resume 重启。
+
+用法(从 archives/arch_v1_single_arm/ 下, 与 V5_PLAN §10 记录的命令一致):
+  .venv311/Scripts/python.exe train_v5_selfplay.py --name run1 --seed 0 --timesteps 1500000 --n-envs 4
+  .venv311/Scripts/python.exe train_v5_selfplay.py --resume runs/v5_selfplay_20260915_run1
+  .venv311/Scripts/python.exe train_v5_selfplay.py --name smoke --timesteps 400 --n-envs 1 --single-process --no-supervise
+
+3 种子协议 = 上面第一条命令跑三次(每进程 1 个种子), 不是一条命令跑 3 个种子。
 """
 import argparse
 import glob
+import json
 import os
+import subprocess
 import sys
+from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import numpy as np
+from stable_baselines3 import SAC
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv
 
@@ -24,24 +42,33 @@ from src.policies.snapshot_pool import SnapshotPolicy, SnapshotPool, BALL_DIM
 from src.policies.zero_gated import ZeroGatedSACPolicy
 from src.training.launch_config import LaunchConfig
 from src.training.sb3_training import (
-    OutcomeLogger, build_callbacks, make_vec_env, resume_sac, run_dir,
-    save_artifacts, save_replay_buffer, seed_vec_env, setup_vecnormalize,
-    write_run_manifest,
+    OutcomeLogger, _git_sha, build_callbacks, find_latest_checkpoint, make_vec_env,
+    resume_sac, run_dir, save_artifacts, save_replay_buffer, seed_vec_env,
+    setup_vecnormalize, try_load_replay_buffer, write_run_manifest,
 )
 
 WARMSTART_DIR = 'runs/v5_warmstart'
+WARMSTART_MODEL = os.path.join(WARMSTART_DIR, 'warmstart_model.zip')
+WARMSTART_VECNORM = os.path.join(WARMSTART_DIR, 'vec_normalize.pkl')
 MODEL_4B = 'runs/sac_stage4b_spread/final_model.zip'
 VECNORM_4B = 'runs/sac_stage4b_spread/vec_normalize.pkl'
 
+CKPT_PREFIX = 'v5'
 TOTAL_TIMESTEPS = 1_500_000
 N_ENVS = 4
+SEED_DEFAULT = 0
 LEARNING_RATE = 1e-4        # 热启动忌猛(V5_PLAN §8)
+# 仅在从零构造时生效: 热启动走 SAC.load, buffer 容量取自被加载 zip 的超参,
+# 而 runs/v5_warmstart 由 tools/v5_p2_carry_over.py 按本值生成(对齐 V5_PLAN §8)。
 BUFFER_SIZE = 300_000
 BATCH_SIZE = 256
 LEARNING_STARTS = 1_000
 NET_ARCH = [256, 256]
 GAP_NET_ARCH = [128]
 CHECKPOINT_EVERY = 50_000
+BUFFER_CKPT_EVERY = 150_000  # replay buffer 落盘周期(体积大, 与模型 checkpoint 解耦)
+KEEP_CKPTS = 3               # 保留的最新 checkpoint 份数
+MAX_RESTARTS = 5             # 监管自动续训上限
 SNAP_EVAL_EVERY = 50_000     # 快照评估周期(步)
 SNAP_FIRST_CAP = 100_000     # 首个快照的固定步数上限(对 4B 胜率 0.8 或此上限, 先到为准)
 SNAP_MAX = 8                 # 池深上限(V5_PLAN §12.3)
@@ -107,16 +134,20 @@ class SnapshotCallback(BaseCallback):
     无需同步消息), 单进程模式回调保存后直接 refresh 同一对象立即生效。
     评估前把训练侧 VecNormalize 统计同步给评估环境, 保证入池阈值量出的
     胜率落在训练实际输入分布上(评审 §2.3)。
+
+    入池状态以磁盘为准: 快照目录里已有 snap_* 即"首个快照已入池", 续训重启后
+    不必外部传状态; last_eval 由 resume_step 对齐到当前步数, 使下一次评估落在
+    SNAP_EVAL_EVERY 之后(否则续训会立刻触发一次评估)。
     """
 
-    def __init__(self, env, snapshot_dir, pool=None, train_vn=None):
+    def __init__(self, env, snapshot_dir, pool=None, train_vn=None, resume_step=None):
         super().__init__()
         self.env = env
         self.snapshot_dir = snapshot_dir
         self.pool = pool
         self.train_vn = train_vn
-        self.last_eval = -1  # 初始不触发(step 0 差 < SNAP_EVAL_EVERY)
-        self.first_done = False
+        self.first_done = bool(glob.glob(os.path.join(snapshot_dir, 'snap_*.zip')))
+        self.last_eval = -1 if resume_step is None else int(resume_step)
 
     def _on_step(self):
         return True
@@ -178,10 +209,103 @@ class SnapshotCallback(BaseCallback):
                     os.remove(cand)
 
 
-def run_train(seed, name, total_timesteps, n_envs, single_process):
-    from datetime import datetime
-    log_dir = run_dir(f'v5_selfplay_{datetime.now():%Y%m%d}_{name}')
+# ---------------------------------------------------------------- 断点续训参数解析
+def load_manifest(log_dir):
+    path = os.path.join(log_dir, 'run_manifest.json')
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def resolve_resume_target(resume_arg):
+    """把 --resume 的入参解析成 (run_dir, checkpoint zip 路径)。"""
+    path = os.path.abspath(resume_arg)
+    if path.lower().endswith('.zip'):
+        ckpt_dir = os.path.dirname(path)
+        if os.path.basename(ckpt_dir) != 'ckpts':
+            raise SystemExit(f'--resume 的 zip 须位于 <run>/ckpts/ 下: {resume_arg}')
+        return os.path.dirname(ckpt_dir), path
+    found = find_latest_checkpoint(os.path.join(path, 'ckpts'), CKPT_PREFIX)
+    if found is None:
+        raise SystemExit(f'{path}/ckpts 下没有可续训的 checkpoint'
+                         f'(需要 {CKPT_PREFIX}_<步数>_steps.zip)')
+    return path, found[1]
+
+
+def _pick(flag, cli_val, saved, default, *, allow_change):
+    """续训参数取值: 命令行 > 原 manifest > 常量默认。
+
+    原 run 已记录且命令行给了不同的值时, 除 allow_change 外一律报错 —— 种子或
+    环境数变了就不再是同一个实验(且环境数与 replay buffer 数组形状绑定, 变了解
+    析都会失败), 静默接受只会产出不可比的 run。
+    """
+    if cli_val is None:
+        return saved if saved is not None else default
+    if saved is not None and cli_val != saved and not allow_change:
+        raise SystemExit(f'{flag} {cli_val} 与原 run 记录的 {saved} 不一致; '
+                         f'续训须沿用原值(省略该参数即自动沿用)')
+    return cli_val
+
+
+def resolve_run_args(args):
+    """解析成 (log_dir, ckpt|None, seed, total_timesteps, n_envs)。"""
+    if args.resume is None:
+        log_dir = args.run_dir or run_dir(
+            f'v5_selfplay_{datetime.now():%Y%m%d}_{args.name}')
+        return (os.path.abspath(log_dir), None,
+                SEED_DEFAULT if args.seed is None else args.seed,
+                TOTAL_TIMESTEPS if args.timesteps is None else args.timesteps,
+                N_ENVS if args.n_envs is None else args.n_envs)
+
+    log_dir, ckpt = resolve_resume_target(args.resume)
+    log_dir = os.path.abspath(args.run_dir or log_dir)
+    manifest = load_manifest(log_dir)
+    return (
+        log_dir, ckpt,
+        _pick('--seed', args.seed, manifest.get('seed'), SEED_DEFAULT,
+              allow_change=False),
+        _pick('--timesteps', args.timesteps, manifest.get('total_timesteps'),
+              TOTAL_TIMESTEPS, allow_change=True),
+        _pick('--n-envs', args.n_envs, manifest.get('n_envs'), N_ENVS,
+              allow_change=False),
+    )
+
+
+def append_resume_history(log_dir, from_ckpt, num_timesteps, total_timesteps, seed):
+    """续训血缘: append-only, 不覆盖原 run_manifest.json。"""
+    entry = {
+        'timestamp': datetime.now().isoformat(timespec='seconds'),
+        'from_ckpt': os.path.basename(from_ckpt),
+        'num_timesteps': int(num_timesteps),
+        'total_timesteps': int(total_timesteps),
+        'seed': seed,
+        'git_sha': _git_sha(),
+        'argv': sys.argv[1:],
+    }
+    with open(os.path.join(log_dir, 'resume_history.jsonl'), 'a',
+              encoding='utf-8') as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + '\n')
+
+
+def _mark_done(log_dir, model):
+    """写完成标记: 监管父进程据此判定"跑完了"而非"崩了, 该续训"。"""
+    with open(os.path.join(log_dir, 'DONE.txt'), 'w', encoding='utf-8') as f:
+        f.write(f'{datetime.now().isoformat(timespec="seconds")} '
+                f'num_timesteps={model.num_timesteps}\n')
+
+
+# ---------------------------------------------------------------- 训练本体
+def run_train(seed, name, total_timesteps, n_envs, single_process,
+              log_dir=None, resume_ckpt=None, keep_ckpts=KEEP_CKPTS,
+              checkpoint_every=CHECKPOINT_EVERY,
+              buffer_ckpt_every=BUFFER_CKPT_EVERY):
+    log_dir = os.path.abspath(log_dir or
+                              run_dir(f'v5_selfplay_{datetime.now():%Y%m%d}_{name}'))
+    os.makedirs(log_dir, exist_ok=True)
     snapshot_dir = os.path.join(log_dir, 'snapshots')
+    ckpt_dir = os.path.join(log_dir, 'ckpts')
+    resuming = resume_ckpt is not None
 
     # 池以 4B 起步, 自身可调用, 直接注入 env; snapshot_dir 供 worker 轮换点
     # 重扫自发现新快照(多进程模式跨进程同步通道, 评审 §2.2)。
@@ -193,67 +317,189 @@ def run_train(seed, name, total_timesteps, n_envs, single_process):
         [make_env(seed=seed + i, opponent_policy=opponent,
                   launch_config=CFG) for i in range(n_envs)],
         n_envs, single_process=single_process)
-    vec_env = setup_vecnormalize(
-        vec_env, resume_vecnorm=os.path.join(WARMSTART_DIR, 'vec_normalize.pkl'))
+
+    if resuming:
+        done_marker = os.path.join(log_dir, 'DONE.txt')
+        if os.path.exists(done_marker):      # 重开时不留下"已完成"的假标记
+            os.remove(done_marker)
+        found = find_latest_checkpoint(ckpt_dir, CKPT_PREFIX)
+        if found is None:
+            raise SystemExit(f'{ckpt_dir} 下没有可续训的 checkpoint')
+        steps, _, vn_path, buf_path = found
+        if vn_path is None:
+            # 缺配对归一化会让观测统计静默归零, 属于数据完整性事故, 不做降级。
+            raise SystemExit(f'{ckpt_dir} 缺少步数 {steps} 配对的 vecnormalize pkl')
+        vec_env = setup_vecnormalize(vec_env, resume_vecnorm=vn_path)
+    else:
+        vec_env = setup_vecnormalize(vec_env, resume_vecnorm=WARMSTART_VECNORM)
     vn = vec_env
 
     import torch as th
     th.manual_seed(seed)
     np.random.seed(seed)
 
-    model, reset_ts = resume_sac(
-        os.path.join(WARMSTART_DIR, 'warmstart_model.zip'), vn, log_dir,
-        reset_timesteps=True, policy_class=ZeroGatedSACPolicy,
-        sac_kwargs=SAC_KWARGS)
-    write_run_manifest(
-        log_dir, run_name=os.path.basename(log_dir),
-        resume_from=os.path.join(WARMSTART_DIR, 'warmstart_model.zip'),
-        resume_vecnorm=os.path.join(WARMSTART_DIR, 'vec_normalize.pkl'),
-        total_timesteps=total_timesteps, n_envs=n_envs, config=CFG,
-        notes=f'policy=ZeroGatedSACPolicy seed={seed} '
-              f'warmstart={WARMSTART_DIR} snapshot_pool=on')
+    if resuming:
+        print(f'[train] resuming from checkpoint {resume_ckpt}')
+        model = SAC.load(resume_ckpt, env=vn, tensorboard_log=log_dir,
+                         custom_objects={'policy_class': ZeroGatedSACPolicy})
+        start_step = int(model.num_timesteps)
+        print(f'[train] 载入 checkpoint 步数 num_timesteps={start_step}')
+        try_load_replay_buffer(model, buf_path)
+        append_resume_history(log_dir, resume_ckpt, start_step, total_timesteps,
+                              seed)
+        # SB3 在 reset_num_timesteps=False 时把入参当增量(_setup_learn 里
+        # `total_timesteps += self.num_timesteps`), 故续训传剩余步数,
+        # 换算回绝对目标 = 原 manifest 的 total_timesteps。
+        remaining = total_timesteps - start_step
+        if remaining <= 0:
+            print(f'[train] 已达目标步数({start_step} >= {total_timesteps}), 无需续训')
+            _mark_done(log_dir, model)
+            return log_dir
+    else:
+        model, _ = resume_sac(
+            WARMSTART_MODEL, vn, log_dir, reset_timesteps=True,
+            policy_class=ZeroGatedSACPolicy, sac_kwargs=SAC_KWARGS)
+        remaining = total_timesteps   # reset_num_timesteps=True → 入参即绝对目标
+        write_run_manifest(
+            log_dir, run_name=os.path.basename(log_dir),
+            resume_from=WARMSTART_MODEL, resume_vecnorm=WARMSTART_VECNORM,
+            total_timesteps=total_timesteps, n_envs=n_envs, config=CFG,
+            seed=seed,
+            notes=f'policy=ZeroGatedSACPolicy seed={seed} '
+                  f'warmstart={WARMSTART_DIR} snapshot_pool=on')
 
-    # ---------- 开训前纯评估: 确认热启动行为与 4B 一致(V5_PLAN §6.2 硬规矩) ----------
+    # 评估环境: 快照入池回调与(全新开训时的)热启动门禁共用。
+    # 续训时取 checkpoint 的配对统计, 免得日志里出现一行"从热启动权重加载"的误导。
     eval_env = DummyVecEnv([make_env(seed=999, opponent_policy=opponent,
                                      launch_config=CFG)])
     eval_env = setup_vecnormalize(
-        eval_env, resume_vecnorm=os.path.join(WARMSTART_DIR, 'vec_normalize.pkl'))
+        eval_env, resume_vecnorm=vn_path if resuming else WARMSTART_VECNORM)
     eval_env.training = False  # 评估期冻结观测统计, 不污染对照
-    results = eval_vs_opponents(model, eval_env,
-                                discover_snapshots(snapshot_dir),
-                                n_eps=30, seed=1234)
-    for name_, wr, rally in results:
-        print(f'pre-train eval vs {name_}: winrate={wr:.3f} rally={rally:.2f}')
-    if results[0][0] == '4B':
-        r4b = results[0][2]
-        print(f'[gateB-reference] 4B self-play rally_mean=1.53; '
-              f'warmstart vs 4B rally_mean={r4b:.2f}')
 
-    callbacks = build_callbacks(log_dir, CHECKPOINT_EVERY, n_envs,
-                                OutcomeLogger(), name_prefix='v5')
-    callbacks.append(SnapshotCallback(eval_env, snapshot_dir, pool=opp_pool,
-                                      train_vn=vn))
+    if not resuming:
+        # ---------- 开训前纯评估: 确认热启动行为与 4B 一致(V5_PLAN §6.2 硬规矩) ----------
+        results = eval_vs_opponents(model, eval_env,
+                                    discover_snapshots(snapshot_dir),
+                                    n_eps=30, seed=1234)
+        for name_, wr, rally in results:
+            print(f'pre-train eval vs {name_}: winrate={wr:.3f} rally={rally:.2f}')
+        if results[0][0] == '4B':
+            r4b = results[0][2]
+            print(f'[gateB-reference] 4B self-play rally_mean=1.53; '
+                  f'warmstart vs 4B rally_mean={r4b:.2f}')
 
-    print(f'[train] v5 selfplay start: {os.path.basename(log_dir)} '
-          f'seed={seed} pool={[p.name for p in discover_snapshots(snapshot_dir)]}')
-    model.learn(total_timesteps=total_timesteps, callback=callbacks,
-                reset_num_timesteps=True, log_interval=4)
+    callbacks = build_callbacks(
+        log_dir, checkpoint_every, n_envs, OutcomeLogger(), name_prefix=CKPT_PREFIX,
+        save_replay_buffer_every=buffer_ckpt_every, keep_checkpoints=keep_ckpts)
+    callbacks.append(SnapshotCallback(
+        eval_env, snapshot_dir, pool=opp_pool, train_vn=vn,
+        resume_step=int(model.num_timesteps) if resuming else None))
+
+    print(f'[train] v5 selfplay {"resume" if resuming else "start"}: '
+          f'{os.path.basename(log_dir)} seed={seed} '
+          f'pool={[p.name for p in discover_snapshots(snapshot_dir)]}')
+    if resuming:
+        print(f'[train] 目标 {total_timesteps} 步, 本次还需 {remaining} 步')
+    model.learn(total_timesteps=remaining, callback=callbacks,
+                reset_num_timesteps=not resuming, log_interval=4)
     save_artifacts(model, vn, log_dir)
     save_replay_buffer(model, log_dir)
+    _mark_done(log_dir, model)
     print(f'TRAIN_DONE {log_dir}')
+    return log_dir
+
+
+# ---------------------------------------------------------------- 监管父进程
+def _set_resume_flag(child_args, ckpt):
+    if '--resume' in child_args:
+        child_args[child_args.index('--resume') + 1] = ckpt
+    else:
+        child_args += ['--resume', ckpt]
+
+
+def supervise(child_args, log_dir, max_restarts=MAX_RESTARTS):
+    """拉起子进程训练; 异常退出且未完成时按最新 checkpoint 自动续训。
+
+    语义对齐 train_ppo_supervised.py: 目录不换(TensorBoard 曲线与快照池连续),
+    子进程写 DONE.txt 即完成; 监管自身收到 Ctrl-C 则停止重启并留档。
+    """
+    ckpt_dir = os.path.join(log_dir, 'ckpts')
+    restarts = 0
+    while True:
+        try:
+            code = subprocess.call(child_args)
+        except KeyboardInterrupt:
+            print('\n[supervise] 收到 Ctrl-C, 停止自动续训; '
+                  f'checkpoint 保留在 {ckpt_dir}, 可手动 --resume')
+            return 130
+        if code == 0 and os.path.exists(os.path.join(log_dir, 'DONE.txt')):
+            print(f'[supervise] 训练完成: {log_dir}')
+            return 0
+        found = find_latest_checkpoint(ckpt_dir, CKPT_PREFIX)
+        if found is None:
+            print(f'[supervise] 子进程退出码 {code} 且没有可用 checkpoint, '
+                  f'无法自动续训; 停止。')
+            return code or 1
+        if restarts >= max_restarts:
+            print(f'[supervise] 子进程连续异常退出, 已达重启上限 {max_restarts}; '
+                  f'停止。最新 checkpoint: {found[1]}')
+            return code or 1
+        restarts += 1
+        print(f'[supervise] 子进程退出码 {code}, 自动续训 '
+              f'(第 {restarts}/{max_restarts} 次) 自 {os.path.basename(found[1])}')
+        _set_resume_flag(child_args, found[1])
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description='V5 快照池自对弈训练(默认带监管父进程自动续训)')
     ap.add_argument('--name', default='run1')
-    ap.add_argument('--seed', type=int, default=0)
-    ap.add_argument('--timesteps', type=int, default=TOTAL_TIMESTEPS)
-    ap.add_argument('--n-envs', type=int, default=N_ENVS)
+    ap.add_argument('--seed', type=int, default=None,
+                    help='省略则全新开训用 0、续训沿用原 run 的种子')
+    ap.add_argument('--timesteps', type=int, default=None,
+                    help='总步数(绝对目标); 续训省略则沿用原 run')
+    ap.add_argument('--n-envs', type=int, default=None,
+                    help='省略则全新开训用 %d、续训沿用原 run' % N_ENVS)
+    ap.add_argument('--resume', default=None,
+                    help='续训: run 目录或 <run>/ckpts/*.zip')
     ap.add_argument('--single-process', action='store_true',
                     help='DummyVecEnv(冒烟/调试用)')
+    ap.add_argument('--no-supervise', action='store_true',
+                    help='不开监管父进程, 本进程直接训练')
+    ap.add_argument('--max-restarts', type=int, default=MAX_RESTARTS,
+                    help='监管自动续训次数上限')
+    ap.add_argument('--keep-ckpts', type=int, default=KEEP_CKPTS,
+                    help='保留的最新 checkpoint 份数(更旧的连同配对文件删除)')
+    ap.add_argument('--checkpoint-every', type=int, default=CHECKPOINT_EVERY,
+                    help='模型+归一化的 checkpoint 周期(步); 冒烟时可调小')
+    ap.add_argument('--buffer-ckpt-every', type=int, default=BUFFER_CKPT_EVERY,
+                    help='replay buffer 落盘周期(步); 冒烟时可调小')
+    ap.add_argument('--run-dir', default=None, help=argparse.SUPPRESS)
+    ap.add_argument('--_child', action='store_true', help=argparse.SUPPRESS)
     args = ap.parse_args()
-    run_train(args.seed, args.name, args.timesteps, args.n_envs,
-              args.single_process)
+
+    log_dir, ckpt, seed, total_timesteps, n_envs = resolve_run_args(args)
+
+    if args._child or args.no_supervise:
+        run_train(seed, args.name, total_timesteps, n_envs, args.single_process,
+                  log_dir=log_dir, resume_ckpt=ckpt, keep_ckpts=args.keep_ckpts,
+                  checkpoint_every=args.checkpoint_every,
+                  buffer_ckpt_every=args.buffer_ckpt_every)
+        return
+
+    child_args = [sys.executable, os.path.abspath(__file__), '--_child',
+                  '--run-dir', log_dir, '--name', args.name,
+                  '--seed', str(seed), '--timesteps', str(total_timesteps),
+                  '--n-envs', str(n_envs), '--keep-ckpts', str(args.keep_ckpts),
+                  '--checkpoint-every', str(args.checkpoint_every),
+                  '--buffer-ckpt-every', str(args.buffer_ckpt_every)]
+    if args.single_process:
+        child_args.append('--single-process')
+    if ckpt:
+        child_args += ['--resume', ckpt]
+    print(f'[supervise] run_dir={log_dir} seed={seed} '
+          f'timesteps={total_timesteps} n_envs={n_envs}')
+    sys.exit(supervise(child_args, log_dir, args.max_restarts))
 
 
 if __name__ == '__main__':

@@ -36,6 +36,11 @@ SRC_VECNORM = os.path.join(_ROOT, 'runs/sac_stage4b_spread/vec_normalize.pkl')
 OBS_DIM = 33
 NET_ARCH = [256, 256]
 GAP_NET_ARCH = [128]
+# replay buffer 容量: 热启动后训练侧走 SAC.load, 容量取自本 zip 的超参(训练脚本的
+# sac_kwargs 在加载路径上不生效), 故必须在此显式定值。对齐 V5_PLAN §8 的 300k;
+# 不传则取 SB3 的 SAC 默认值 100 万, checkpoint 体积会从约 374MB 涨到约 1.25GB
+# (体积 = buffer_size × n_envs × (2×obs + act + 3) × 4B)。
+BUFFER_SIZE = 300_000
 WARMSTART_VERSION = 1
 
 
@@ -81,8 +86,9 @@ def make_stub_env():
 def carry_over():
     """构造零门控策略并直拷 4B 主干权重; 返回 (model, max_diff)。"""
     stub = make_stub_env()
-    model = SAC(ZeroGatedSACPolicy, env=stub, policy_kwargs=dict(
-        net_arch=NET_ARCH, ball_dim=BALL_DIM, gap_net_arch=GAP_NET_ARCH))
+    model = SAC(ZeroGatedSACPolicy, env=stub, buffer_size=BUFFER_SIZE,
+                policy_kwargs=dict(
+                    net_arch=NET_ARCH, ball_dim=BALL_DIM, gap_net_arch=GAP_NET_ARCH))
     model4 = SAC.load(SRC_MODEL)  # 10D 老模型, 无需 env/物理
 
     sd4 = model4.policy.state_dict()
@@ -170,6 +176,7 @@ def main():
         'src_vecnorm': SRC_VECNORM,
         'obs_dim': OBS_DIM, 'ball_dim': BALL_DIM, 'gap_dim': GAP_DIM,
         'net_arch': NET_ARCH, 'gap_net_arch': GAP_NET_ARCH,
+        'buffer_size': BUFFER_SIZE,
         'n_carried': len(carried),
         'gate_max_abs': float(gate_max),
         'pointwise_max_diff': float(max_diff),
