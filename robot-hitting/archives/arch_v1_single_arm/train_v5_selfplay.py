@@ -55,6 +55,7 @@ from src.policies.snapshot_pool import SnapshotPolicy, SnapshotPool, BALL_DIM
 from src.policies.zero_gated import GateMagnitudeCallback, ZeroGatedSACPolicy
 from src.training.launch_config import LaunchConfig
 from src.training.sb3_training import (
+    ActorWarmupCallback,
     OutcomeLogger, _git_sha, build_callbacks, find_latest_checkpoint, make_vec_env,
     resume_sac, run_dir, save_artifacts, save_interrupt_checkpoint,
     save_replay_buffer, seed_vec_env,
@@ -89,6 +90,11 @@ SNAP_FIRST_CAP = 100_000     # 首个快照的固定步数上限(对 4B 胜率 0
 SNAP_MAX = 8                 # 池深上限(V5_PLAN §12.3)
 SNAP_EVAL_EPS = 20           # 入池评估每对手集数
 FIRST_SNAP_WINRATE = 0.8
+# actor 预热: 前 FREEZE_STEPS 步冻结策略网(只训 critic), 再用 RAMP_STEPS 步线性放开。
+# 0 = 关闭(行为与无预热完全一致)。诊断目的: 热启动 actor 一上来就追一个还没收敛的
+# Q, 冻结期把 critic_loss 降到多少, 决定"放开后还会不会退化"这件事值不值得继续。
+FREEZE_STEPS = 0
+RAMP_STEPS = 0
 
 CFG = LaunchConfig(
     serve_x_range=(-0.48 * 1.526, 0.48 * 1.526),
@@ -329,6 +335,20 @@ def resolve_run_args(args):
     )
 
 
+def resolve_warmup(args, log_dir):
+    """actor 预热排期: 命令行 > 原 run 的 manifest > 常量默认。
+
+    续训时省略这两个参数会退回"无预热" —— 那等于在续训瞬间把刚冻上的策略又放开,
+    正是这个开关要防的事, 所以必须从 manifest 继承而不是取常量默认。
+    """
+    saved = load_manifest(log_dir).get('actor_warmup') or {}
+    freeze = (saved.get('freeze', FREEZE_STEPS) if args.freeze_steps is None
+              else args.freeze_steps)
+    ramp = (saved.get('ramp', RAMP_STEPS) if args.ramp_steps is None
+            else args.ramp_steps)
+    return int(freeze), int(ramp)
+
+
 def append_resume_history(log_dir, from_ckpt, num_timesteps, total_timesteps, seed):
     """续训血缘: append-only, 不覆盖原 run_manifest.json。"""
     entry = {
@@ -356,7 +376,8 @@ def _mark_done(log_dir, model):
 def run_train(seed, name, total_timesteps, n_envs, single_process,
               log_dir=None, resume_ckpt=None, keep_ckpts=KEEP_CKPTS,
               checkpoint_every=CHECKPOINT_EVERY,
-              buffer_ckpt_every=BUFFER_CKPT_EVERY):
+              buffer_ckpt_every=BUFFER_CKPT_EVERY,
+              freeze_steps=FREEZE_STEPS, ramp_steps=RAMP_STEPS):
     # log_dir 恒由 resolve_run_args 传入; 这处回退走同一条护栏, 免得绕过同名目录检查
     log_dir = os.path.abspath(log_dir or _fresh_run_dir(name))
     os.makedirs(log_dir, exist_ok=True)
@@ -423,7 +444,8 @@ def run_train(seed, name, total_timesteps, n_envs, single_process,
             total_timesteps=total_timesteps, n_envs=n_envs, config=CFG,
             seed=seed,
             notes=f'policy=ZeroGatedSACPolicy seed={seed} '
-                  f'warmstart={WARMSTART_DIR} snapshot_pool=on')
+                  f'warmstart={WARMSTART_DIR} snapshot_pool=on',
+            actor_warmup={'freeze': freeze_steps, 'ramp': ramp_steps})
 
     # 评估环境: 快照入池回调与(全新开训时的)热启动门禁共用。
     # 续训时取 checkpoint 的配对统计, 免得日志里出现一行"从热启动权重加载"的误导。
@@ -449,6 +471,9 @@ def run_train(seed, name, total_timesteps, n_envs, single_process,
         log_dir, checkpoint_every, n_envs, OutcomeLogger(), name_prefix=CKPT_PREFIX,
         save_replay_buffer_every=buffer_ckpt_every, keep_checkpoints=keep_ckpts)
     callbacks.append(GateMagnitudeCallback())
+    if freeze_steps > 0:
+        callbacks.append(ActorWarmupCallback(freeze_steps, ramp_steps))
+        print(f'[train] actor 预热: 冻结 {freeze_steps} 步 + 放开 {ramp_steps} 步')
     callbacks.append(SnapshotCallback(
         eval_env, snapshot_dir, pool=opp_pool, train_vn=vn,
         resume_step=int(model.num_timesteps) if resuming else None))
@@ -552,17 +577,25 @@ def main():
                     help='模型+归一化的 checkpoint 周期(步); 冒烟时可调小')
     ap.add_argument('--buffer-ckpt-every', type=int, default=BUFFER_CKPT_EVERY,
                     help='replay buffer 落盘周期(步); 冒烟时可调小')
+    ap.add_argument('--freeze-steps', type=int, default=None,
+                    help='actor 预热: 前 N 步冻结策略网只训 critic(默认 0=关闭; '
+                         '续训省略则沿用原 run 记录的排期)')
+    ap.add_argument('--ramp-steps', type=int, default=None,
+                    help='冻结结束后用 N 步把 actor 学习率线性放回满值'
+                         '(默认 0=立刻放开; 续训省略则沿用原 run 记录的排期)')
     ap.add_argument('--run-dir', default=None, help=argparse.SUPPRESS)
     ap.add_argument('--_child', action='store_true', help=argparse.SUPPRESS)
     args = ap.parse_args()
 
     log_dir, ckpt, seed, total_timesteps, n_envs = resolve_run_args(args)
+    freeze_steps, ramp_steps = resolve_warmup(args, log_dir)
 
     if args._child or args.no_supervise:
         run_train(seed, args.name, total_timesteps, n_envs, args.single_process,
                   log_dir=log_dir, resume_ckpt=ckpt, keep_ckpts=args.keep_ckpts,
                   checkpoint_every=args.checkpoint_every,
-                  buffer_ckpt_every=args.buffer_ckpt_every)
+                  buffer_ckpt_every=args.buffer_ckpt_every,
+                  freeze_steps=freeze_steps, ramp_steps=ramp_steps)
         return
 
     child_args = [sys.executable, os.path.abspath(__file__), '--_child',
@@ -570,7 +603,9 @@ def main():
                   '--seed', str(seed), '--timesteps', str(total_timesteps),
                   '--n-envs', str(n_envs), '--keep-ckpts', str(args.keep_ckpts),
                   '--checkpoint-every', str(args.checkpoint_every),
-                  '--buffer-ckpt-every', str(args.buffer_ckpt_every)]
+                  '--buffer-ckpt-every', str(args.buffer_ckpt_every),
+                  '--freeze-steps', str(freeze_steps),
+                  '--ramp-steps', str(ramp_steps)]
     if args.single_process:
         child_args.append('--single-process')
     if ckpt:

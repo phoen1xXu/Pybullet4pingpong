@@ -572,3 +572,23 @@ def test_resolve_resume_target_accepts_run_name(tmp_path, monkeypatch):
     log_dir, ckpt = resolve_resume_target('s1')
     assert os.path.basename(log_dir) == 'v5_selfplay_20260915_s1'
     assert os.path.basename(ckpt) == 'v5_50000_steps.zip'
+
+
+def test_warmup_schedule_inherited_on_resume(tmp_path):
+    """续训省略 --freeze-steps 时从原 run 的 manifest 继承, 而不是取常量默认 0。
+
+    回归隐患: 若退回 0, 续训的第一个梯度步就把刚冻住的 actor 放开, 且没有任何
+    提示 —— 20k 的预热对照会在续训那一刻静默变成普通训练。
+    """
+    from train_v5_selfplay import resolve_warmup
+    (tmp_path / 'run_manifest.json').write_text(
+        json.dumps({'actor_warmup': {'freeze': 5000, 'ramp': 5000}}),
+        encoding='utf-8')
+
+    omitted = SimpleNamespace(freeze_steps=None, ramp_steps=None)
+    assert resolve_warmup(omitted, str(tmp_path)) == (5000, 5000)
+    # 显式给值可覆盖(想提前放开时用)
+    override = SimpleNamespace(freeze_steps=0, ramp_steps=0)
+    assert resolve_warmup(override, str(tmp_path)) == (0, 0)
+    # 没有 manifest(全新开训/老 run)退回常量默认
+    assert resolve_warmup(omitted, str(tmp_path / 'nope')) == (0, 0)

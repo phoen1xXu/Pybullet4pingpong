@@ -14,6 +14,7 @@ from datetime import datetime
 
 import numpy as np
 from stable_baselines3 import SAC
+from stable_baselines3.common.base_class import BaseAlgorithm
 from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
@@ -44,11 +45,13 @@ def _git_sha():
 
 def write_run_manifest(log_dir, *, run_name, resume_from=None, resume_vecnorm=None,
                        total_timesteps=None, n_envs=None, config=None, notes=None,
-                       seed=None):
+                       seed=None, actor_warmup=None):
     """记录一次训练的血缘: git SHA / 启动脚本 / RESUME 源 / LaunchConfig / 种子。
 
     供 fresh-clone 复现与审计; 返回 manifest dict(启动打印血缘链用)。
     seed 供断点续训时校验"续的是同一个 run"(种子变了就不是同一个实验)。
+    actor_warmup 记 {'freeze': 步数, 'ramp': 步数} —— 续训省略这两个参数时必须
+    从这里继承, 否则预热会静默失效。
     """
     manifest = {
         'run_name': run_name,
@@ -61,6 +64,7 @@ def write_run_manifest(log_dir, *, run_name, resume_from=None, resume_vecnorm=No
         'n_envs': n_envs,
         'seed': seed,
         'config': _serialize_config(config),
+        'actor_warmup': actor_warmup,
         'notes': notes,
     }
     with open(os.path.join(log_dir, 'run_manifest.json'), 'w', encoding='utf-8') as f:
@@ -318,6 +322,66 @@ class CheckpointHousekeepingCallback(BaseCallback):
                                           self.name_prefix):
                 print(f'[ckpt] pruned {os.path.basename(gone)}')
         return True
+
+
+def _update_learning_rate_with_actor_warmup(self, optimizers):
+    """actor 预热钩子: 原学习率更新之后, 只给 actor 与熵系数乘预热系数。
+
+    必须是模块级函数, 且预热参数只从实例上的普通数值属性读。SB3 的 `save()` 是
+    `data = self.__dict__.copy()` 之后把整个字典交给 cloudpickle, 任何挂在模型
+    实例上的闭包/绑定方法都会把 callback、logger 乃至日志后端的线程锁一并拖进
+    序列化 —— 存 checkpoint 时报 "cannot pickle '_thread.lock' object"。
+    装在类上就没有这个问题: 实例 `__dict__` 里只有两个 int。
+
+    未设 `_actor_warmup_freeze` 的模型(如对手快照池)走原路径, 完全不受影响。
+    """
+    BaseAlgorithm._update_learning_rate(self, optimizers)
+    freeze = getattr(self, '_actor_warmup_freeze', 0)
+    if not freeze:
+        return
+    ramp = getattr(self, '_actor_warmup_ramp', 0)
+    step = self.num_timesteps
+    factor = (0.0 if step < freeze
+              else 1.0 if ramp <= 0
+              else min(1.0, (step - freeze) / ramp))
+    for group in self.actor.optimizer.param_groups:
+        group['lr'] *= factor
+    if self.ent_coef_optimizer is not None:
+        for group in self.ent_coef_optimizer.param_groups:
+            group['lr'] *= factor
+    self.logger.record('train/actor_lr_factor', factor)
+
+
+class ActorWarmupCallback(BaseCallback):
+    """两段式 actor 预热: 先冻结策略网, 再线性放开到满学习率。
+
+    动机: 热启动策略一上来就在追一个还不值得信的 Q。s0 退化那次 critic_loss
+    开局 3.66e4、一万步后仍有 83 —— actor 在这个窗口里被一个错得离谱的 Q 推着
+    走。冻住 actor 让 critic 先在同一份数据分布上收敛, 再按斜坡放开。
+
+    挂钩点必须是 `_update_learning_rate` 而不是 param_group: SB3 的
+    `SAC.train()` 每次入口都用 lr_schedule 覆写**所有**优化器的 param_group,
+    回调里直接改会在下一次 train() 被抹掉。钩子本体见模块级函数
+    `_update_learning_rate_with_actor_warmup`(装在类上, 原因见其 docstring)。
+
+    步数口径是模型绝对步数(`num_timesteps`), 因此续训天然接得上。
+    """
+
+    def __init__(self, freeze_steps, ramp_steps=0, verbose=0):
+        super().__init__(verbose)
+        self.freeze_steps = int(freeze_steps)
+        self.ramp_steps = int(ramp_steps)
+
+    def _on_step(self):
+        return True
+
+    def _init_callback(self):
+        """装钩子(SB3 在 learn() 的 _setup_learn 里调它, 早于任何梯度步)。"""
+        model = self.model
+        model._actor_warmup_freeze = self.freeze_steps
+        model._actor_warmup_ramp = self.ramp_steps
+        if SAC._update_learning_rate is not _update_learning_rate_with_actor_warmup:
+            SAC._update_learning_rate = _update_learning_rate_with_actor_warmup
 
 
 def build_callbacks(log_dir, save_freq_total, n_envs, logger, name_prefix='sac',
