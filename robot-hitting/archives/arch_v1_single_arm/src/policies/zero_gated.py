@@ -16,6 +16,7 @@ import torch as th
 from gymnasium import spaces
 from torch import nn
 
+from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.policies import ContinuousCritic
 from stable_baselines3.common.preprocessing import get_action_dim
 from stable_baselines3.common.torch_layers import (
@@ -201,3 +202,47 @@ class ZeroGatedSACPolicy(SACPolicy):
         data = super()._get_constructor_parameters()
         data.update(dict(ball_dim=self.ball_dim, gap_net_arch=self.gap_net_arch))
         return data
+
+
+# 三个在线门控网: (网络, 门参数路径, 门所汇入的主干层路径)。
+# 判读口径(此处是单一真相源, 供消融读表):
+#   w_norm 从 0 起步 —— 长期贴零说明新增路径从未启用, 此时"记忆无用"的结论
+#   是优化失败而非科学结论; w_rel = w_norm / 主干层范数, 给出与继承主干同尺度的
+#   相对幅值, 训练起点为 0 且无上界。
+_GATED_LAYERS = {
+    'actor': ('actor.gate', 'actor.latent_pi.2'),
+    'qf0': ('critic.qf0.gate', 'critic.qf0.2'),
+    'qf1': ('critic.qf1.gate', 'critic.qf1.2'),
+}
+
+
+def gate_norms(policy) -> Dict[str, Tuple[float, float, float]]:
+    """三个在线门的 (权重范数, 偏置范数, 相对主干层范数)。
+
+    路径不存在时直接 KeyError —— 结构变了要响, 不能静默少记几条曲线。
+    不含 critic_target: 它是 critic 的 polyak 副本, 同向但滞后, 记录无增量信息。
+    """
+    sd = policy.state_dict()
+    out = {}
+    for name, (gate_path, base_path) in _GATED_LAYERS.items():
+        w = float(sd[f'{gate_path}.weight'].detach().norm())
+        b = float(sd[f'{gate_path}.bias'].detach().norm())
+        base = float(sd[f'{base_path}.weight'].detach().norm())
+        out[name] = (w, b, w / base if base > 0.0 else float('nan'))
+    return out
+
+
+class GateMagnitudeCallback(BaseCallback):
+    """把三个门控网的幅值写进 TensorBoard, 每个 env step 一条。
+
+    不间隔记录: SB3 的 logger 每次 dump 后清空 name_to_value, 隔步记的键会在
+    两次 dump 之间缺席, 曲线上留缺口。门参数量级小(每网约 36k), 三个范数的
+    开销相对物理仿真可忽略。
+    """
+
+    def _on_step(self) -> bool:
+        for name, (w, b, rel) in gate_norms(self.model.policy).items():
+            self.logger.record(f'gate/{name}/w_norm', w)
+            self.logger.record(f'gate/{name}/b_norm', b)
+            self.logger.record(f'gate/{name}/w_rel', rel)
+        return True

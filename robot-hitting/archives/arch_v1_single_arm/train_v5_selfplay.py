@@ -39,7 +39,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from src.envs.competitive_rally_env import make_env
 from src.policies.snapshot_pool import SnapshotPolicy, SnapshotPool, BALL_DIM
-from src.policies.zero_gated import ZeroGatedSACPolicy
+from src.policies.zero_gated import GateMagnitudeCallback, ZeroGatedSACPolicy
 from src.training.launch_config import LaunchConfig
 from src.training.sb3_training import (
     OutcomeLogger, _git_sha, build_callbacks, find_latest_checkpoint, make_vec_env,
@@ -391,6 +391,7 @@ def run_train(seed, name, total_timesteps, n_envs, single_process,
     callbacks = build_callbacks(
         log_dir, checkpoint_every, n_envs, OutcomeLogger(), name_prefix=CKPT_PREFIX,
         save_replay_buffer_every=buffer_ckpt_every, keep_checkpoints=keep_ckpts)
+    callbacks.append(GateMagnitudeCallback())
     callbacks.append(SnapshotCallback(
         eval_env, snapshot_dir, pool=opp_pool, train_vn=vn,
         resume_step=int(model.num_timesteps) if resuming else None))

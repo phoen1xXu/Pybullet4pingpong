@@ -1,7 +1,8 @@
 """V5 零门控策略单元测试(V5_PLAN §6.2)。纯 torch, 不启动 pybullet。
 
 覆盖: 门零时与 4B 逐点一致(真实 4B 权重对照)、门扰动后行为分离、state_dict
-键完备(4B 键全部可搬运)、SAC save/load 往返(自定义 policy_class 反序列化路径)。
+键完备(4B 键全部可搬运)、SAC save/load 往返(自定义 policy_class 反序列化路径)、
+门幅监控指标(gate_norms 与 GateMagnitudeCallback 的键与起点值)。
 运行: archives 根下 `../../.venv311/Scripts/python.exe -m pytest src/tests/test_zero_gated_policy.py -q`
 """
 import os
@@ -14,7 +15,9 @@ import pytest
 import torch as th
 
 from stable_baselines3 import SAC
+from stable_baselines3.common.logger import configure
 from tools.v5_p2_carry_over import carry_over, verify_pointwise
+from src.policies.zero_gated import GateMagnitudeCallback, gate_norms
 
 MODEL_4B = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
@@ -99,3 +102,47 @@ def test_actor_architecture_shapes(pair):
     c = model.policy.critic
     assert c.qf0[0].in_features == 19  # 4B 同构: obs10 + act9
     assert c.qf0.gap_encoder[0].out_features == 128
+
+
+def test_gate_metrics_start_at_zero(pair):
+    """搬运后门全零: 三条曲线起点必须都是 0, 这是消融读表的基线。"""
+    _model4, model = pair
+    norms = gate_norms(model.policy)
+    assert set(norms) == {'actor', 'qf0', 'qf1'}
+    for name, (w, b, rel) in norms.items():
+        assert w == 0.0, name
+        assert b == 0.0, name
+        assert rel == 0.0, name
+
+
+def test_gate_metrics_track_weight_change(pair):
+    """门一动, 范数与相对幅值同步离开零点。"""
+    _model4, model = pair
+    g = model.policy.actor.gate
+    try:
+        with th.no_grad():
+            g.weight.add_(0.01)
+            g.bias.add_(0.02)
+        w, b, rel = gate_norms(model.policy)['actor']
+    finally:
+        with th.no_grad():
+            g.weight.zero_()
+            g.bias.zero_()
+    assert w > 0.0 and b > 0.0
+    assert rel > 0.0
+    # 复原后回到基线, 不污染其他用例
+    assert gate_norms(model.policy)['actor'] == (0.0, 0.0, 0.0)
+
+
+def test_gate_callback_records_all_nine_keys(tmp_path, pair):
+    _model4, model = pair
+    # carry_over 构造的模型没有 logger(SB3 仅在给 tensorboard_log 时建),
+    # 训练路径由 learn() 建; 此处装一个 CSV logger 走同一条 record 通路。
+    model.set_logger(configure(str(tmp_path), ['csv']))
+    cb = GateMagnitudeCallback()
+    cb.init_callback(model)
+    assert cb._on_step() is True
+    for net in ('actor', 'qf0', 'qf1'):
+        for metric in ('w_norm', 'b_norm', 'w_rel'):
+            assert f'gate/{net}/{metric}' in model.logger.name_to_value
+    assert set(model.logger.name_to_value.values()) == {0.0}  # 门零起点
