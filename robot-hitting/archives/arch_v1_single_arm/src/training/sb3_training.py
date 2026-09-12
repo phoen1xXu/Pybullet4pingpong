@@ -246,6 +246,32 @@ def prune_checkpoints(ckpt_dir, keep, name_prefix):
     return removed
 
 
+def save_interrupt_checkpoint(model, vec_env, ckpt_dir, name_prefix):
+    """中断即时存档: 按当前真实步数落一份, 与周期 checkpoint 同构。
+
+    周期 checkpoint 只落在 save_freq 的整数倍上, 被 Ctrl-C / 异常打断时最多回退
+    一整个周期(默认 50k 步)。这里在异常路径上补写当前步数的一份, 命名沿用
+    {prefix}_{steps}_steps.zip 规则, 于是定位/清理/续训全部无需特判就能挑中它:
+    find_latest_checkpoint 按步数取最大, 中断点即续训点。
+
+    落盘顺序是先归一化后模型(与 CheckpointCallback 一致): 模型 zip 是"提交点",
+    它有完整性校验而 pkl 没有。反过来写的话, 中途失败会留下一个没有配对统计的
+    模型, 续训挑中它反而比挑中旧的完好 checkpoint 更糟。
+
+    自身失败只告警不上抛: 调用点正在处理原始异常, 覆盖它会让根因更难查。
+    """
+    steps = int(model.num_timesteps)
+    try:
+        vec_env.save(os.path.join(
+            ckpt_dir, f'{name_prefix}_vecnormalize_{steps}_steps.pkl'))
+        model.save(os.path.join(ckpt_dir, f'{name_prefix}_{steps}_steps'))
+    except Exception as exc:
+        print(f'[ckpt] 中断存档失败({exc!r}); 已有 checkpoint 不受影响')
+        return False
+    print(f'[ckpt] 中断存档 -> {ckpt_dir}/{name_prefix}_{steps}_steps.zip')
+    return True
+
+
 class CheckpointHousekeepingCallback(BaseCallback):
     """checkpoint 家政: 低频落盘 replay buffer + 清理旧 checkpoint。
 

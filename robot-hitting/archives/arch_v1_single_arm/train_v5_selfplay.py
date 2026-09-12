@@ -10,6 +10,8 @@ V5 课程配置、快照池逻辑与断点续训/监管。
   定期 checkpoint —— 模型 + VecNormalize 每 CHECKPOINT_EVERY 步; replay buffer
                  按更低频单独落盘(它序列化整个预分配数组, 300k 容量约 94MB, 见
                  tools/v5_p2_carry_over.py 的容量注)。只保留最新 --keep-ckpts 份。
+                 被 Ctrl-C / 异常打断时另补一份当前步数的存档, 于是续训不必回退
+                 到上一个周期边界(见 sb3_training.save_interrupt_checkpoint)。
   断点续训     —— --resume 从 checkpoint 原地续写同一 run 目录: 按"先挂
                  VecNormalize 再 SAC.load"的顺序还原, 载回 replay buffer 使 critic
                  不冷启动, reset_num_timesteps=False 接着旧步数计。默认由监管父进程
@@ -54,7 +56,8 @@ from src.policies.zero_gated import GateMagnitudeCallback, ZeroGatedSACPolicy
 from src.training.launch_config import LaunchConfig
 from src.training.sb3_training import (
     OutcomeLogger, _git_sha, build_callbacks, find_latest_checkpoint, make_vec_env,
-    resume_sac, run_dir, save_artifacts, save_replay_buffer, seed_vec_env,
+    resume_sac, run_dir, save_artifacts, save_interrupt_checkpoint,
+    save_replay_buffer, seed_vec_env,
     setup_vecnormalize, try_load_replay_buffer, write_run_manifest,
 )
 
@@ -80,6 +83,7 @@ CHECKPOINT_EVERY = 50_000
 BUFFER_CKPT_EVERY = 150_000  # replay buffer 落盘周期(体积大, 与模型 checkpoint 解耦)
 KEEP_CKPTS = 3               # 保留的最新 checkpoint 份数
 MAX_RESTARTS = 5             # 监管自动续训上限
+CHILD_GRACE = 120            # Ctrl-C 后等子进程写中断存档的秒数
 SNAP_EVAL_EVERY = 50_000     # 快照评估周期(步)
 SNAP_FIRST_CAP = 100_000     # 首个快照的固定步数上限(对 4B 胜率 0.8 或此上限, 先到为准)
 SNAP_MAX = 8                 # 池深上限(V5_PLAN §12.3)
@@ -454,8 +458,13 @@ def run_train(seed, name, total_timesteps, n_envs, single_process,
           f'pool={[p.name for p in discover_snapshots(snapshot_dir)]}')
     if resuming:
         print(f'[train] 目标 {total_timesteps} 步, 本次还需 {remaining} 步')
-    model.learn(total_timesteps=remaining, callback=callbacks,
-                reset_num_timesteps=not resuming, log_interval=4)
+    try:
+        model.learn(total_timesteps=remaining, callback=callbacks,
+                    reset_num_timesteps=not resuming, log_interval=4)
+    except BaseException:
+        # 中断(Ctrl-C/异常)时补一份当前步数的存档: 否则只能回退到上一个周期边界
+        save_interrupt_checkpoint(model, vn, ckpt_dir, CKPT_PREFIX)
+        raise
     save_artifacts(model, vn, log_dir)
     save_replay_buffer(model, log_dir)
     _mark_done(log_dir, model)
@@ -471,20 +480,32 @@ def _set_resume_flag(child_args, ckpt):
         child_args += ['--resume', ckpt]
 
 
-def supervise(child_args, log_dir, max_restarts=MAX_RESTARTS):
+def supervise(child_args, log_dir, max_restarts=MAX_RESTARTS,
+              child_grace=CHILD_GRACE):
     """拉起子进程训练; 异常退出且未完成时按最新 checkpoint 自动续训。
 
     语义对齐 train_ppo_supervised.py: 目录不换(TensorBoard 曲线与快照池连续),
     子进程写 DONE.txt 即完成; 监管自身收到 Ctrl-C 则停止重启并留档。
+
+    Ctrl-C 是发给整个控制台的, 子进程同时收到并开始写中断存档, 所以这里收到信号
+    后要再用带超时的 wait 等它落盘, 而不是立刻退出 —— 父进程先走会把子进程撇下
+    (被上层进程树清理时连带杀掉)。超时才强杀, 免得写盘卡死把父进程也拖住。
     """
     ckpt_dir = os.path.join(log_dir, 'ckpts')
     restarts = 0
     while True:
+        proc = subprocess.Popen(child_args)
         try:
-            code = subprocess.call(child_args)
+            code = proc.wait()
         except KeyboardInterrupt:
-            print('\n[supervise] 收到 Ctrl-C, 停止自动续训; '
-                  f'checkpoint 保留在 {ckpt_dir}, 可手动 --resume')
+            print(f'\n[supervise] 收到 Ctrl-C, 停止自动续训; '
+                  f'等待子进程写中断存档(至多 {child_grace}s)...')
+            try:
+                proc.wait(timeout=child_grace)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                print('[supervise] 子进程超时未退出, 已强制结束')
+            print(f'[supervise] checkpoint 保留在 {ckpt_dir}, 可手动 --resume')
             return 130
         if code == 0 and os.path.exists(os.path.join(log_dir, 'DONE.txt')):
             print(f'[supervise] 训练完成: {log_dir}')

@@ -8,6 +8,7 @@
 """
 import json
 import os
+import subprocess
 import sys
 import zipfile
 from types import SimpleNamespace
@@ -146,6 +147,65 @@ def test_prune_checkpoints_noop_below_keep(tmp_path):
     assert st.prune_checkpoints(str(ckpts), keep=3, name_prefix='v5') == []
     assert st.prune_checkpoints(str(ckpts), keep=None, name_prefix='v5') == []
     assert st.prune_checkpoints(str(tmp_path / 'nope'), keep=1, name_prefix='v5') == []
+
+
+# ---------------------------------------------------------------- 中断即时存档
+def _fake_model_save(path):
+    """照 SB3 的 model.save 补 .zip 后缀, 并写一个能通过完整性校验的 zip。"""
+    with zipfile.ZipFile(path + '.zip', 'w') as z:
+        z.writestr('data', '{}')
+
+
+def test_save_interrupt_checkpoint_lands_on_latest_step(tmp_path):
+    """按当前真实步数命名, 于是 find_latest_checkpoint 直接挑中它 —— 断点即续训点。
+
+    周期 checkpoint 只落在 save_freq 整数倍上, 没有这份时被打断最多回退 50k 步。
+    """
+    ckpts = tmp_path / 'ckpts'
+    ckpts.mkdir()
+    _make_ckpt(str(ckpts), 50_000)                 # 上一个周期边界
+    model = SimpleNamespace(num_timesteps=68_432, save=_fake_model_save)
+    vn = SimpleNamespace(save=_touch)
+
+    assert st.save_interrupt_checkpoint(model, vn, str(ckpts), 'v5') is True
+    steps, model_path, vn_path, _ = st.find_latest_checkpoint(str(ckpts), 'v5')
+    assert steps == 68_432
+    assert os.path.basename(model_path) == 'v5_68432_steps.zip'
+    assert os.path.basename(vn_path) == 'v5_vecnormalize_68432_steps.pkl'
+
+
+def test_save_interrupt_checkpoint_never_masks_original_error(tmp_path):
+    """写盘失败只告警不上抛: 调用点正在处理原始异常, 覆盖它会让根因更难查。"""
+    ckpts = tmp_path / 'ckpts'
+    ckpts.mkdir()
+
+    def boom(path):
+        raise OSError('disk full')
+
+    model = SimpleNamespace(num_timesteps=1234, save=boom)
+    assert st.save_interrupt_checkpoint(
+        model, SimpleNamespace(save=_touch), str(ckpts), 'v5') is False
+
+
+def test_save_interrupt_checkpoint_normalizes_before_model(tmp_path):
+    """模型最后落盘: 中途失败最坏留下无人认领的 pkl, 不会留下缺配对统计的模型 zip。
+
+    后者会被 --resume 挑中, 而缺配对归一化是直接 SystemExit 的硬失败 —— 比回退到
+    旧的完好 checkpoint 更糟。
+    """
+    ckpts = tmp_path / 'ckpts'
+    ckpts.mkdir()
+    _make_ckpt(str(ckpts), 50_000)
+
+    def boom(path):
+        raise OSError('disk full')
+
+    model = SimpleNamespace(num_timesteps=68_000, save=boom)
+    assert st.save_interrupt_checkpoint(
+        model, SimpleNamespace(save=_touch), str(ckpts), 'v5') is False
+    steps, _, vn_path, _ = st.find_latest_checkpoint(str(ckpts), 'v5')
+    assert steps == 50_000                         # 仍指向完好那份
+    assert vn_path is not None
 
 
 # ---------------------------------------------------------------- 低频 buffer 回调
@@ -313,27 +373,49 @@ def test_snapshot_callback_infers_state_from_disk(tmp_path):
 
 
 # ---------------------------------------------------------------- 监管循环
-def _sub(monkeypatch, log_dir, codes, done_at=None):
-    """替掉 subprocess.call: 按 codes 依次返回退出码, done_at 那一次写 DONE.txt。"""
+def _sub(monkeypatch, log_dir, codes, done_at=None, interrupt_at=None,
+         hang_at=None):
+    """替掉 subprocess.Popen: 按 codes 依次返回退出码。
+
+    done_at 那一次写 DONE.txt; interrupt_at 那一次的首次 wait() 抛
+    KeyboardInterrupt(父进程收到 Ctrl-C); hang_at 那一次的带超时 wait() 抛
+    TimeoutExpired(子进程卡住不退出)。events 记录 wait/kill 的调用次序与超时值。
+    """
     import train_v5_selfplay as tvs
 
     calls = []
+    events = []
 
-    def fake_call(argv):
-        calls.append(list(argv))
-        i = len(calls) - 1
-        if done_at is not None and i == done_at:
-            _touch(str(log_dir / 'DONE.txt'))
-        return codes[min(i, len(codes) - 1)]
+    class _FakePopen:
+        def __init__(self, argv, *a, **kw):
+            calls.append(list(argv))
+            self._i = len(calls) - 1
+            self._code = codes[min(self._i, len(codes) - 1)]
+            self._waits = 0
+            if done_at is not None and self._i == done_at:
+                _touch(str(log_dir / 'DONE.txt'))
 
-    monkeypatch.setattr(tvs, 'subprocess', SimpleNamespace(call=fake_call))
-    return tvs, calls
+        def wait(self, timeout=None):
+            self._waits += 1
+            events.append(('wait', self._i, timeout))
+            if self._i == interrupt_at and self._waits == 1:
+                raise KeyboardInterrupt
+            if self._i == hang_at and timeout is not None:
+                raise subprocess.TimeoutExpired(cmd='child', timeout=timeout)
+            return self._code
+
+        def kill(self):
+            events.append(('kill', self._i))
+
+    monkeypatch.setattr(tvs, 'subprocess', SimpleNamespace(
+        Popen=_FakePopen, TimeoutExpired=subprocess.TimeoutExpired))
+    return tvs, calls, events
 
 
 def test_supervise_stops_when_child_completes(tmp_path, monkeypatch):
     log_dir = tmp_path / 'run'
     (log_dir / 'ckpts').mkdir(parents=True)
-    tvs, calls = _sub(monkeypatch, log_dir, [0], done_at=0)
+    tvs, calls, _ = _sub(monkeypatch, log_dir, [0], done_at=0)
     assert tvs.supervise(['child'], str(log_dir), max_restarts=3) == 0
     assert len(calls) == 1
 
@@ -344,7 +426,7 @@ def test_supervise_restarts_with_latest_checkpoint(tmp_path, monkeypatch):
     ckpts.mkdir(parents=True)
     _make_ckpt(str(ckpts), 200)
     _make_ckpt(str(ckpts), 400)          # 崩溃后应从这里续, 不是从 200
-    tvs, calls = _sub(monkeypatch, log_dir, [1, 0], done_at=1)
+    tvs, calls, _ = _sub(monkeypatch, log_dir, [1, 0], done_at=1)
 
     assert tvs.supervise(['child'], str(log_dir), max_restarts=3) == 0
     assert len(calls) == 2
@@ -359,7 +441,7 @@ def test_supervise_replaces_existing_resume_flag(tmp_path, monkeypatch):
     ckpts = log_dir / 'ckpts'
     ckpts.mkdir(parents=True)
     _make_ckpt(str(ckpts), 400)
-    tvs, calls = _sub(monkeypatch, log_dir, [1, 0], done_at=1)
+    tvs, calls, _ = _sub(monkeypatch, log_dir, [1, 0], done_at=1)
 
     tvs.supervise(['child', '--resume', 'stale.zip'], str(log_dir), max_restarts=3)
     assert calls[1].count('--resume') == 1
@@ -369,7 +451,7 @@ def test_supervise_replaces_existing_resume_flag(tmp_path, monkeypatch):
 def test_supervise_gives_up_without_checkpoint(tmp_path, monkeypatch):
     log_dir = tmp_path / 'run'
     (log_dir / 'ckpts').mkdir(parents=True)
-    tvs, calls = _sub(monkeypatch, log_dir, [1])
+    tvs, calls, _ = _sub(monkeypatch, log_dir, [1])
     assert tvs.supervise(['child'], str(log_dir), max_restarts=3) != 0
     assert len(calls) == 1                # 没有 checkpoint 就不重启
 
@@ -379,9 +461,38 @@ def test_supervise_respects_max_restarts(tmp_path, monkeypatch):
     ckpts = log_dir / 'ckpts'
     ckpts.mkdir(parents=True)
     _make_ckpt(str(ckpts), 200)
-    tvs, calls = _sub(monkeypatch, log_dir, [1])   # 永远崩溃, 永不写 DONE
+    tvs, calls, _ = _sub(monkeypatch, log_dir, [1])   # 永远崩溃, 永不写 DONE
     assert tvs.supervise(['child'], str(log_dir), max_restarts=2) != 0
     assert len(calls) == 3                # 首次 + 2 次重启
+
+
+def test_supervise_waits_for_child_checkpoint_on_interrupt(tmp_path, monkeypatch):
+    """Ctrl-C 后父进程要等子进程写完中断存档再退。
+
+    信号发给整个控制台, 子进程同时收到并开始落盘; 父进程先退会把它撇在半路
+    (被上层进程树清理时连带杀掉), 那份存档就永远写不完。
+    """
+    log_dir = tmp_path / 'run'
+    ckpts = log_dir / 'ckpts'
+    ckpts.mkdir(parents=True)
+    _make_ckpt(str(ckpts), 200)
+    tvs, calls, events = _sub(monkeypatch, log_dir, [130], interrupt_at=0)
+
+    assert tvs.supervise(['child'], str(log_dir), child_grace=5) == 130
+    assert len(calls) == 1                     # 不重启
+    waits = [e for e in events if e[0] == 'wait']
+    assert [w[2] for w in waits] == [None, 5]  # 首次无超时 + 补一次带超时的等
+    assert not [e for e in events if e[0] == 'kill']
+
+
+def test_supervise_kills_child_stuck_on_interrupt(tmp_path, monkeypatch):
+    """子进程卡住不退出则强杀, 否则写盘卡死会把父进程一起拖住。"""
+    log_dir = tmp_path / 'run'
+    (log_dir / 'ckpts').mkdir(parents=True)
+    tvs, _, events = _sub(monkeypatch, log_dir, [130], interrupt_at=0, hang_at=0)
+
+    assert tvs.supervise(['child'], str(log_dir), child_grace=5) == 130
+    assert [e for e in events if e[0] == 'kill'] == [('kill', 0)]
 
 
 # ------------------------------------------------- 全新开训的同名目录护栏

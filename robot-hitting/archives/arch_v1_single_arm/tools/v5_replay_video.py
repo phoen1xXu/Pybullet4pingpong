@@ -304,12 +304,12 @@ def main():
         ROOT, 'runs/v5_warmstart_p3/vec_normalize.pkl'))
     ap.add_argument('--a-label', default='热启动 0 步')
     ap.add_argument('--b-model', default=os.path.join(
-        ROOT, 'runs/v5_selfplay_20260912_s0/ckpts/v5_50000_steps.zip'))
+        ROOT, 'runs/v5_selfplay_20260912_s0_pre_p3/ckpts/v5_50000_steps.zip'))
     ap.add_argument('--b-vn', default=os.path.join(
-        ROOT, 'runs/v5_selfplay_20260912_s0/ckpts/v5_vecnormalize_50000_steps.pkl'))
+        ROOT, 'runs/v5_selfplay_20260912_s0_pre_p3/ckpts/v5_vecnormalize_50000_steps.pkl'))
     ap.add_argument('--b-label', default='s0 @ 50k 步')
     ap.add_argument('--run-dir', default=os.path.join(
-        ROOT, 'runs/v5_selfplay_20260912_s0'))
+        ROOT, 'runs/v5_selfplay_20260912_s0_pre_p3'))
     ap.add_argument('--eps', type=int, default=8)
     ap.add_argument('--seed', type=int, default=1234)
     ap.add_argument('--stride', type=int, default=4)
@@ -318,7 +318,7 @@ def main():
     ap.add_argument('--height', type=int, default=360)
     ap.add_argument('--intro-sec', type=float, default=6.0)
     ap.add_argument('--out', default=os.path.join(
-        ROOT, 'runs/v5_selfplay_20260912_s0/replay/warmstart_vs_s0_50k.mp4'))
+        ROOT, 'runs/v5_selfplay_20260912_s0_pre_p3/replay/warmstart_vs_s0_50k.mp4'))
     ap.add_argument('--ffmpeg', default=DEFAULT_FFMPEG)
     ap.add_argument('--deterministic', action='store_true',
                     help='动作取确定性均值。默认关 = 随机采样, 与训练 rollout 同条件, '
