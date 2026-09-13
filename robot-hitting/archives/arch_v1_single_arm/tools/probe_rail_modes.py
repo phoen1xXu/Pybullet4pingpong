@@ -50,7 +50,7 @@ sys.path.insert(0, ROOT)
 
 import numpy as np
 
-from src.hit_kinematics import HitKinematicsLayer, _scratch
+from src.hit_kinematics import ARM_COLS, JT_NAMES, HitKinematicsLayer, _scratch
 
 # 与 probe_hit_kinematics 同口径(动作盒 + 代表法向 + 采样种子), 数字才可比
 HIT_LO = np.array([-1.0, -1.8, 0.85])
@@ -62,6 +62,17 @@ TABLE_Z = 0.760
 TABLE_X = 0.7625          # 半宽
 TABLE_Y = 1.370           # 半长
 PADDLE_R = 0.078          # 胶皮半径, 拍盘最大外缘
+
+# --vel-sweep 的方向表(单位矢量, agent 局部系)。
+# **不带 ± 成对**: 钳制只看 |qd_j|, 而 `contact_joint_velocity` 对 v_cmd 线性,
+# 故 d 与 −d 的拍速上限恒相等 —— 放两列是浪费。取的是互不共线的五条。
+VEL_DIRS = [
+    ('+y', np.array([0.0, 1.0, 0.0])),          # 主撞击方向(向网)
+    ('+z', np.array([0.0, 0.0, 1.0])),          # 纯抬
+    ('+x', np.array([1.0, 0.0, 0.0])),          # 纯侧
+    ('前上45', np.array([0.0, 0.707, 0.707])),   # 抬着打
+    ('前下45', np.array([0.0, 0.707, -0.707])),  # 压着打
+]
 
 # pose_slider_gui.py 的两个预设(决议 10: 两个都要, 各训一个基模)
 READY_POSE = {
@@ -362,11 +373,107 @@ def run_z_sweep(layer, args):
 
 
 # ----------------------------------------------------------------------
+# --vel-sweep
+# ----------------------------------------------------------------------
+def run_vel_sweep(layer, args):
+    """每个高度档跑一遍闭式速度标定, 出"拍速上限随高度"的剖面。
+
+    复刻 `plan_hit` 的钳制链(见该函数 ② 段注释), 不重写几何: 逐轴上限取
+    min(vmax6, amax6·T, cap_margin), 其中 cap_margin 由"端点速度 V 所需的半程
+    偏移 d = V·(T − V/(2·amax)) 不超过该轴余量"反解。
+
+    `contact_joint_velocity` 对 v_cmd 线性, 故沿**单位方向** d 的拍速上限有闭式
+
+        m_max(d) = min_j  cap_j / |qd_j(d)|
+
+    回报的就是它, 单位 m/s —— "这个高度上、这个方向, 拍心最快能打多快"。
+    用单位方向而非定幅指令, 是为了让不同高度之间可比(定幅指令会在钳制处饱和,
+    而饱和之后曲线是一片平的, 什么都看不出来)。
+    """
+    q0 = READY_POSE[args.ready]
+    c0, quat0, _rot0 = layer._fk(q0)
+    rail0 = np.array([q0[0], q0[1]])
+    seeds = layer.make_seed_bank(args.seeds, args.seed)
+
+    T = layer.HALF_SWING_STEPS * layer.sim_time_step
+    cols = list(ARM_COLS)
+    amax6 = np.asarray(layer.profile.max_accel, dtype=float)[cols]
+    vmax6 = np.asarray(layer.profile.max_velocity, dtype=float)[cols]
+    lo6 = np.asarray(layer.lo, dtype=float)[cols]
+    hi6 = np.asarray(layer.hi, dtype=float)[cols]
+
+    print(f'ready = {args.ready}   拍心 {np.round(c0, 4)}   '
+          f'滑轨钉在 {np.round(rail0, 4).tolist()}')
+    print(f'窗口 T = {T:.4f} s ({layer.HALF_SWING_STEPS} 步 @ '
+          f'{1.0 / layer.sim_time_step:.0f} Hz);  滑轨在挥拍段静止, 只算臂')
+
+    dzs = np.arange(args.z_lo, args.z_hi + 1e-9, args.z_step)
+    hdr = ('    Δz    拍心z  ' + ' '.join(f'{lab:>7}' for lab, _ in VEL_DIRS)
+           + '   关节裕度  奇异裕度')
+    print('\n' + hdr)
+    print('  ' + '-' * (len(hdr) + 4))
+
+    mat = np.full((len(dzs), len(VEL_DIRS)), np.nan)
+    binds = [[] for _ in VEL_DIRS]
+    for i, dz in enumerate(dzs):
+        ok, best = layer.try_reach(c0 + np.array([0.0, 0.0, dz]), quat0,
+                                   seeds, rails=[rail0])
+        if not ok:
+            print(f'  {dz:+.2f}  {c0[2] + dz:6.3f}   '
+                  + ' '.join(f'{"--":>7}' for _ in VEL_DIRS)
+                  + '   (不可达)')
+            continue
+        q6, rail2, _res, _ne = best
+        q8 = np.concatenate([rail2, q6])
+        margin6 = np.minimum(q6 - lo6, hi6 - q6)
+        cap_margin = amax6 * (T - np.sqrt(
+            np.maximum(T * T - 2.0 * margin6 / amax6, 0.0)))
+        cap6 = np.minimum(np.minimum(vmax6, amax6 * T), cap_margin)
+
+        for j, (_lab, d) in enumerate(VEL_DIRS):
+            need = np.abs(layer.contact_joint_velocity(q8, d))
+            ratio = np.where(need > 1e-9, cap6 / np.maximum(need, 1e-12), np.inf)
+            k = int(np.argmin(ratio))
+            mat[i, j] = ratio[k]
+            binds[j].append(JT_NAMES[cols[k]])
+        print(f'  {dz:+.2f}  {c0[2] + dz:6.3f}   '
+              + ' '.join(f'{v:7.3f}' for v in mat[i])
+              + f'   {layer.joint_margin(q8):8.4f}  '
+              f'{math.degrees(layer.singularity_margin(q8)):7.1f}°')
+
+    good = ~np.isnan(mat[:, 0])
+    print('\n各列(可行档上)的最小 / 中位 / 最大 拍速上限, m/s')
+    for j, (lab, _d) in enumerate(VEL_DIRS):
+        col = mat[good, j]
+        print(f'  {lab:>4}  {col.min():6.3f}  {np.median(col):6.3f}  '
+              f'{col.max():6.3f}   瓶颈轴 ' +
+              ' '.join(f'{n}×{binds[j].count(n)}'
+                       for n in sorted(set(binds[j]),
+                                       key=lambda x: -binds[j].count(x))[:3]))
+
+    print('\n读法提醒')
+    print('  · 这是**上限**, 不是"策略会用到"的值。定动作盒边界看的是它, 不是均值。')
+    print('  · 滑轨贡献不在内: 滑轨单位增益、精确兑现, 但只有水平分量且上限 2/4 m/s。')
+    print('  · 关节裕度/奇异裕度是构型的健康分, **方向无关**; 拍速上限才是方向相关的真量。')
+
+    if os.environ.get('PROBE_DUMP'):
+        out_path = os.path.join(ROOT, 'data',
+                                f'probe_vel_sweep_{args.ready}.npz')
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        np.savez(out_path, ready_name=args.ready, q0=q0, c0=c0, dzs=dzs,
+                 vmax_mat=mat,
+                 dirs=np.array([d for _l, d in VEL_DIRS]),
+                 dir_labels=np.array([l for l, _d in VEL_DIRS]))
+        print(f'\n写出 {os.path.relpath(out_path, ROOT)}')
+
+
+# ----------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--freeze-arm', action='store_true')
     ap.add_argument('--pin-rail', action='store_true')
     ap.add_argument('--z-sweep', action='store_true')
+    ap.add_argument('--vel-sweep', action='store_true')
     ap.add_argument('--ready', choices=sorted(READY_POSE), default='user1')
     ap.add_argument('--n', type=int, default=150)
     ap.add_argument('--band', type=float, default=0.15,
@@ -382,15 +489,18 @@ def main():
     ap.add_argument('--progress', action='store_true')
     args = ap.parse_args()
 
-    if not (args.freeze_arm or args.pin_rail or args.z_sweep):
-        ap.error('至少选一个: --freeze-arm / --pin-rail / --z-sweep')
+    if not (args.freeze_arm or args.pin_rail or args.z_sweep
+            or args.vel_sweep):
+        ap.error('至少选一个: --freeze-arm / --pin-rail / --z-sweep / '
+                 '--vel-sweep')
     args.normals = [args.normals] if args.normals else DEFAULT_NORMALS
 
     layer = make_layer()
     print(f'URDF 基座 y 偏移 = {layer.arm_base_y0:.4f} m')
     for flag, fn in ((args.freeze_arm, run_freeze_arm),
                      (args.pin_rail, run_pin_rail),
-                     (args.z_sweep, run_z_sweep)):
+                     (args.z_sweep, run_z_sweep),
+                     (args.vel_sweep, run_vel_sweep)):
         if flag:
             print('\n' + '=' * 64 + '\n')
             fn(layer, args)
