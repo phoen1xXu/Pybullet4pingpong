@@ -21,11 +21,26 @@
                  层 docstring 的 **88.0%**(150 点 × 3 法向, 搜 12 档 roll)应在此复现,
                  复现不了就说明本探针的采样与层测过的那次不同口径, 后面的数别用。
 
+  --z-sweep      阶段一改良型的竖直行程(用户 2026-09-13 提出: 滑轨给 xy、臂给 z,
+                 可达集从一张面长成一个盒子)。滑轨钉在 ready 值, 目标取
+                 `拍心_ready + (Δx, Δy, Δz)`, 朝向锁死为 ready 的实测四元数,
+                 扫描 Δz 求可行区间。
+
+                 一条解析性质: 滑轨是刚性平移、臂基座随之整体移动, 故臂面对的
+                 **相对**目标只含 (0, 0, Δz) 一项, 与 (Δx, Δy) 无关 ⟹ 竖直行程
+                 应该在所有 xy 档上相同, 盒子是干净的。本命令用四档 (Δx, Δy)
+                 复测来坐实或推翻这条(若某个角落的行程变短, 那盒子就不是盒子)。
+
+                 同样不做碰撞检测: 拍盘最低点离台面的静态余量会算出来报, 但臂的
+                 杆件间距不在射程内。
+
 用法(在 archives/arch_v1_single_arm 下):
   ../../.venv311/Scripts/python.exe tools/probe_rail_modes.py --freeze-arm
   ../../.venv311/Scripts/python.exe tools/probe_rail_modes.py --pin-rail --n 150
+  ../../.venv311/Scripts/python.exe tools/probe_rail_modes.py --z-sweep --ready user1
 """
 import argparse
+import math
 import os
 import sys
 import time
@@ -41,6 +56,12 @@ from src.hit_kinematics import HitKinematicsLayer, _scratch
 HIT_LO = np.array([-1.0, -1.8, 0.85])
 HIT_HI = np.array([1.0, -0.5, 1.50])
 DEFAULT_NORMALS = [(0.0, 1.0, 0.0), (0.0, 0.866, 0.5), (0.0, 0.707, 0.707)]
+
+# src/config.py 的台面与拍盘尺寸(硬编码以保持本探针不依赖场景装载)
+TABLE_Z = 0.760
+TABLE_X = 0.7625          # 半宽
+TABLE_Y = 1.370           # 半长
+PADDLE_R = 0.078          # 胶皮半径, 拍盘最大外缘
 
 # pose_slider_gui.py 的两个预设(决议 10: 两个都要, 各训一个基模)
 READY_POSE = {
@@ -213,10 +234,139 @@ def run_pin_rail(layer, args):
 
 
 # ----------------------------------------------------------------------
+# --z-sweep
+# ----------------------------------------------------------------------
+def _runs(mask, vals):
+    """mask 的全部连续 True 段 → [(lo, hi), ...]。"""
+    segs, i = [], 0
+    while i < len(mask):
+        if mask[i]:
+            j = i
+            while j + 1 < len(mask) and mask[j + 1]:
+                j += 1
+            segs.append((float(vals[i]), float(vals[j])))
+            i = j + 1
+        else:
+            i += 1
+    return segs
+
+
+def _sweep_dz(layer, c0, dzs, orn, normal, rail, seeds, mode):
+    """滑轨钉在 `rail`, 扫 Δz。mode: 'fixed'(锁死朝向) / 'roll'(允许搜 roll)。"""
+    ok = np.zeros(len(dzs), dtype=bool)
+    residual = np.full(len(dzs), np.nan)
+    for i, dz in enumerate(dzs):
+        tgt = c0 + np.array([0.0, 0.0, dz])
+        if mode == 'fixed':
+            good, best = layer.try_reach(tgt, orn, seeds, rails=[rail])
+        else:
+            good, best, _rd = layer.try_reach_with_roll(
+                tgt, normal, seeds, rail2=rail)
+        ok[i] = good
+        residual[i] = best[2]
+    return ok, residual
+
+
+def run_z_sweep(layer, args):
+    q0 = READY_POSE[args.ready]
+    c0, quat0, rot0 = layer._fk(q0)
+    rail0 = np.array([q0[0], q0[1]])
+    seeds = layer.make_seed_bank(args.seeds, args.seed)
+    n0 = rot0 @ layer.NORMAL_LOCAL_AXIS
+
+    # 朝向恒定 ⟹ 拍盘最低点相对拍心的 z 偏移是常数。拍盘在局部 xy 平面内,
+    # 世界 z 向的半径 = R·hypot(u_z, v_z), u/v 是局部 x/y 的世界像。
+    rim_dz = -PADDLE_R * math.hypot(rot0[2, 0], rot0[2, 1])
+
+    print(f'ready = {args.ready}')
+    print(f'  q8          {np.round(q0, 4).tolist()}')
+    print(f'  拍心        {np.round(c0, 4)}')
+    print(f'  黑面法向    {np.round(n0, 4)}')
+    print(f'  滑轨(ready) {np.round(rail0, 4).tolist()}')
+    print(f'  拍盘最低点  拍心 z{rim_dz:+.4f} ⟹ 台面净空 '
+          f'{c0[2] + rim_dz - TABLE_Z:+.4f} m (静态)')
+    print(f'  层门控 joint_margin ≥ {layer.JOINT_MARGIN_MIN:.4f}, '
+          f'singularity ≥ {math.degrees(layer.SINGULARITY_MIN_RAD):.1f}°')
+
+    dzs = np.arange(args.z_lo, args.z_hi + 1e-9, args.z_step)
+    print(f'\n扫 Δz ∈ [{args.z_lo:+.2f}, {args.z_hi:+.2f}] 步长 {args.z_step:.3f}'
+          f' ({len(dzs)} 点), 滑轨钉在 ready 值')
+
+    out = {}
+    for mode, label in (('fixed', 'A 朝向锁死为 ready(本提案)'),
+                        ('roll', 'B 允许 roll 搜索(对照)')):
+        ok, res = _sweep_dz(layer, c0, dzs, quat0, n0, rail0, seeds, mode)
+        segs = _runs(ok, dzs)
+        print(f'\n[{label}]  可达 {int(ok.sum())}/{len(dzs)} '
+              f'= {ok.mean() * 100:.1f}%')
+        if segs:
+            best = max(segs, key=lambda s: s[1] - s[0])
+            print('  连续段 ' + '  '.join(f'[{a:+.3f}, {b:+.3f}]' for a, b in segs))
+            print(f'  最长段 [{best[0]:+.3f}, {best[1]:+.3f}] '
+                  f'跨度 {best[1] - best[0]:.3f} m  ⟹ 拍心 z ∈ '
+                  f'[{c0[2] + best[0]:.3f}, {c0[2] + best[1]:.3f}]')
+        else:
+            print('  (无可行段)')
+        out[mode] = ok
+        out[mode + '_res'] = res
+
+    # 独立性: 臂面对的**相对**目标只含 Δz, 故换 (Δx, Δy) 后 z 段应当不变
+    print('\n独立性检验(滑轨换档, 同一 z 扫描; 相对目标相同 ⟹ 段应当一致)')
+    for dx, dy in ((0.0, -0.3), (0.0, 0.3), (-0.3, 0.0), (0.3, 0.0)):
+        rc = rail0 + np.array([dy, dx])          # rail0 = (y_slide, x_slide)
+        if not (layer.lo[0] - 1e-9 <= rc[0] <= layer.hi[0] + 1e-9
+                and layer.lo[1] - 1e-9 <= rc[1] <= layer.hi[1] + 1e-9):
+            print(f'  Δ拍心=({dx:+.2f}, {dy:+.2f})  超滑轨行程, 跳过')
+            continue
+        shifted = c0 + np.array([dx, dy, 0.0])
+        ok, _res = _sweep_dz(layer, shifted, dzs, quat0, n0, rc, seeds, 'fixed')
+        segs = _runs(ok, dzs)
+        span = max((b - a for a, b in segs), default=float('nan'))
+        print(f'  Δ拍心=({dx:+.2f}, {dy:+.2f})  最长段 {span:.3f} m   '
+              + ('  '.join(f'[{a:+.3f}, {b:+.3f}]' for a, b in segs) or '(无)'))
+
+    # 盒子: xy 来自滑轨行程, z 来自上面的扫描
+    xlo = c0[0] + layer.lo[1] - rail0[1]
+    xhi = c0[0] + layer.hi[1] - rail0[1]
+    ylo = c0[1] + layer.lo[0] - rail0[0]
+    yhi = c0[1] + layer.hi[0] - rail0[0]
+    segs = _runs(out['fixed'], dzs)
+    if segs:
+        best = max(segs, key=lambda s: s[1] - s[0])
+        zlo, zhi = c0[2] + best[0], c0[2] + best[1]
+        if len(segs) > 1:
+            print(f'  注意: 可行段不连续(共 {len(segs)} 段), 盒子只取最长的一段')
+    else:
+        zlo = zhi = float('nan')
+    print('\n可达盒(滑轨全行程 × 竖直行程, 朝向锁死)')
+    print(f'  x [{xlo:+.3f}, {xhi:+.3f}]  y [{ylo:+.3f}, {yhi:+.3f}]  '
+          f'z [{zlo:+.3f}, {zhi:+.3f}]')
+    print(f'  尺寸 {xhi - xlo:.3f} × {yhi - ylo:.3f} × {zhi - zlo:.3f} m')
+    floor = TABLE_Z + abs(rim_dz)
+    print(f'  台面 z={TABLE_Z:.3f}; 拍盘静态净空 '
+          f'{c0[2] + rim_dz - TABLE_Z:+.3f} m ⟹ 向下的档位受台面硬限, '
+          f'物理可用下界 ≈ {max(zlo, floor):.3f} m')
+
+    print('\n未测(本命令射程外)')
+    print('  · 臂杆件在竖直伸展中与台面/网的碰撞; 拍盘净空只是拍盘, 不含臂')
+
+    if os.environ.get('PROBE_DUMP'):
+        out_path = os.path.join(ROOT, 'data',
+                                f'probe_z_sweep_{args.ready}.npz')
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        np.savez(out_path, ready_name=args.ready, q0=q0, c0=c0, quat0=quat0,
+                 normal0=n0, rim_dz=rim_dz, dzs=dzs,
+                 xlo=xlo, xhi=xhi, ylo=ylo, yhi=yhi, zlo=zlo, zhi=zhi,
+                 **out)
+        print(f'\n写出 {os.path.relpath(out_path, ROOT)}')
+
+
+# ----------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--freeze-arm', action='store_true')
     ap.add_argument('--pin-rail', action='store_true')
+    ap.add_argument('--z-sweep', action='store_true')
     ap.add_argument('--ready', choices=sorted(READY_POSE), default='user1')
     ap.add_argument('--n', type=int, default=150)
     ap.add_argument('--band', type=float, default=0.15,
@@ -226,21 +376,24 @@ def main():
                     type=lambda s: [float(x) for x in s.split(',')],
                     default=None, help='如 0,1,0')
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--z-lo', dest='z_lo', type=float, default=-0.30)
+    ap.add_argument('--z-hi', dest='z_hi', type=float, default=0.60)
+    ap.add_argument('--z-step', dest='z_step', type=float, default=0.01)
     ap.add_argument('--progress', action='store_true')
     args = ap.parse_args()
 
-    if not (args.freeze_arm or args.pin_rail):
-        ap.error('至少选一个: --freeze-arm / --pin-rail')
+    if not (args.freeze_arm or args.pin_rail or args.z_sweep):
+        ap.error('至少选一个: --freeze-arm / --pin-rail / --z-sweep')
     args.normals = [args.normals] if args.normals else DEFAULT_NORMALS
 
     layer = make_layer()
     print(f'URDF 基座 y 偏移 = {layer.arm_base_y0:.4f} m')
-    if args.freeze_arm:
-        run_freeze_arm(layer, args)
-    if args.pin_rail:
-        if args.freeze_arm:
+    for flag, fn in ((args.freeze_arm, run_freeze_arm),
+                     (args.pin_rail, run_pin_rail),
+                     (args.z_sweep, run_z_sweep)):
+        if flag:
             print('\n' + '=' * 64 + '\n')
-        run_pin_rail(layer, args)
+            fn(layer, args)
 
 
 if __name__ == '__main__':
