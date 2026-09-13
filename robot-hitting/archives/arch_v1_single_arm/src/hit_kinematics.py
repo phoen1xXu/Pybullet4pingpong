@@ -429,6 +429,15 @@ class HitKinematicsLayer(FidelitySwingController):
         顺序是刻意的: 先每个滑轨档用**首选种子**扫一遍, 全败才动用备用种子 ——
         实测换滑轨档的收益远大于换种子(只规则 55.6% → ±0.3 档 75.1%), 这样能把
         可达点的平均解算次数压到 1 次左右。
+
+        **返回契约(2026-09-13 修)**: 成功时返回的**是过门控的那一个**候选, 不是
+        残差最小者。两者可以不同 —— `_sol_ok` 只看**当前**候选, 而 `best` 按残差
+        在历次之间更新; 中途出现"残差更低但没过门控"的候选时, `best` 会停在那上面。
+        早先版本把 `best` 原样返回, 于是调用方拿到一个落在奇异区(实测 10° 门控下
+        返回 4.55° 裕度)、或姿态误差超容限的构型, 而 `ok=True` —— `plan_hit` 经
+        `try_reach_with_roll` 吃的就是这个返回值。
+        失败时仍返回 `best`(尽力而为); `plan_hit` 靠它的**位置残差**区分
+        `projected` 与 `ik_failed`, 那条路径不变。
         """
         margin_min = (self.SINGULARITY_MIN_RAD if margin_min is None
                       else margin_min)
@@ -439,14 +448,14 @@ class HitKinematicsLayer(FidelitySwingController):
             if best is None or r < best[2]:
                 best = (q6, rail2, r, ne)
             if self._sol_ok(q6, rail2, r, ne, margin_min):
-                return True, best
+                return True, (q6, rail2, r, ne)
         for rail2 in rails:
             for sd in seeds[1:]:
                 q6, r, ne, _ = self._ik_arm(rail2, p_target, orn_target, sd)
                 if best is None or r < best[2]:
                     best = (q6, rail2, r, ne)
                 if self._sol_ok(q6, rail2, r, ne, margin_min):
-                    return True, best
+                    return True, (q6, rail2, r, ne)
         return False, best
 
     def try_reach_with_roll(self, p_target, normal, seeds, rail2=None,

@@ -36,6 +36,9 @@ BASE_Y = -2.5
 # 用户 2026-09-12 在滑条上试出的姿态(user1), 兼作接近段的起点
 Q_START = np.array([0.3789, 0.0211, 0.0000, 0.8830, -0.0670, 0.0000,
                     0.5186, 1.5432])
+# user2(决议 10 的另一个准备姿态) —— 门控回归用的区段只在它上面暴露
+Q_USER2 = np.array([0.5474, 0.0000, -1.2253, 1.3856, -0.4014, 0.0000,
+                    -0.6967, 0.0000])
 # 一个动作盒内的典型击球意图(局部系)
 HIT = np.array([0.0, -1.20, 1.05])
 NORMAL = np.array([0.0, 1.0, 0.2]) / np.linalg.norm([0.0, 1.0, 0.2])
@@ -371,3 +374,51 @@ def test_quat_delta_takes_short_arc():
     q30 = np.array([0.0, 0.0, math.sin(half), math.cos(half)])
     assert np.allclose(quat_delta_rotvec(q30, np.array([0.0, 0.0, 0.0, 1.0])),
                        [0.0, 0.0, 0.3])
+
+
+# ----------------------------------------------------------------------
+# 独立校验 3: 返回值契约 —— `ok=True` 时返回的构型必须**真的过门控**
+# ----------------------------------------------------------------------
+def test_accepted_candidate_satisfies_gates():
+    """`ok=True` 时返回的构型必须真的过门控, 不能是残差最小的那个被拒候选。
+
+    2026-09-13 实测踩到: user2 的 ready 姿态、滑轨钉死、朝向锁死, 目标 = 拍心_ready
+    + (0,0,0.32) 时 `try_reach` 报 ok, 而返回构型的 q[6] 裕度只有 **4.55°**, 远低于
+    10° 门控。
+
+    根因是两套判据指向不同的候选: `_sol_ok` 只看**当前**候选, 而 `best` 按**残差最小**
+    在历次之间更新; 中途出现一个残差更低但没过门控的候选时, `best` 就停在那上面, 而
+    函数返回的是 `best`。调用方(`plan_hit` 经 `try_reach_with_roll`)于是拿到一个落在
+    奇异区、或姿态误差超容限的构型, 却以为它是合格解。
+
+    这里同时锁两条: 门控(奇异裕度)与验收公差(位置 3 mm / 法向 2°)。
+    """
+    cid, body, _ = _load_world()
+    try:
+        kin = _layer(cid, body)
+        c0, quat0, _rot = kin._fk(Q_USER2)
+        rail0 = np.array([Q_USER2[0], Q_USER2[1]])
+        seeds = kin.make_seed_bank()
+        n_ok, worst_deg = 0, math.inf
+        for dz in np.arange(-0.20, 0.45, 0.01):
+            ok, cand = kin.try_reach(c0 + np.array([0.0, 0.0, dz]), quat0,
+                                     seeds, rails=[rail0])
+            if not ok:
+                continue
+            q6, rail2, r, ne = cand
+            q8 = np.concatenate([rail2, q6])
+            sm = kin.singularity_margin(q8)
+            worst_deg = min(worst_deg, math.degrees(sm))
+            assert sm >= kin.SINGULARITY_MIN_RAD - 1e-12, (
+                f'Δz={dz:+.2f}: ok=True 但返回构型的奇异裕度只有 '
+                f'{math.degrees(sm):.2f}° (门控 '
+                f'{math.degrees(kin.SINGULARITY_MIN_RAD):.1f}°)')
+            assert r <= kin.POS_TOL_M, \
+                f'Δz={dz:+.2f}: 返回构型位置残差 {r * 1000:.3f} mm 超公差'
+            assert ne <= kin.NORMAL_TOL_RAD, (
+                f'Δz={dz:+.2f}: 返回构型法向误差 '
+                f'{math.degrees(ne):.2f}° 超公差')
+            n_ok += 1
+        assert n_ok > 0, '该区段应至少有一个可达档, 否则本校验不成立'
+    finally:
+        p.disconnect(physicsClientId=cid)

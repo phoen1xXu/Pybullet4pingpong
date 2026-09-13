@@ -262,20 +262,36 @@ def _runs(mask, vals):
     return segs
 
 
-def _sweep_dz(layer, c0, dzs, orn, normal, rail, seeds, mode):
-    """滑轨钉在 `rail`, 扫 Δz。mode: 'fixed'(锁死朝向) / 'roll'(允许搜 roll)。"""
-    ok = np.zeros(len(dzs), dtype=bool)
-    residual = np.full(len(dzs), np.nan)
+def _sweep_dz(layer, c0, dzs, orn, normal, rail, seeds, mode,
+              margin_min=None):
+    """滑轨钉在 `rail`, 扫 Δz。mode: 'fixed'(锁死朝向) / 'roll'(允许搜 roll)。
+
+    ⚠ **`try_reach` 返回的 `best` 是残差最小者, 不一定是过门控的那一个**
+    (该函数 `:443-449`: 每个候选先比残差更新 `best`, 再判 `_sol_ok`, 通过时把
+    `best` 原样返回)。所以想要"**被接受解**"的性质, 必须把 `margin_min` 松到 0
+    再读 —— 那时门控只剩残差, `best` 恒等于通过者。本函数的 `q6s` / `smar` 就是
+    按这个前提记录的。
+    """
+    n = len(dzs)
+    ok = np.zeros(n, dtype=bool)
+    residual = np.full(n, np.nan)
+    smar = np.full(n, np.nan)
+    q6s = [None] * n
     for i, dz in enumerate(dzs):
         tgt = c0 + np.array([0.0, 0.0, dz])
         if mode == 'fixed':
-            good, best = layer.try_reach(tgt, orn, seeds, rails=[rail])
+            good, best = layer.try_reach(tgt, orn, seeds, rails=[rail],
+                                         margin_min=margin_min)
         else:
             good, best, _rd = layer.try_reach_with_roll(
-                tgt, normal, seeds, rail2=rail)
+                tgt, normal, seeds, rail2=rail, margin_min=margin_min)
         ok[i] = good
         residual[i] = best[2]
-    return ok, residual
+        q6s[i] = None if best is None else np.asarray(best[0], dtype=float)
+        if best is not None:
+            smar[i] = layer.singularity_margin(
+                np.concatenate([best[1], best[0]]))
+    return ok, residual, smar, q6s
 
 
 def run_z_sweep(layer, args):
@@ -300,13 +316,20 @@ def run_z_sweep(layer, args):
           f'singularity ≥ {math.degrees(layer.SINGULARITY_MIN_RAD):.1f}°')
 
     dzs = np.arange(args.z_lo, args.z_hi + 1e-9, args.z_step)
+    mm = None if args.margin_deg is None else math.radians(args.margin_deg)
     print(f'\n扫 Δz ∈ [{args.z_lo:+.2f}, {args.z_hi:+.2f}] 步长 {args.z_step:.3f}'
           f' ({len(dzs)} 点), 滑轨钉在 ready 值')
+    print('奇异门控 = ' + (f'层默认 '
+                         f'{math.degrees(layer.SINGULARITY_MIN_RAD):.1f}°'
+                         if mm is None else f'{args.margin_deg:.1f}°(本次覆盖)'))
+
+    _SJ = list(ARM_COLS).index(layer.SINGULARITY_JOINT)
 
     out = {}
     for mode, label in (('fixed', 'A 朝向锁死为 ready(本提案)'),
                         ('roll', 'B 允许 roll 搜索(对照)')):
-        ok, res = _sweep_dz(layer, c0, dzs, quat0, n0, rail0, seeds, mode)
+        ok, res, smar, q6s = _sweep_dz(layer, c0, dzs, quat0, n0, rail0,
+                                       seeds, mode, margin_min=mm)
         segs = _runs(ok, dzs)
         print(f'\n[{label}]  可达 {int(ok.sum())}/{len(dzs)} '
               f'= {ok.mean() * 100:.1f}%')
@@ -318,6 +341,20 @@ def run_z_sweep(layer, args):
                   f'[{c0[2] + best[0]:.3f}, {c0[2] + best[1]:.3f}]')
         else:
             print('  (无可行段)')
+        if args.rows:
+            print('      Δz    拍心z  可达   残差mm   奇异裕度   q[6]deg'
+                  '   关节裕度')
+            for i, dz in enumerate(dzs):
+                q6 = q6s[i]
+                if q6 is None:
+                    print(f'   {dz:+.3f}  {c0[2] + dz:6.3f}   --')
+                    continue
+                q8r = np.concatenate([rail0, q6])
+                print(f'   {dz:+.3f}  {c0[2] + dz:6.3f}   '
+                      f'{"ok " if ok[i] else "失败"}  {res[i] * 1000:8.3f}  '
+                      f'{math.degrees(smar[i]):8.2f}°  '
+                      f'{math.degrees(q6[_SJ]):8.2f}  '
+                      f'{layer.joint_margin(q8r):8.4f}')
         out[mode] = ok
         out[mode + '_res'] = res
 
@@ -330,7 +367,8 @@ def run_z_sweep(layer, args):
             print(f'  Δ拍心=({dx:+.2f}, {dy:+.2f})  超滑轨行程, 跳过')
             continue
         shifted = c0 + np.array([dx, dy, 0.0])
-        ok, _res = _sweep_dz(layer, shifted, dzs, quat0, n0, rc, seeds, 'fixed')
+        ok, _res, _sm, _q6 = _sweep_dz(layer, shifted, dzs, quat0, n0, rc,
+                                       seeds, 'fixed', margin_min=mm)
         segs = _runs(ok, dzs)
         span = max((b - a for a, b in segs), default=float('nan'))
         print(f'  Δ拍心=({dx:+.2f}, {dy:+.2f})  最长段 {span:.3f} m   '
@@ -486,6 +524,11 @@ def main():
     ap.add_argument('--z-lo', dest='z_lo', type=float, default=-0.30)
     ap.add_argument('--z-hi', dest='z_hi', type=float, default=0.60)
     ap.add_argument('--z-step', dest='z_step', type=float, default=0.01)
+    ap.add_argument('--margin-deg', dest='margin_deg', type=float, default=None,
+                    help='覆盖奇异门控(度); 不传用层的 10°。传 0 时 try_reach '
+                         '返回的 best 恒等于被接受解, 才能读它的 q[6]/裕度')
+    ap.add_argument('--rows', action='store_true',
+                    help='--z-sweep 逐行打印被接受解的残差/奇异裕度/q[6]')
     ap.add_argument('--progress', action='store_true')
     args = ap.parse_args()
 
